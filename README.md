@@ -10,7 +10,7 @@ Built to run on your own machine and be played over **Tailscale**: everyone sign
 - [Multiplayer rooms](#multiplayer-rooms)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
-- [Playing on a phone or TV](#playing-on-a-phone-or-tv)
+- [Playing on a phone or TV](#playing-on-a-phone-or-tv) (including installing it)
 - [Development](#development)
 - [How it's built](#how-its-built)
 - [Project layout](#project-layout)
@@ -90,7 +90,23 @@ tailscale serve --bg 8080    # HTTPS + identity for everyone in your tailnet
 
 Then open the `https://<machine>.<tailnet>.ts.net` address on any device in your tailnet. The server reads the address the visitor used, so link previews, the canonical URL and the sitemap point at the right host with no configuration. Without HTTPS the game still works; you just judge each other.
 
-The app is installable: "Add to Home Screen" gives it its own icon and full-screen window.
+### Install it on your home screen
+
+It installs like an app, with its own icon and a full-screen window:
+
+- **Android (Chrome, Edge, Samsung Internet) and desktop Chrome or Edge:** the dashboard shows an "Install the app" button.
+- **iPhone and iPad:** in Safari, tap Share, then Add to Home Screen. The dashboard explains this on Apple devices.
+
+Installing needs HTTPS, which `tailscale serve` provides. A long press on the icon (on Android) offers shortcuts straight to the one-phone game or the rooms.
+
+What the service worker (`web/sw/sw.ts`) does:
+
+- **Opens fast:** every built file (scripts, styles, fonts, icons, about 550 kB) is saved on the device, so the app starts without waiting for the network.
+- **Works offline:** the one-phone game plays without a connection, with you two judging. Rooms need the server, so offline the dashboard says so and offers Try again. It also says when the server can't be reached, for example with Tailscale off, rather than asking you to sign in.
+- **Never caches live data:** sign-in, room updates, recordings and the judge always go straight to the server.
+- **Pages come from the server first:** they fall back to the saved copy after 5 seconds without an answer.
+- **Updates when you choose:** when a new version has downloaded, a bar at the top says so, with an Update now button. Nothing reloads in the middle of a song. Installed apps check for a new version each time they come back to the screen.
+- **Each release gets its own cache:** `scripts/build-sw.mjs` names it after a hash of the build, and updating clears the old one.
 
 ## Development
 
@@ -104,7 +120,7 @@ make dev-web       # Vite with hot reload on :5173 (proxies /api to :8080)
 | `make test` | Go vet and tests, then (in `web/`) TypeScript, strict ESLint and the React Compiler check |
 | `make lint` | ESLint only |
 | `make a11y` | Plays through every one-device game state in Chrome and runs axe-core (WCAG 2.2 AA) in light and dark mode |
-| `make e2e` | Four simulated players (host, two players and a late arrival) play a room in Chrome against a stand-in judge: live dashboard, joining, host-only rules, lock at start, turns, verdicts for everyone, a dropped player's miss, and accessibility on every screen |
+| `make e2e` | Four simulated players (host, two players and a late arrival) play a room in Chrome against a stand-in judge: live dashboard, joining, host-only rules, lock at start, turns, verdicts for everyone, a dropped player's miss, and accessibility on every screen. Then the installable-app test: Chrome's install checks, the install button, the iPhone steps, the one-phone game offline, the offline dashboard, and an update arriving |
 | `npm run check` (in `web/`) | Type check + lint + compiler check |
 | `node scripts/make-images.mjs` (in `web/`) | Redraws the social card and icons in `web/public/` |
 
@@ -179,8 +195,10 @@ web/src/components/   React components, each with its CSS Module (Icon.tsx is th
 web/src/assets/       Logo
 web/src/styles/       Global CSS layers and design tokens
 web/src/store.ts      Saved state (useSyncExternalStore)
+web/src/pwa.ts        Install button, update banner and online state; registers the service worker
+web/sw/sw.ts          The service worker (built into dist/sw.js by scripts/build-sw.mjs)
 web/src/entry-server.tsx   Build-time prerender entry
-web/scripts/          Prerender, accessibility audit, multiplayer test, compiler check, image generator
+web/scripts/          Prerender, service worker build, accessibility audit, multiplayer and installable-app tests, compiler check, image generator
 web/public/           Icons, social card, manifest
 prototype/            The original single-file version (no judge, opens in any browser)
 ```

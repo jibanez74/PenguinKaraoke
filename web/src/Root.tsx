@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { Dashboard } from "./multi/Dashboard";
 import { usePath } from "./router";
 
@@ -12,10 +13,10 @@ export default function Root() {
   const path = usePath();
   const room = /^\/room\/([a-z0-9]{4,12})\/?$/.exec(path);
   const page = path === "/local" || path === "/local/" ? <LocalGame /> : room?.[1] ? <RoomPage key={room[1]} id={room[1]} /> : null;
-  if (!page) return <Dashboard />;
   return (
-    <Suspense fallback={<p className="visually-hidden" role="status">Loading…</p>}>
-      {page}
-    </Suspense>
+    <>
+      <UpdateBanner />
+      {page ? <Suspense fallback={<p className="visually-hidden" role="status">Loading…</p>}>{page}</Suspense> : <Dashboard />}
+    </>
   );
 }

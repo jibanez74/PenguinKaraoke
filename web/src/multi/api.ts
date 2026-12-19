@@ -112,7 +112,8 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
   return res;
 }
 
-export async function me(): Promise<User | null> {
+/** Who's signed in: null when not signed in, "unreachable" when the server didn't answer at all. */
+export async function me(): Promise<User | null | "unreachable"> {
   try {
     const res = await call("GET", "/api/me");
     const u = (await res.json()) as unknown;
@@ -120,8 +121,8 @@ export async function me(): Promise<User | null> {
       return { login: u.login, name: u.name, picture: "picture" in u && typeof u.picture === "string" ? u.picture : undefined };
     }
     return null;
-  } catch {
-    return null;
+  } catch (e) {
+    return e instanceof ApiError ? null : "unreachable";
   }
 }
 

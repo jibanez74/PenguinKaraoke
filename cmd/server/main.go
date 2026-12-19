@@ -36,6 +36,7 @@ type server struct {
 }
 
 func main() {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	loadDotEnv(".env")
 	base := env("OPENAI_BASE_URL", "https://api.openai.com/v1")
 	key := os.Getenv("OPENAI_API_KEY")
@@ -241,10 +242,20 @@ func spa(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
 		if st, err := os.Stat(p); err == nil && !st.IsDir() && p != index {
-			if strings.HasPrefix(r.URL.Path, "/assets/") {
+			switch {
+			case strings.HasPrefix(r.URL.Path, "/assets/"):
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			case r.URL.Path == "/sw.js" || r.URL.Path == "/manifest.webmanifest":
+				// Checked on every visit, so a new version reaches installed apps.
+				w.Header().Set("Cache-Control", "no-cache")
 			}
 			files.ServeHTTP(w, r)
+			return
+		}
+		// A build file that no longer exists (an old page asking for last
+		// release's script) is a 404, not the app page in its place.
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			http.NotFound(w, r)
 			return
 		}
 		page, err := os.ReadFile(index)

@@ -1,11 +1,14 @@
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useEffectEvent, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Announcer } from "../components/Announcer";
 import { Avatar } from "../components/Avatar";
+import { Button } from "../components/Button";
 import { HowToPlay } from "../components/HowToPlay";
 import { Icon } from "../components/Icon";
+import { InstallPanel } from "../components/InstallPanel";
 import { SiteHeader } from "../components/SiteHeader";
 import { SoundToggle } from "../components/SoundToggle";
+import { usePwa } from "../pwa";
 import { linkTo, navigate, roomPath } from "../router";
 import { SITE_TITLE } from "../site";
 import { createRoom, me, roomsEvents, type RoomSummary, type User } from "./api";
@@ -46,9 +49,20 @@ function CreateButton() {
 export function Dashboard() {
   // undefined: still checking; null: not signed in through Tailscale.
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  // The server didn't answer: offline, or Tailscale is off.
+  const [unreachable, setUnreachable] = useState(false);
+  const { online } = usePwa();
+  const check = () => {
+    void me().then((u) => {
+      setUnreachable(u === "unreachable");
+      setUser(u === "unreachable" ? null : u);
+    });
+  };
+  // Asks again when the connection comes back.
+  const checkOnMount = useEffectEvent(check);
   useEffect(() => {
-    void me().then(setUser);
-  }, []);
+    checkOnMount();
+  }, [online]);
 
   const { data: rooms, status } = useStream(user ? roomsEvents : null, parseRooms);
 
@@ -82,7 +96,18 @@ export function Dashboard() {
         <div className={styles.live}>
         {user === undefined && <p className={styles.note}>Checking who you are…</p>}
 
-        {user === null && (
+        {user === null && unreachable && (
+          <section className={styles.panel} aria-labelledby="offline-title">
+            <h2 id="offline-title" className={styles.h2}>
+              <Icon name="players" size="s" /> {online ? "Can't reach the game server" : "You're offline"}
+            </h2>
+            <p>Rooms need a connection to the game server{online ? ", so check that Tailscale is on" : ""}. The one-phone game below still works.</p>
+            <Button icon="restart" className={styles.retry} onClick={check}>
+              Try again
+            </Button>
+          </section>
+        )}
+        {user === null && !unreachable && (
           <section className={styles.panel} aria-labelledby="signin-title">
             <h2 id="signin-title" className={styles.h2}>
               <Icon name="players" size="s" /> Sign in with Tailscale
@@ -157,6 +182,8 @@ export function Dashboard() {
             Play on one device
           </a>
         </section>
+
+        <InstallPanel className={styles.panel} titleClassName={styles.h2} />
 
         <div className={styles.panel}>
           <HowToPlay mode="rooms" />

@@ -56,6 +56,12 @@ export default defineConfig(
     },
   },
 
+  // The service worker runs outside the page, with its own globals.
+  {
+    files: ["sw/**/*.ts"],
+    languageOptions: { globals: globals.serviceworker },
+  },
+
   // Node scripts and this config file. The audit script also runs code in the
   // page (inside page.evaluate), hence the browser globals.
   {

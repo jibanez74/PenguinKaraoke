@@ -75,6 +75,12 @@ const ICONS = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   undo: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  install: (
+    <>
+      <rect x="6" y="2.5" width="12" height="19" rx="2.6" />
+      <path d="M12 6.5v7M9 10.8l3 3 3-3M10.5 18h3" />
+    </>
+  ),
   restart: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4v5h5" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   cross: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,

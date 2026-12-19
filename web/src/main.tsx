@@ -7,6 +7,7 @@ import "@fontsource/shrikhand/latin-ext.css";
 import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
 import { StrictMode } from "react";
 import { createRoot, hydrateRoot, type RootOptions } from "react-dom/client";
+import { startPwa } from "./pwa";
 import Root from "./Root";
 
 const container = document.getElementById("root");
@@ -22,6 +23,8 @@ const options: RootOptions = {
     reportError(error);
   },
 };
+
+startPwa();
 
 const app = (
   <StrictMode>

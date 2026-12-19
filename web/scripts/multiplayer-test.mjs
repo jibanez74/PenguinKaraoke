@@ -35,7 +35,16 @@ const server = spawn("go", ["run", "./cmd/server"], {
   cwd: repo,
   env: { ...process.env, ADDR: `127.0.0.1:${String(port)}`, DEV_USER_HEADER: "on", OPENAI_API_KEY: "test", OPENAI_BASE_URL: `http://127.0.0.1:${String(fakeOpenAI.address().port)}/v1` },
   stdio: ["ignore", "ignore", "pipe"],
+  // Its own process group, so stopping it also stops the server `go run` started.
+  detached: true,
 });
+const stopServer = () => {
+  try {
+    process.kill(-server.pid);
+  } catch {
+    /* already gone */
+  }
+};
 for (let i = 0; i < 120; i++) {
   try {
     await fetch(base + "/api/rooms/events", { signal: AbortSignal.timeout(300) });
@@ -59,7 +68,9 @@ async function audit(page, label) {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
 async function person(login, name) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "X-Dev-User": `${login}|${name}` }, permissions: ["microphone"] });
+  // Headless Chrome's tab crashes when injected headers meet a service worker,
+  // so the worker is off here; scripts/pwa-test.mjs tests it on its own.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "X-Dev-User": `${login}|${name}` }, permissions: ["microphone"], serviceWorkers: "block" });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => {
     failures++;
@@ -135,10 +146,10 @@ try {
   ok("the game moves on to the next player");
 } catch (e) {
   failures++;
-  console.log("✗ " + (e instanceof Error ? e.message.split("\n")[0] : String(e)));
+  console.log("✗ " + (e instanceof Error ? e.message.split("\n").slice(0, 8).join("\n") : String(e)));
 } finally {
   await browser.close();
-  server.kill();
+  stopServer();
   fakeOpenAI.close();
 }
 console.log(failures ? `\n${String(failures)} problem(s)` : "\nMultiplayer test passed.");

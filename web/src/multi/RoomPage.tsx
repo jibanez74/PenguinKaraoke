@@ -38,11 +38,13 @@ const PHASE_LABEL: Record<RoomView["phase"], string> = {
 };
 
 export function RoomPage({ id }: { id: string }) {
-  const [user, setUser] = useState<User | null | undefined>(undefined);
+  // undefined: still checking; null: not signed in; "unreachable": no answer from the server.
+  const [user, setUser] = useState<User | null | "unreachable" | undefined>(undefined);
   useEffect(() => {
     void me().then(setUser);
   }, []);
-  const { data, status } = useStream(user ? roomEvents(id) : null, parseRoom);
+  const signedIn = typeof user === "object" && user !== null ? user : null;
+  const { data, status } = useStream(signedIn ? roomEvents(id) : null, parseRoom);
   const room = data?.room ?? null;
   const [recorder] = useState(() => new Recorder());
   const [error, setError] = useState("");
@@ -78,19 +80,19 @@ export function RoomPage({ id }: { id: string }) {
   };
 
   const notFound = data?.gone === true || (status === "closed" && !room);
-  const isPlayer = !!(room && user && room.players.some((p) => p.login === user.login));
+  const isPlayer = !!(room && signedIn && room.players.some((p) => p.login === signedIn.login));
   const title = room ? `${room.name} · Sing the word` : "Room · Sing the word";
 
   return (
     <div className={styles.page}>
       <title>{title}</title>
       <SiteHeader>
-        {user && (
+        {signedIn && (
           <span className={styles.me}>
-            <Avatar name={user.name} picture={user.picture} size="s" />
+            <Avatar name={signedIn.name} picture={signedIn.picture} size="s" />
             <span>
               <span className="visually-hidden">Signed in as </span>
-              {user.name}
+              {signedIn.name}
             </span>
           </span>
         )}
@@ -102,6 +104,13 @@ export function RoomPage({ id }: { id: string }) {
           <Icon name="undo" size="s" /> All rooms
         </a>
 
+        {user === "unreachable" && (
+          <>
+            <h1 className={styles.title}>Can't reach the game server</h1>
+            <p>Rooms need a connection, so check that you're online and Tailscale is on, then reload the page.</p>
+          </>
+        )}
+
         {user === null && (
           <>
             <h1 className={styles.title}>Sign in with Tailscale</h1>
@@ -109,16 +118,16 @@ export function RoomPage({ id }: { id: string }) {
           </>
         )}
 
-        {user && notFound && (
+        {signedIn && notFound && (
           <>
             <h1 className={styles.title}>This room is gone</h1>
             <p>It may have ended a while ago, or the server restarted.</p>
           </>
         )}
 
-        {user && !notFound && !room && <p className={styles.note}>Opening the room…</p>}
+        {signedIn && !notFound && !room && <p className={styles.note}>Opening the room…</p>}
 
-        {user && room && (
+        {signedIn && room && (
           <>
             <div className={styles.heading}>
               <h1 className={styles.title}>{room.name}</h1>
@@ -146,14 +155,14 @@ export function RoomPage({ id }: { id: string }) {
             {room.phase === "playing" ? (
               <>
                 {!isPlayer && <p className={styles.notice}>This game started before you arrived, so you're watching. You can join when it's over.</p>}
-                <Game room={room} user={user} skew={data?.skew ?? 0} recorder={recorder} onError={showError} />
+                <Game room={room} user={signedIn} skew={data?.skew ?? 0} recorder={recorder} onError={showError} />
               </>
             ) : (
               <>
                 {room.phase === "finished" && <Results room={room} />}
                 <Lobby
                   room={room}
-                  user={user}
+                  user={signedIn}
                   recorder={recorder}
                   onError={showError}
                   onLeft={() => {

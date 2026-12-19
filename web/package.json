@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
-    "typecheck": "tsc -b",
+    "build": "tsc -b . sw && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs && node scripts/build-sw.mjs",
+    "typecheck": "tsc -b . sw",
     "a11y": "node scripts/a11y-audit.mjs",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "compiler:check": "node scripts/check-compiler.mjs",
-    "check": "tsc -b && eslint . --max-warnings 0 && node scripts/check-compiler.mjs",
-    "e2e": "node scripts/multiplayer-test.mjs"
+    "check": "tsc -b . sw && eslint . --max-warnings 0 && node scripts/check-compiler.mjs",
+    "e2e": "node scripts/multiplayer-test.mjs",
+    "e2e:pwa": "node scripts/pwa-test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",

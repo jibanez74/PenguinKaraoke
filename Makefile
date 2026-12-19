@@ -31,4 +31,4 @@ lint:
 
 # Four simulated players play a room against a stand-in judge.
 e2e:
-	cd web && npm run build && npm run e2e
+	cd web && npm run build && npm run e2e && npm run e2e:pwa

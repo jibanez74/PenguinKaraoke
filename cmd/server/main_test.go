@@ -1,6 +1,7 @@
 package main
 
 import (
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -94,5 +95,40 @@ func TestCompressTextOnly(t *testing.T) {
 		if got := w.Header().Get("Content-Encoding"); got != want {
 			t.Errorf("%s: Content-Encoding %q, want %q", path, got, want)
 		}
+	}
+}
+
+func TestServiceWorkerFiles(t *testing.T) {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	dir := t.TempDir()
+	for name, body := range map[string]string{"index.html": "page", "sw.js": "self", "manifest.webmanifest": "{}", "assets/app-123.js": "js"} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := spa(dir)
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	if w := get("/sw.js"); w.Body.String() != "self" || w.Header().Get("Cache-Control") != "no-cache" || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
+		t.Errorf("sw.js: %q %v", w.Body.String(), w.Header())
+	}
+	if w := get("/manifest.webmanifest"); w.Header().Get("Content-Type") != "application/manifest+json" || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("manifest: %v", w.Header())
+	}
+	if w := get("/assets/app-123.js"); !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("asset: %v", w.Header())
+	}
+	if w := get("/assets/gone-456.js"); w.Code != http.StatusNotFound {
+		t.Errorf("missing asset: %d %q", w.Code, w.Body.String())
+	}
+	if w := get("/local"); w.Body.String() != "page" {
+		t.Errorf("app page: %q", w.Body.String())
 	}
 }
