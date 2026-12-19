@@ -7,8 +7,18 @@ A two-player party game in the spirit of Grab the Mic: draw a card with a word, 
 1. The singer draws a card. The timer starts and the browser starts recording.
 2. The singer sings, then taps **Done, judge me** (or the buzzer goes off).
 3. The clip goes to **GPT-6.3 Astra**, which listens to the audio directly (no separate transcription step) and checks three things: did they actually sing, is the word in the lyrics, and is it a real song.
-4. The judge announces the verdict out loud, names the song if it knows it, and awards the point.
+4. The judge announces the verdict out loud, names the song if it knows it, and awards the card's points.
 5. If you disagree, **Overrule** flips the call. If the judge is off or unreachable, you judge each other with **Sang it / Missed**.
+
+## Card values
+
+Like the physical game, every card is worth 1, 2 or 3 points depending on how hard the word is to find in a song:
+
+- **1 point**: words in countless songs (love, night, corazón, saudade).
+- **2 points**: a few songs come to mind with some thought (coffee, Tuesday, tequila, cachaça).
+- **3 points**: few songs use them (calculator, paraguas, geladeira).
+
+Built-in decks are sorted by hand. Draws are weighted so about half the cards are 1-pointers, a third 2-pointers and 15% 3-pointers, with no repeats until the deck runs out. Your own words are rated by the judge as soon as you type them; tap a word to change its value. Default target: 15 points.
 
 Other features: English, Spanish and Portuguese word decks plus your own words, one free "new word" per turn, pause, play-to-N-points, round history with undo. Scores survive a page refresh.
 

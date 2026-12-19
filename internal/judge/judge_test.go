@@ -49,7 +49,7 @@ func TestJudgeSendsAudioAndParsesVerdict(t *testing.T) {
 	defer srv.Close()
 
 	v, err := Judge(context.Background(), Config{APIKey: "test-key", BaseURL: srv.URL, Model: "gpt-6.3-astra", Effort: "low"},
-		Request{Audio: []byte("fake-opus"), MIME: "audio/webm;codecs=opus", Word: "love", WordLang: "en", JudgeLang: "es", Singer: "José"})
+		Request{Audio: []byte("fake-opus"), MIME: "audio/webm;codecs=opus", Word: "love", WordLang: "en", JudgeLang: "es", Singer: "José", Points: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,12 +66,35 @@ func TestJudgeSendsAudioAndParsesVerdict(t *testing.T) {
 		t.Errorf("audio item = %v", audio)
 	}
 	text := content[1].(map[string]any)["text"].(string)
-	if !strings.Contains(text, `"love"`) || !strings.Contains(text, "Spanish") {
-		t.Errorf("prompt missing word or judge language: %s", text)
+	if !strings.Contains(text, `"love"`) || !strings.Contains(text, "Spanish") || !strings.Contains(text, "worth 3 point") {
+		t.Errorf("prompt missing word, judge language or points: %s", text)
 	}
 	format := got["text"].(map[string]any)["format"].(map[string]any)
 	if format["type"] != "json_schema" || format["strict"] != true {
 		t.Errorf("format = %v", format)
+	}
+}
+
+func TestRateKeepsOnlyAskedWordsWithValidPoints(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if !strings.Contains(body["input"].(string), "parachute") {
+			http.Error(w, "missing words", 400)
+			return
+		}
+		ratings := `{"ratings":[{"word":"love","points":1},{"word":"parachute","points":3},{"word":"extra","points":2},{"word":"mofongo","points":7}]}`
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"output": []any{map[string]any{"type": "message", "content": []any{map[string]any{"type": "output_text", "text": ratings}}}},
+		})
+	}))
+	defer srv.Close()
+	got, err := Rate(context.Background(), Config{APIKey: "k", BaseURL: srv.URL, Model: "m"}, []string{"love", "parachute", "mofongo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != (Rating{"love", 1}) || got[1] != (Rating{"parachute", 3}) {
+		t.Fatalf("ratings = %+v", got)
 	}
 }
 

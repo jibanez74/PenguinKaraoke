@@ -48,6 +48,7 @@ func main() {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/judge", s.handleJudge)
 	mux.HandleFunc("POST /api/speak", s.handleSpeak)
+	mux.HandleFunc("POST /api/rate", s.handleRate)
 	mux.Handle("/", spa(env("STATIC_DIR", "web/dist")))
 
 	addr := env("ADDR", ":8080")
@@ -94,6 +95,7 @@ func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
 		WordLang:  r.FormValue("wordLang"),
 		JudgeLang: r.FormValue("judgeLang"),
 		Singer:    limit(r.FormValue("singer"), 30),
+		Points:    atoi(r.FormValue("points")),
 	})
 	if err != nil {
 		log.Printf("judge: %v", err)
@@ -105,6 +107,48 @@ func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, v)
+}
+
+func (s *server) handleRate(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Words []string `json:"words"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		writeErr(w, 400, "bad request")
+		return
+	}
+	words := make([]string, 0, len(in.Words))
+	seen := map[string]bool{}
+	for _, w := range in.Words {
+		w = strings.TrimSpace(w)
+		if w != "" && utf8.RuneCountInString(w) <= 60 && !seen[w] && len(words) < 100 {
+			seen[w] = true
+			words = append(words, w)
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	ratings, err := judge.Rate(ctx, s.judge, words)
+	if err != nil {
+		log.Printf("rate: %v", err)
+		writeErr(w, 502, err.Error())
+		return
+	}
+	if ratings == nil {
+		ratings = []judge.Rating{}
+	}
+	writeJSON(w, 200, map[string]any{"ratings": ratings})
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, c := range strings.TrimSpace(s) {
+		if c < '0' || c > '9' || n > 100 {
+			return 0
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
 }
 
 func (s *server) handleSpeak(w http.ResponseWriter, r *http.Request) {

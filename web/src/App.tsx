@@ -2,11 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import * as api from "./api";
 import type { Verdict } from "./api";
 import {
+  customValue,
+  customWords,
   drawWord,
   EMPTY_GAME,
   loadGame,
   loadSettings,
   playerName,
+  roundPoints,
   saveGame,
   saveSettings,
   type Saved,
@@ -14,13 +17,14 @@ import {
 } from "./game";
 import { Recorder } from "./recorder";
 import * as sfx from "./sound";
-import { LANG_NAME, type Lang, type WordLang } from "./words";
+import { LANG_NAME, type Lang, type Points, type WordLang } from "./words";
 
 type Phase = "idle" | "run" | "pause" | "judging" | "verdict" | "manual" | "won";
 
 interface Turn {
   word: string;
   lang: WordLang;
+  pts: Points;
   endsAt: number;
   left: number;
   skipped: boolean;
@@ -29,12 +33,12 @@ interface Turn {
   note: string;
 }
 
-const NO_TURN: Turn = { word: "", lang: "en", endsAt: 0, left: 0, skipped: false, recording: false, timeUp: false, note: "" };
+const NO_TURN: Turn = { word: "", lang: "en", pts: 1, endsAt: 0, left: 0, skipped: false, recording: false, timeUp: false, note: "" };
 
 function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Verdict): Saved {
   const scores = [...g.scores] as [number, number];
-  if (ok) scores[g.turn]++;
-  const round = { p: g.turn, w: t.word, l: t.lang, ok, by, song: v?.song || undefined, artist: v?.artist || undefined };
+  if (ok) scores[g.turn] += t.pts;
+  const round = { p: g.turn, w: t.word, l: t.lang, ok, pts: t.pts, by, song: v?.song || undefined, artist: v?.artist || undefined };
   return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
 }
 
@@ -77,6 +81,48 @@ export default function App() {
   const aiOn = settings.aiJudge && server.judge && Recorder.supported() && secure;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings((s) => ({ ...s, [k]: v }));
 
+  /* ---------- the players' own words ---------- */
+
+  const customList = customWords(settings.custom);
+  const [rating, setRating] = useState(false);
+
+  function cyclePoints(w: string) {
+    const k = w.toLowerCase();
+    const next = ((customValue(settings, w) % 3) + 1) as Points;
+    setSettings((s) => ({ ...s, customPoints: { ...s.customPoints, [k]: next } }));
+  }
+
+  // Once typing settles, have the judge rate any new words.
+  const unrated = customList.filter((w) => !(w.toLowerCase() in settings.customPoints));
+  const unratedKey = unrated.join("\n");
+  useEffect(() => {
+    if (!server.judge || !unratedKey) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      setRating(true);
+      try {
+        const ratings = await api.rate(unratedKey.split("\n"));
+        if (stale) return;
+        setSettings((s) => {
+          const cp = { ...s.customPoints };
+          ratings.forEach((r) => {
+            if (!(r.word.toLowerCase() in cp)) cp[r.word.toLowerCase()] = r.points;
+          });
+          return { ...s, customPoints: cp };
+        });
+      } catch {
+        /* unrated words count as 2 points; players can tap to set them */
+      } finally {
+        if (!stale) setRating(false);
+      }
+    }, 1200);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+      setRating(false);
+    };
+  }, [unratedKey, server.judge]);
+
   /* ---------- turn flow ---------- */
 
   const settle = useCallback(
@@ -115,7 +161,7 @@ export default function App() {
     sfx.flip();
     lastTick.current = -1;
     const total = settings.secs * 1000;
-    setTurn({ word: d.word, lang: d.lang, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
+    setTurn({ word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
     setMs(total);
     setVerdict(null);
     setOverruled(false);
@@ -144,7 +190,7 @@ export default function App() {
     const ctl = new AbortController();
     abort.current = ctl;
     try {
-      const v = await api.judge({ audio: blob, word: t.word, wordLang: t.lang, judgeLang: settings.judgeLang, singer, signal: ctl.signal });
+      const v = await api.judge({ audio: blob, word: t.word, wordLang: t.lang, judgeLang: settings.judgeLang, singer, points: t.pts, signal: ctl.signal });
       if (ctl.signal.aborted) return;
       setGame((g) => record(g, t, v.pass, "judge", v));
       setVerdict(v);
@@ -207,7 +253,7 @@ export default function App() {
         recording = false;
       }
     }
-    setTurn((t) => ({ ...t, word: d.word, lang: d.lang, skipped: true, recording }));
+    setTurn((t) => ({ ...t, word: d.word, lang: d.lang, pts: d.pts, skipped: true, recording }));
     busy.current = false;
   }
 
@@ -236,8 +282,8 @@ export default function App() {
       const [h, ...rest] = g.hist;
       if (!h) return g;
       const scores = [...g.scores] as [number, number];
-      scores[h.p] = Math.max(0, scores[h.p] + (h.ok ? -1 : 1));
-      return { ...g, scores, hist: [{ ...h, ok: !h.ok, by: "players" }, ...rest] };
+      scores[h.p] = Math.max(0, scores[h.p] + (h.ok ? -1 : 1) * roundPoints(h));
+      return { ...g, scores, hist: [{ ...h, ok: !h.ok, by: overruled ? "judge" : "players" }, ...rest] };
     });
     setOverruled((o) => !o);
   }
@@ -246,7 +292,7 @@ export default function App() {
     const [h, ...rest] = game.hist;
     if (!h) return;
     const scores = [...game.scores] as [number, number];
-    if (h.ok) scores[h.p] = Math.max(0, scores[h.p] - 1);
+    if (h.ok) scores[h.p] = Math.max(0, scores[h.p] - roundPoints(h));
     setGame({ ...game, scores, hist: rest, turn: h.p });
     setWinner(-1);
     setPhase("idle");
@@ -306,18 +352,21 @@ export default function App() {
     document.body.classList.toggle("hurry", hurry);
   }, [hurry]);
 
+  const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
   const status = {
     idle: `${singer}, you're up. Draw a card.`,
-    run: turn.recording ? `${singer}, sing! The judge is listening.` : `${singer}, sing a song with this word.`,
+    run: turn.recording
+      ? `${singer}, sing for ${ptsLabel(turn.pts)}! The judge is listening.`
+      : `${singer}, sing a song with this word for ${ptsLabel(turn.pts)}.`,
     pause: "Paused",
     judging: "The judge is listening back…",
-    verdict: passed ? `Point for ${singer}!` : "No point this time.",
+    verdict: passed ? `${ptsLabel(turn.pts)} for ${singer}!` : "No points this time.",
     manual: `Did ${singer} sing a line with the word?`,
     won: "",
   }[phase];
 
   const stamp =
-    phase === "verdict" ? (passed ? "Point!" : "No point") : phase === "judging" ? "Judging…" : phase === "manual" && turn.timeUp ? "Time's up!" : "";
+    phase === "verdict" ? (passed ? `+${turn.pts}` : "No points") : phase === "judging" ? "Judging…" : phase === "manual" && turn.timeUp ? "Time's up!" : "";
 
   return (
     <>
@@ -351,13 +400,17 @@ export default function App() {
             </div>
             <div className={`face front${stamp ? " done" : ""}${phase === "verdict" ? (passed ? " pass" : " fail") : ""}`}>
               <div className="fh">
-                <span className="tags">
-                  <span className="lang">{LANG_NAME[turn.lang]}</span>
-                  {turn.recording && live && <span className={`rec${phase === "pause" ? " held" : ""}`}>Recording</span>}
-                </span>
+                <div className={`pts p${turn.pts}`} aria-label={ptsLabel(turn.pts)}>
+                  <b>{turn.pts}</b>
+                  <span>{turn.pts === 1 ? "point" : "points"}</span>
+                </div>
                 <span className="secs">{live || turn.timeUp ? clock(left) : ""}</span>
               </div>
               <div className="word" ref={wordRef}>{turn.word}</div>
+              <div className="tags">
+                <span className="lang">{LANG_NAME[turn.lang]}</span>
+                {turn.recording && live && <span className={`rec${phase === "pause" ? " held" : ""}`}>Recording</span>}
+              </div>
               {stamp && <div className="stamp">{stamp}</div>}
               <div className="bar"><i style={{ transform: `scaleX(${live ? Math.max(0, left / (settings.secs * 1000)) : 0})` }} /></div>
             </div>
@@ -375,7 +428,7 @@ export default function App() {
         {phase === "verdict" && verdict && (
           <div className={`verdict ${passed ? "pass" : "fail"}`}>
             <p className="say">“{verdict.say}”</p>
-            {overruled && <p className="over">Overruled by the players: {passed ? "point given" : "point taken back"}.</p>}
+            {overruled && <p className="over">Overruled by the players: {passed ? `${ptsLabel(turn.pts)} given` : `${ptsLabel(turn.pts)} taken back`}.</p>}
             <dl>
               {verdict.song && (<><dt>Song</dt><dd>{verdict.song}{verdict.artist ? ` · ${verdict.artist}` : ""}</dd></>)}
               <dt>Heard</dt><dd>{verdict.heard || "Nothing the judge could make out"}</dd>
@@ -399,7 +452,7 @@ export default function App() {
             )}
             {live && !turn.recording && (
               <>
-                <button className="primary" onClick={() => manualVerdict(true)}>Sang it! +1</button>
+                <button className="primary" onClick={() => manualVerdict(true)}>Sang it! +{turn.pts}</button>
                 <button onClick={() => manualVerdict(false)}>Missed</button>
               </>
             )}
@@ -420,7 +473,7 @@ export default function App() {
             {phase === "verdict" && (
               <>
                 <button className="primary" onClick={() => settle(game)}>Next turn</button>
-                <button onClick={overrule}>{overruled ? "Undo overrule" : passed ? "Overrule: no point" : "Overrule: give the point"}</button>
+                <button onClick={overrule}>{overruled ? "Undo overrule" : passed ? "Overrule: no points" : `Overrule: give ${ptsLabel(turn.pts)}`}</button>
                 {settings.voice && verdict && (
                   <button className="ghost" onClick={() => void api.speak(verdict.say, settings.judgeLang, server.tts)}>Hear the judge again</button>
                 )}
@@ -429,7 +482,7 @@ export default function App() {
 
             {phase === "manual" && (
               <>
-                <button className="primary" onClick={() => manualVerdict(true)}>Sang it +1</button>
+                <button className="primary" onClick={() => manualVerdict(true)}>Sang it +{turn.pts}</button>
                 <button onClick={() => manualVerdict(false)}>Missed</button>
               </>
             )}
@@ -456,7 +509,7 @@ export default function App() {
                         {h.by === "players" && aiOn ? " · players' call" : ""}
                       </small>
                     </span>
-                    <span className={h.ok ? "ok" : "no"}>{h.ok ? "+1" : "Missed"}</span>
+                    <span className={h.ok ? "ok" : "no"}>{h.ok ? `+${roundPoints(h)}` : "Missed"}</span>
                   </li>
                 ))}
               </ul>
@@ -536,7 +589,7 @@ export default function App() {
                 </label>
                 <label className="field">Play to
                   <select value={settings.target} onChange={(e) => set("target", +e.target.value)}>
-                    {[5, 10, 15, 20, 0].map((t) => (
+                    {[10, 15, 20, 30, 0].map((t) => (
                       <option key={t} value={t}>{t ? `${t} points` : "No limit"}</option>
                     ))}
                   </select>
@@ -547,7 +600,26 @@ export default function App() {
                 <legend><label htmlFor="custom">Your own words</label></legend>
                 <textarea id="custom" placeholder="One per line or separated by commas" value={settings.custom}
                   onChange={(e) => set("custom", e.target.value)} />
-                <p className="note">Shuffled in with the decks you picked. Untick every deck to play with only your words.</p>
+                {customList.length > 0 && (
+                  <ul className="mine" aria-label="Your words and their points">
+                    {customList.map((w) => {
+                      const known = settings.customPoints[w.toLowerCase()];
+                      return (
+                        <li key={w}>
+                          <button type="button" className={`p${customValue(settings, w)}`} onClick={() => cyclePoints(w)}
+                            title="Tap to change the points">
+                            <span>{w}</span>
+                            <b>{known ?? (rating ? "…" : 2)}</b>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <p className="note">
+                  Shuffled in with the decks you picked. {server.judge ? "The judge sets each word's points; tap a word to change them." : "Tap a word to set its points (1 easy, 2 medium, 3 hard)."}
+                  {" "}Untick every deck to play with only your words.
+                </p>
               </fieldset>
 
               <div className="chips">

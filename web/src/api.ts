@@ -1,4 +1,4 @@
-import type { Lang, WordLang } from "./words";
+import type { Lang, Points, WordLang } from "./words";
 
 export interface Verdict {
   heard: string;
@@ -44,6 +44,7 @@ export async function judge(args: {
   wordLang: WordLang;
   judgeLang: Lang;
   singer: string;
+  points: Points;
   signal?: AbortSignal;
 }): Promise<Verdict> {
   const ext = args.audio.type.includes("mp4") ? "m4a" : args.audio.type.includes("ogg") ? "ogg" : "webm";
@@ -53,9 +54,21 @@ export async function judge(args: {
   form.append("wordLang", args.wordLang === "me" ? "custom" : args.wordLang);
   form.append("judgeLang", args.judgeLang);
   form.append("singer", args.singer);
+  form.append("points", String(args.points));
   const res = await fetch("/api/judge", { method: "POST", body: form, signal: args.signal });
   if (!res.ok) await fail(res);
   return res.json();
+}
+
+/** Asks the judge how hard each of the players' own words is (1, 2 or 3 points). */
+export async function rate(words: string[]): Promise<{ word: string; points: Points }[]> {
+  const res = await fetch("/api/rate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ words }),
+  });
+  if (!res.ok) await fail(res);
+  return (await res.json()).ratings ?? [];
 }
 
 const SPEECH_LANG: Record<Lang, string> = { en: "en-US", es: "es-US", pt: "pt-BR" };

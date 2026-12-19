@@ -1,4 +1,4 @@
-import { DECKS, type Lang, type WordLang } from "./words";
+import { DECKS, TIER_WEIGHT, type Lang, type Points, type WordLang } from "./words";
 
 export interface Settings {
   names: [string, string];
@@ -10,6 +10,8 @@ export interface Settings {
   aiJudge: boolean;
   judgeLang: Lang;
   voice: boolean;
+  /** Point values for the players' own words, keyed by lowercase word. */
+  customPoints: Record<string, Points>;
 }
 
 export interface Round {
@@ -17,6 +19,7 @@ export interface Round {
   w: string;
   l: WordLang;
   ok: boolean;
+  pts?: Points; // missing on rounds saved before cards had values: worth 1
   by: "judge" | "players";
   song?: string;
   artist?: string;
@@ -33,12 +36,13 @@ export const DEFAULT_SETTINGS: Settings = {
   names: ["Player 1", "Player 2"],
   langs: ["en"],
   secs: 60,
-  target: 10,
+  target: 15,
   custom: "",
   sound: true,
   aiJudge: true,
   judgeLang: "en",
   voice: true,
+  customPoints: {},
 };
 
 export const EMPTY_GAME: Saved = { scores: [0, 0], turn: 0, hist: [], used: [] };
@@ -78,30 +82,47 @@ export function customWords(text: string): string[] {
     .slice(0, 500);
 }
 
-function pool(s: Settings): [string, WordLang][] {
-  const p: [string, WordLang][] = [];
-  s.langs.forEach((l) => DECKS[l].forEach((w) => p.push([w, l])));
-  customWords(s.custom).forEach((w) => p.push([w, "me"]));
-  if (!p.length) DECKS.en.forEach((w) => p.push([w, "en"]));
+export const roundPoints = (r: Round): number => r.pts ?? 1;
+
+/** Value of one of the players' own words; unrated words count as medium. */
+export const customValue = (s: Settings, w: string): Points => s.customPoints[w.toLowerCase()] ?? 2;
+
+type Card = { word: string; lang: WordLang; pts: Points };
+
+function pool(s: Settings): Card[] {
+  const p: Card[] = [];
+  s.langs.forEach((l) => ([1, 2, 3] as Points[]).forEach((pts) => DECKS[l][pts].forEach((word) => p.push({ word, lang: l, pts }))));
+  customWords(s.custom).forEach((word) => p.push({ word, lang: "me", pts: customValue(s, word) }));
+  if (!p.length) ([1, 2, 3] as Points[]).forEach((pts) => DECKS.en[pts].forEach((word) => p.push({ word, lang: "en", pts })));
   const seen = new Set<string>();
-  return p.filter(([w, l]) => {
-    const k = `${l}:${w.toLowerCase()}`;
+  return p.filter((c) => {
+    const k = `${c.lang}:${c.word.toLowerCase()}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
   });
 }
 
-/** Draws a word that hasn't come up yet this game; reshuffles when the deck runs out. */
-export function drawWord(s: Settings, used: string[], current = ""): { word: string; lang: WordLang; used: string[] } {
+const key = (c: Card) => `${c.lang}:${c.word}`;
+
+/**
+ * Draws a card that hasn't come up yet this game: first a value (1, 2 or 3,
+ * weighted so hard cards are rarer), then a word of that value.
+ * Reshuffles the whole deck once every word has been used.
+ */
+export function drawWord(s: Settings, used: string[], current = ""): Card & { used: string[] } {
   const p = pool(s);
-  let left = p.filter(([w, l]) => !used.includes(`${l}:${w}`) && w !== current);
   let nextUsed = used;
+  let left = p.filter((c) => !used.includes(key(c)) && c.word !== current);
   if (!left.length) {
     nextUsed = [];
-    left = p.filter(([w]) => w !== current);
+    left = p.filter((c) => c.word !== current);
     if (!left.length) left = p;
   }
-  const [word, lang] = left[Math.floor(Math.random() * left.length)];
-  return { word, lang, used: [...nextUsed, `${lang}:${word}`] };
+  const tiers = ([1, 2, 3] as Points[]).filter((t) => left.some((c) => c.pts === t));
+  let roll = Math.random() * tiers.reduce((sum, t) => sum + TIER_WEIGHT[t], 0);
+  const tier = tiers.find((t) => (roll -= TIER_WEIGHT[t]) < 0) ?? tiers[tiers.length - 1];
+  const options = left.filter((c) => c.pts === tier);
+  const card = options[Math.floor(Math.random() * options.length)];
+  return { ...card, used: [...nextUsed, key(card)] };
 }

@@ -47,11 +47,11 @@ button:disabled { opacity: 0.4; cursor: default; }
   display: grid; place-items: center; border: 6px solid #fff; color: #fff; cursor: pointer;
 }
 .back span { font-size: clamp(26px, 6vw, 40px); background: var(--pink); padding: 6px 18px; border-radius: 14px; text-align: center; }
-.front { background: var(--card); color: var(--cink); transform: rotateY(180deg); display: grid; grid-template-rows: auto 1fr auto; padding: 18px 22px 0; transition: background 0.3s; }
+.front { background: var(--card); color: var(--cink); transform: rotateY(180deg); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; padding: 16px 20px 0; transition: background 0.3s; }
 .front.pass { background: #7ee08a; }
 .front.fail { background: #f1f1f4; }
 .fh { display: flex; justify-content: space-between; align-items: start; gap: 12px; font-size: 14px; font-weight: 700; }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; font-size: 13px; font-weight: 700; }
 .lang { background: var(--cink); color: var(--card); border-radius: 8px; padding: 2px 9px; }
 .rec { display: inline-flex; align-items: center; gap: 6px; background: var(--red); color: #fff; border-radius: 8px; padding: 2px 9px; }
 .rec::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1s steps(2) infinite; }
@@ -60,12 +60,12 @@ button:disabled { opacity: 0.4; cursor: default; }
 @keyframes blink { 50% { opacity: 0.2; } }
 .secs { font-size: clamp(34px, 7vw, 48px); font-variant-numeric: tabular-nums; }
 body.hurry .secs { color: var(--pink); }
-.word { align-self: center; justify-self: center; text-align: center; font-size: 84px; white-space: nowrap; max-width: 100%; padding-bottom: 8px; }
-.bar { height: 14px; margin: 0 -22px; background: rgba(0, 0, 0, 0.12); }
+.word { align-self: center; justify-self: center; text-align: center; font-size: 84px; white-space: nowrap; max-width: 100%; }
+.bar { height: 14px; margin: 0 -20px; background: rgba(0, 0, 0, 0.12); }
 .bar i { display: block; height: 100%; width: 100%; background: var(--cink); transform-origin: left; }
 body.hurry .bar i { background: var(--pink); }
 .front.done .word { opacity: 0.35; }
-.stamp { position: absolute; inset: auto 0 30%; text-align: center; font-size: clamp(30px, 7vw, 52px); color: var(--pink); transform: rotate(-6deg); text-shadow: 0 3px 0 #fff; }
+.stamp { position: absolute; inset: auto 0 36%; margin: 0 auto; width: max-content; max-width: 90%; padding: 4px 20px; border-radius: 16px; background: #fff; text-align: center; font-size: clamp(34px, 9vw, 60px); color: var(--pink); transform: rotate(-6deg); box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18); }
 .front.pass .stamp { color: #0b6b2a; }
 .front.fail .stamp { color: var(--red); }
 
@@ -130,3 +130,18 @@ textarea { min-height: 84px; resize: vertical; }
 .chips label:has(input:checked) { background: var(--card); color: var(--cink); }
 .chips label:has(input:disabled) { opacity: 0.5; cursor: default; }
 .note { font-size: 13px; color: var(--mute); margin: 0; }
+
+/* card value */
+.pts { display: grid; justify-items: center; line-height: 1; padding: 8px 10px 7px; border-radius: 14px; background: var(--cink); color: var(--card); min-width: 58px; }
+.pts b { font-family: "Bowlby One", Impact, sans-serif; font-weight: 400; font-size: 30px; }
+.pts span { font-size: 11px; font-weight: 700; margin-top: 3px; }
+.pts.p2 { background: var(--bg); color: #fff; }
+.pts.p3 { background: var(--pink); color: #fff; box-shadow: 0 0 0 3px #fff; }
+.front.done .pts { opacity: 0.35; }
+
+/* the players' own words */
+.mine { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mine button { min-height: 40px; padding: 0 6px 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; font-weight: 600; background: #fff; }
+.mine button b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--cink); color: var(--card); font-size: 14px; }
+.mine .p2 b { background: var(--bg); color: #fff; }
+.mine .p3 b { background: var(--pink); color: #fff; }
