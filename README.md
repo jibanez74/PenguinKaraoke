@@ -50,7 +50,7 @@ Put only `tailscale serve` in front of the server. Another proxy on the same mac
 
 ## Quick start
 
-Requires **Go 1.24+** and **Node 20+**.
+Requires **Go 1.27+** and **Node 20+**.
 
 ```sh
 cp .env.example .env      # add your OPENAI_API_KEY
@@ -184,4 +184,4 @@ prototype/            The original single-file version (no judge, opens in any b
 
 ## Cost
 
-Audio counts as roughly 1,200 input tokens per minute, so a one-minute turn costs about a cent at current GPT-6.3 Astra pricing, plus a short TTS line. Rating your own words is a small text request.
+Audio counts as roughly 1,200 input tokens per minute. With the instructions and the judge's short answer, a turn comes to about 3 to 4 cents at current GPT-6.3 Astra pricing, plus a fraction of a cent for the spoken verdict: under a dollar for a typical game. Rating your own words is a small text request.
