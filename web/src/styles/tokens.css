@@ -36,8 +36,8 @@
     --color-hurry-ink: #b8104f; /* countdown in the last 10 s, on the yellow card */
 
     /* Type */
-    --font-display: "Bowlby One", Impact, "Arial Black", sans-serif;
-    --font-body: "DM Sans Variable", "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: "Shrikhand", "Cooper Black", Georgia, serif;
+    --font-body: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
     --text-s: 0.8125rem;
     --text-m: 1rem;
     --text-l: 1.1875rem;

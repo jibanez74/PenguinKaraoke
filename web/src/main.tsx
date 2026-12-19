@@ -2,8 +2,9 @@
 // (reset < tokens < base < components < utilities) before any CSS Module loads.
 import "./styles/index.css";
 // Self-hosted fonts: no third-party requests, works offline on a private network.
-import "@fontsource/bowlby-one/400.css";
-import "@fontsource-variable/dm-sans/index.css";
+import "@fontsource/shrikhand/latin.css";
+import "@fontsource/shrikhand/latin-ext.css";
+import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
 import { StrictMode } from "react";
 import { createRoot, hydrateRoot, type RootOptions } from "react-dom/client";
 import Root from "./Root";

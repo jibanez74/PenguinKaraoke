@@ -143,7 +143,7 @@ React 19 features in use:
 - `web/src/styles/`: cascade layers declared once (`reset < tokens < base < components < utilities`), design tokens as custom properties with `light-dark()` for the dark theme.
 - One **CSS Module** per component, next to its `.tsx`, inside `@layer components`.
 - Native nesting, logical properties, `:has()`, and a container query that sizes the word to the card.
-- Fonts (Bowlby One, DM Sans) are self-hosted: no third-party requests.
+- Fonts are self-hosted, so there are no third-party requests: Shrikhand, a retro karaoke-bar display face, for titles and the word on the card, and Atkinson Hyperlegible Next, made by the Braille Institute for low-vision readers, for everything else. Both cover Spanish and Portuguese accents.
 
 ### Accessibility (WCAG 2.2 AA)
 

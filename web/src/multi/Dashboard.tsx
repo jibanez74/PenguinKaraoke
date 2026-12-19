@@ -58,10 +58,11 @@ export function Dashboard() {
     <div className={styles.page}>
       <title>{SITE_TITLE}</title>
       <SiteHeader>
+        {user === undefined && <span className={styles.mePending} aria-hidden="true" />}
         {user && (
           <span className={styles.me}>
             <Avatar name={user.name} picture={user.picture} size="s" />
-            <span>
+            <span className={styles.meName}>
               <span className="visually-hidden">Signed in as </span>
               {user.name}
             </span>
