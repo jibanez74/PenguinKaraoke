@@ -1,5 +1,7 @@
+*.log
 .env
 /bin/
-web/node_modules/
+dist-ssr/
+web/dist-ssr/
 web/dist/
-*.log
+web/node_modules/

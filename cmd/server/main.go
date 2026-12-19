@@ -2,14 +2,17 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,6 +52,8 @@ func main() {
 	mux.HandleFunc("POST /api/judge", s.handleJudge)
 	mux.HandleFunc("POST /api/speak", s.handleSpeak)
 	mux.HandleFunc("POST /api/rate", s.handleRate)
+	mux.HandleFunc("GET /robots.txt", robots)
+	mux.HandleFunc("GET /sitemap.xml", sitemap)
 	mux.Handle("/", spa(env("STATIC_DIR", "web/dist")))
 
 	addr := env("ADDR", ":8080")
@@ -56,7 +61,8 @@ func main() {
 		log.Print("OPENAI_API_KEY is not set: the game runs, but the AI judge is off")
 	}
 	log.Printf("Sing the word on http://localhost%s (judge model %s)", addr, s.judge.Model)
-	srv := &http.Server{Addr: addr, Handler: logRequests(mux), ReadHeaderTimeout: 10 * time.Second}
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+	srv := &http.Server{Addr: addr, Handler: securityHeaders(compress(logRequests(mux))), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
@@ -173,25 +179,140 @@ func (s *server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, audio)
 }
 
+// validHost matches a host[:port] we are willing to write into the page.
+var validHost = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$`)
+
+// origin is the site's address as the visitor reached it, e.g. https://singword.tail1234.ts.net.
+// Behind `tailscale serve` or another proxy it uses the X-Forwarded-* headers.
+func origin(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if p := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])); p == "http" || p == "https" {
+		scheme = p
+	}
+	host := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0])
+	if host == "" {
+		host = r.Host
+	}
+	if !validHost.MatchString(host) {
+		host = "localhost"
+	}
+	return scheme + "://" + host
+}
+
 // spa serves the built front end and falls back to index.html for unknown paths.
+// index.html has its absolute URLs (canonical link, Open Graph image) filled in
+// with the address the visitor used, so link previews work on any hostname.
 func spa(dir string) http.Handler {
 	files := http.FileServer(http.Dir(dir))
+	index := filepath.Join(dir, "index.html")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		if st, err := os.Stat(p); err != nil || st.IsDir() {
-			index := filepath.Join(dir, "index.html")
-			if _, err := os.Stat(index); err != nil {
-				http.Error(w, "Front end not built yet: run `make build` (or `npm run dev` in web/ during development).", 404)
-				return
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && p != index {
+			if strings.HasPrefix(r.URL.Path, "/assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
-			w.Header().Set("Cache-Control", "no-cache")
-			http.ServeFile(w, r, index)
+			files.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		page, err := os.ReadFile(index)
+		if err != nil {
+			http.Error(w, "Front end not built yet: run `make build` (or `npm run dev` in web/ during development).", 404)
+			return
 		}
-		files.ServeHTTP(w, r)
+		page = []byte(strings.ReplaceAll(string(page), "__ORIGIN__", origin(r)))
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(page)
+	})
+}
+
+func robots(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = io.WriteString(w, "User-agent: *\nAllow: /\n\nSitemap: "+origin(r)+"/sitemap.xml\n")
+}
+
+func sitemap(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>`+origin(r)+`/</loc><changefreq>monthly</changefreq></url>
+</urlset>
+`)
+}
+
+// compress gzips text responses (HTML, JS, CSS, JSON, SVG, XML) for browsers that accept it.
+func compress(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") || r.Method == http.MethodHead {
+			h.ServeHTTP(w, r)
+			return
+		}
+		gw := &gzipWriter{ResponseWriter: w}
+		defer gw.close()
+		h.ServeHTTP(gw, r)
+	})
+}
+
+type gzipWriter struct {
+	http.ResponseWriter
+	gz      *gzip.Writer
+	decided bool
+}
+
+func compressible(ct string) bool {
+	ct = strings.ToLower(ct)
+	for _, t := range []string{"text/", "javascript", "json", "xml", "svg"} {
+		if strings.Contains(ct, t) {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *gzipWriter) WriteHeader(status int) {
+	if !g.decided {
+		g.decided = true
+		hd := g.Header()
+		if status == http.StatusOK && hd.Get("Content-Encoding") == "" && compressible(hd.Get("Content-Type")) {
+			hd.Del("Content-Length")
+			hd.Set("Content-Encoding", "gzip")
+			hd.Add("Vary", "Accept-Encoding")
+			g.gz = gzip.NewWriter(g.ResponseWriter)
+		}
+	}
+	g.ResponseWriter.WriteHeader(status)
+}
+
+func (g *gzipWriter) Write(b []byte) (int, error) {
+	if !g.decided {
+		if g.Header().Get("Content-Type") == "" {
+			g.Header().Set("Content-Type", http.DetectContentType(b))
+		}
+		g.WriteHeader(http.StatusOK)
+	}
+	if g.gz != nil {
+		return g.gz.Write(b)
+	}
+	return g.ResponseWriter.Write(b)
+}
+
+func (g *gzipWriter) close() {
+	if g.gz != nil {
+		_ = g.gz.Close()
+	}
+}
+
+// securityHeaders adds the standard protective headers to every response.
+func securityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		h.ServeHTTP(w, r)
 	})
 }
 

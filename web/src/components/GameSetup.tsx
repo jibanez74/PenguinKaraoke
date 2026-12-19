@@ -1,6 +1,7 @@
-import { customValue, type Settings } from "../game";
+import type { Settings } from "../game";
 import { LANG_NAME, type Lang } from "../words";
 import { Button } from "./Button";
+import { CustomWords } from "./CustomWords";
 import styles from "./GameSetup.module.css";
 
 interface Props {
@@ -10,8 +11,9 @@ interface Props {
   judgeUsable: boolean;
   micProblem: string;
   customList: string[];
-  rating: boolean;
+  onAddWords: (words: string[]) => Promise<void>;
   onCyclePoints: (word: string) => void;
+  onRemoveWord: (word: string) => void;
   onTestSound: () => void;
 }
 
@@ -19,7 +21,7 @@ const LANGS: Lang[] = ["en", "es", "pt"];
 const SECONDS = [30, 45, 60, 90, 120];
 const TARGETS = [10, 15, 20, 30, 0];
 
-export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProblem, customList, rating, onCyclePoints, onTestSound }: Props) {
+export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProblem, customList, onAddWords, onCyclePoints, onRemoveWord, onTestSound }: Props) {
   const rename = (i: number, value: string) => {
     const names = [...settings.names] as [string, string];
     names[i] = value;
@@ -31,7 +33,7 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
       <h2 id="setup-title" className={styles.title}>
         Game setup
       </h2>
-      <form className={styles.form} onSubmit={(e) => { e.preventDefault(); }}>
+      <div className={styles.form}>
         <fieldset className={styles.group}>
           <legend>Players</legend>
           <div className={styles.pair}>
@@ -114,33 +116,14 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
           </div>
         </div>
 
-        <div className={styles.field}>
-          <label htmlFor="custom">Your own words</label>
-          <textarea id="custom" className={styles.textarea} placeholder="One per line or separated by commas" aria-describedby="custom-help" value={settings.custom} onChange={(e) => { set("custom", e.target.value); }} />
-          {customList.length > 0 && (
-            <ul className={styles.mine} role="list" aria-label="Your words and their points" aria-busy={rating}>
-              {customList.map((w) => {
-                const known = settings.customPoints[w.toLowerCase()];
-                const value = known ?? (rating ? null : customValue(settings, w));
-                return (
-                  <li key={w}>
-                    <button type="button" className={styles.wordChip} data-points={value ?? undefined} aria-describedby="custom-help" onClick={() => { onCyclePoints(w); }}>
-                      <span>{w}</span>
-                      <b>
-                        {value ?? <span aria-hidden="true">…</span>}
-                        <span className="visually-hidden">{value ? ` ${value === 1 ? "point" : "points"}` : " rating"}</span>
-                      </b>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p id="custom-help" className={styles.note}>
-            Shuffled in with the decks you picked.{" "}
-            {judgeAvailable ? "The judge sets each word's points; select a word to change them." : "Select a word to change its points: 1 easy, 2 medium, 3 hard."} Untick every deck to play with only your words.
-          </p>
-        </div>
+        <CustomWords
+          words={customList}
+          points={settings.customPoints}
+          judgeAvailable={judgeAvailable}
+          onAdd={onAddWords}
+          onCyclePoints={onCyclePoints}
+          onRemove={onRemoveWord}
+        />
 
         <fieldset className={styles.group}>
           <legend>Sound</legend>
@@ -168,7 +151,7 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
             </Button>
           </div>
         </fieldset>
-      </form>
+      </div>
     </section>
   );
 }

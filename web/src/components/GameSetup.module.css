@@ -62,11 +62,6 @@
     }
   }
 
-  .textarea {
-    min-block-size: 84px;
-    resize: vertical;
-  }
-
   .chips {
     display: flex;
     flex-wrap: wrap;
@@ -114,50 +109,6 @@
   .note {
     font-size: var(--text-s);
     color: var(--color-ink-muted);
-  }
-
-  .mine {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .wordChip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-block-size: var(--tap);
-    padding: 0 8px 0 14px;
-    border: 0;
-    border-radius: var(--radius-pill);
-    font-weight: 600;
-    color: var(--color-card-ink);
-    background: #fff;
-
-    b {
-      display: grid;
-      place-items: center;
-      inline-size: 30px;
-      block-size: 30px;
-      border-radius: 50%;
-      font-size: 0.875rem;
-      color: var(--color-card);
-      background: var(--color-card-ink);
-    }
-
-    &[data-points="2"] b {
-      color: #fff;
-      background: #1f3fd1;
-    }
-
-    &[data-points="3"] b {
-      color: var(--color-on-accent);
-      background: var(--color-accent);
-    }
-
-    @media (forced-colors: active) {
-      border: 1px solid ButtonText;
-    }
   }
 
   .volume {

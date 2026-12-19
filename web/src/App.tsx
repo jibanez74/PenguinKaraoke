@@ -7,23 +7,23 @@ import {
   drawWord,
   EMPTY_GAME,
   sampleWords,
-  loadGame,
-  loadSettings,
+  gameStore,
   newRoundId,
   other,
   playerName,
   type Player,
   roundPoints,
-  saveGame,
-  saveSettings,
+  settingsStore,
   type Saved,
   type Settings,
 } from "./game";
 import { Recorder } from "./recorder";
+import { usePersistentState } from "./store";
 import * as sfx from "./sound";
 import { LANG_TAG, type Points, type WordLang } from "./words";
 import styles from "./App.module.css";
 import { GameSetup } from "./components/GameSetup";
+import { HowToPlay } from "./components/HowToPlay";
 import { RoundHistory } from "./components/RoundHistory";
 import { Scoreboard } from "./components/Scoreboard";
 import { TurnControls, type Phase } from "./components/TurnControls";
@@ -52,13 +52,15 @@ function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Ver
   return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
 }
 
+export const SITE_TITLE = "Sing the word: the sing-a-song-with-this-word party game";
+
 const nonEmpty = (s: string | undefined) => (s === "" ? undefined : s);
 const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
 const secsLabel = (s: number) => (s === 1 ? "1 second" : `${s} seconds`);
 
 export default function App() {
-  const [settings, setSettings] = useState<Settings>(loadSettings);
-  const [game, setGame] = useState<Saved>(loadGame);
+  const [settings, setSettings] = usePersistentState(settingsStore);
+  const [game, setGame] = usePersistentState(gameStore);
   const [phase, setPhase] = useState<Phase>("idle");
   const [turn, setTurn] = useState<Turn>(NO_TURN);
   const [ms, setMs] = useState(0);
@@ -90,7 +92,6 @@ export default function App() {
   }
   const say = (word: string, lang: WordLang) => <span lang={LANG_TAG[lang]}>{word}</span>;
 
-  useEffect(() => { saveSettings(settings); }, [settings]);
   useEffect(() => { sfx.configure(settings.sound, settings.volume); }, [settings.sound, settings.volume]);
   // Browsers allow audio only after a tap or key press.
   useEffect(() => {
@@ -102,7 +103,6 @@ export default function App() {
       removeEventListener("keydown", unlock);
     };
   }, []);
-  useEffect(() => { saveGame(game); }, [game]);
   useEffect(() => {
     void api.health().then(setServer);
     return () => {
@@ -119,7 +119,6 @@ export default function App() {
   /* ---------- the players' own words ---------- */
 
   const customList = customWords(settings.custom);
-  const [rating, setRating] = useState(false);
 
   function cyclePoints(w: string) {
     const k = w.toLowerCase();
@@ -128,33 +127,20 @@ export default function App() {
     sfx.click();
   }
 
-  // Once typing settles, have the judge rate any new words.
-  const unrated = customList.filter((w) => !(w.toLowerCase() in settings.customPoints));
-  const unratedKey = unrated.join("\n");
-  useEffect(() => {
-    if (!server.judge || !unratedKey) return;
-    let stale = false;
-    const timer = setTimeout(async () => {
-      setRating(true);
-      // No try/finally here: the React Compiler can't compile a finally clause yet.
-      const ratings = await api.rate(unratedKey.split("\n")).catch(() => null); // unrated words count as 2 points
-      if (stale) return;
-      setRating(false);
-      if (!ratings) return;
-      setSettings((s) => {
-        const cp = { ...s.customPoints };
-        ratings.forEach((r) => {
-          if (!(r.word.toLowerCase() in cp)) cp[r.word.toLowerCase()] = r.points;
-        });
-        return { ...s, customPoints: cp };
-      });
-    }, 1200);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-      setRating(false);
-    };
-  }, [unratedKey, server.judge]);
+  async function addWords(words: string[]) {
+    const ratings = server.judge ? await api.rate(words).catch(() => []) : []; // unrated words count as 2 points
+    setSettings((s) => ({
+      ...s,
+      custom: [...customWords(s.custom), ...words].join("\n"),
+      customPoints: { ...s.customPoints, ...Object.fromEntries(ratings.map((r) => [r.word.toLowerCase(), r.points])) },
+    }));
+    sfx.click();
+  }
+
+  function removeWord(word: string) {
+    setSettings((s) => ({ ...s, custom: customWords(s.custom).filter((w) => w !== word).join("\n") }));
+    sfx.undo();
+  }
 
   /* ---------- turn flow ---------- */
 
@@ -510,8 +496,24 @@ export default function App() {
     (phase === "won" ? winRef.current : primaryRef.current)?.focus();
   }, [phase]);
 
+  // React 19 document metadata: a <title> anywhere in the tree goes into <head>.
+  // Before a game starts it stays the descriptive title search engines see.
+  const playing = phase !== "idle" || game.hist.length > 0;
+  const moment = {
+    idle: `${singer}'s turn`,
+    shuffle: "Picking a card…",
+    run: `${singer} is singing for ${ptsLabel(turn.pts)}`,
+    pause: "Paused",
+    judging: "The judge is listening",
+    verdict: passed ? `${ptsLabel(turn.pts)} for ${singer}!` : "No points this time",
+    manual: `Did ${singer} sing it?`,
+    won: winner === null ? "Game over" : `${names[winner]} wins!`,
+  }[phase];
+  const tabTitle = playing ? `${moment} · Sing the word` : SITE_TITLE;
+
   return (
     <div className={styles.app} data-hurry={hurry || undefined}>
+      <title>{tabTitle}</title>
       <header className={styles.header}>
         <h1 className={styles.title}>Sing the word</h1>
         <p className={styles.tagline}>Draw a card. Sing a song with that word in it before the buzzer.</p>
@@ -575,6 +577,7 @@ export default function App() {
 
         <div className={styles.band}>
           <div className={styles.columns}>
+            <HowToPlay />
             <RoundHistory
               rounds={game.hist}
               names={names}
@@ -590,8 +593,9 @@ export default function App() {
               judgeUsable={aiOn}
               micProblem={server.judge ? micProblem : ""}
               customList={customList}
-              rating={rating}
+              onAddWords={addWords}
               onCyclePoints={cyclePoints}
+              onRemoveWord={removeWord}
               onTestSound={() => {
                 sfx.unlockAudio();
                 sfx.reveal(3);

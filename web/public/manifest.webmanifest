@@ -1,0 +1,19 @@
+{
+  "name": "Sing the word",
+  "short_name": "Sing the word",
+  "description": "Draw a word card, then sing a song with that word before the buzzer. An AI judge keeps score.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1f3fd1",
+  "theme_color": "#1f3fd1",
+  "categories": ["games", "entertainment", "music"],
+  "lang": "en",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -51,6 +51,7 @@ async function mockApi(page, { judge = true, judgeDelay = 1500 } = {}) {
   });
   await page.route("**/api/speak", (r) => r.fulfill({ status: 502, json: { error: "off in tests" } }));
   await page.route("**/api/rate", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 600));
     const { words } = r.request().postDataJSON();
     await r.fulfill({ json: { ratings: words.map((w, i) => ({ word: w, points: (i % 3) + 1 })) } });
   });
@@ -101,8 +102,9 @@ for (const [scheme, viewport] of [
 
   // Your own words, rated by the (mock) judge.
   await page.getByLabel("Your own words").fill("parachute, mofongo, sol");
-  await page.getByRole("list", { name: "Your words and their points" }).getByRole("button").first().waitFor();
-  await page.waitForTimeout(1600);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await audit(page, "Adding your own words (judge rating them)");
+  await page.getByRole("button", { name: "Remove sol" }).waitFor();
   await audit(page, "Game setup with your own words");
 
   // Keyboard only from here: Space draws, focus should follow the turn.

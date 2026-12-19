@@ -1,0 +1,52 @@
+@layer components {
+  .how {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+  }
+
+  .title {
+    font-size: 1.5rem;
+    color: var(--color-heading);
+  }
+
+  .steps {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .step {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: start;
+  }
+
+  .number {
+    display: grid;
+    place-items: center;
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: 50%;
+    font-family: var(--font-display);
+    color: var(--color-card-ink);
+    background: var(--color-card);
+
+    @media (forced-colors: active) {
+      border: 2px solid CanvasText;
+    }
+  }
+
+  .stepTitle {
+    display: block;
+  }
+
+  .text,
+  .tip {
+    color: var(--color-ink-muted);
+  }
+
+  .tip {
+    font-size: var(--text-s);
+  }
+}

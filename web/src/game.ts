@@ -1,3 +1,4 @@
+import { createPersistentStore } from "./store";
 import { DECKS, TIER_WEIGHT, type Lang, type Points, type WordLang } from "./words";
 
 export interface Settings {
@@ -56,35 +57,14 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const EMPTY_GAME: Saved = { scores: [0, 0], turn: 0, hist: [], used: [] };
 
-const SETTINGS_KEY = "singword.settings.v1";
-const GAME_KEY = "singword.game.v1";
+/** Saved in the browser. Keys unchanged since the first version, so old saves still load. */
+export const settingsStore = createPersistentStore("singword.settings.v1", DEFAULT_SETTINGS);
 
-function load<T extends object>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    const saved = raw ? (JSON.parse(raw) as unknown) : null;
-    // Saved data comes from an older version or another tab: keep only an object.
-    return typeof saved === "object" && saved !== null ? { ...fallback, ...(saved as Partial<T>) } : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function store(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* private mode or storage full: the game still works */
-  }
-}
-
-export const loadSettings = () => load(SETTINGS_KEY, DEFAULT_SETTINGS);
-export const saveSettings = (s: Settings) => { store(SETTINGS_KEY, s); };
-export const loadGame = (): Saved => {
-  const g = load(GAME_KEY, EMPTY_GAME);
+export const gameStore = createPersistentStore("singword.game.v1", EMPTY_GAME, (g) => ({
+  ...g,
   // Give rounds saved before ids existed a stable id.
-  return { ...g, hist: g.hist.map((r, i) => (r.id ? r : { ...r, id: `old-${String(g.hist.length - i)}` })) };
-};
+  hist: g.hist.map((r, i) => (r.id ? r : { ...r, id: `old-${String(g.hist.length - i)}` })),
+}));
 
 let roundSeq = 0;
 export const newRoundId = () => `${Date.now().toString(36)}-${String(roundSeq++)}`;
@@ -95,7 +75,6 @@ function pick<T>(items: readonly T[]): T {
   if (item === undefined) throw new Error("pick() from an empty list");
   return item;
 }
-export const saveGame = (g: Saved) => { store(GAME_KEY, g); };
 
 export const playerName = (s: Settings, i: Player) => s.names[i].trim() || `Player ${String(i + 1)}`;
 
