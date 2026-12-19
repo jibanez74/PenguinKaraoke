@@ -46,6 +46,8 @@ Rooms live in memory: restarting the server clears them, and rooms nobody has lo
 
 `tailscale serve` proxies tailnet traffic to the app and adds `Tailscale-User-Login`, `Tailscale-User-Name` and `Tailscale-User-Profile-Pic` headers, removing any copies a visitor sends. The server only trusts those headers on connections from the same machine (which is where Serve connects from), and listens on `127.0.0.1` by default, so nobody can reach it around Serve and claim to be someone else. Devices with [tags](https://tailscale.com/kb/1068/tags) don't get identity headers, so use the game from user devices.
 
+Put only `tailscale serve` in front of the server. Another proxy on the same machine (Caddy, nginx) would pass visitors' own `Tailscale-User-*` headers through, letting them pretend to be someone else.
+
 ## Quick start
 
 Requires **Go 1.24+** and **Node 20+**.

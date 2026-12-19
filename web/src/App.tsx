@@ -315,16 +315,23 @@ export default function App() {
   useEffect(() => {
     if (phase !== "run") return;
     let raf = 0;
+    let drawn = 0;
     const step = () => {
-      const left = turn.endsAt - Date.now();
+      const t = Date.now();
+      const left = turn.endsAt - t;
       if (left <= 0) {
         setMs(0);
         onTimeUp();
         return;
       }
-      setMs(left);
       const s = Math.ceil(left / 1000);
-      if (s !== lastTickRef.current) {
+      const newSecond = s !== lastTickRef.current;
+      // Redraw at most 4 times a second (and on each new second): easy on batteries.
+      if (newSecond || t - drawn >= 250) {
+        drawn = t;
+        setMs(left);
+      }
+      if (newSecond) {
         lastTickRef.current = s;
         onSecond(s);
       }

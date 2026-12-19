@@ -105,6 +105,7 @@ func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "could not read the recording")
 		return
 	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	word := strings.TrimSpace(r.FormValue("word"))
 	if word == "" || utf8.RuneCountInString(word) > 60 {
 		writeErr(w, 400, "missing or too long word")

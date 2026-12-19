@@ -118,6 +118,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 			writeErr(w, http.StatusBadRequest, "could not read the recording")
 			return
 		}
+		defer func() { _ = r.MultipartForm.RemoveAll() }()
 		f, hdr, err := r.FormFile("audio")
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, "missing audio")

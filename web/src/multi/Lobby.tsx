@@ -79,6 +79,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
               onClick={() => {
                 recorder.prepare().then(
                   () => {
+                    recorder.release(); // permission is remembered; the mic stays off until your turn
                     setMic("ready");
                   },
                   () => {
@@ -101,9 +102,14 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
               variant="ghost"
               icon={copied ? "check" : "plus"}
               onClick={() => {
-                void navigator.clipboard.writeText(link).then(() => {
-                  setCopied(true);
-                });
+                navigator.clipboard.writeText(link).then(
+                  () => {
+                    setCopied(true);
+                  },
+                  () => {
+                    onError("Couldn't copy. Select the link and copy it yourself.");
+                  },
+                );
               }}
             >
               {copied ? "Copied" : "Copy"}

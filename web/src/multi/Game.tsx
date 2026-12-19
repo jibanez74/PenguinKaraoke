@@ -42,15 +42,22 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     if (s <= 10) sfx.tick(s <= 5);
     if ((s === 30 && room.settings.secs > 30) || s === 10 || s === 5) announce(`${String(s)} seconds left.`);
   });
-  const endsAt = turn?.endsAt;
+  // The clock only runs while there's a countdown on screen, and redraws at most
+  // 4 times a second (plus on every new second): smooth enough, easy on batteries.
+  const endsAt = turn?.stage === "ready" || turn?.stage === "singing" ? turn.endsAt : undefined;
   useEffect(() => {
     if (!endsAt) return;
     let raf = 0;
+    let drawn = 0;
     const step = () => {
       const t = Date.now();
-      setNow(t);
       const s = Math.max(0, Math.ceil((endsAt - (t + skew)) / 1000));
-      if (s !== lastSecondRef.current) {
+      const newSecond = s !== lastSecondRef.current;
+      if (newSecond || t - drawn >= 250) {
+        drawn = t;
+        setNow(t);
+      }
+      if (newSecond) {
         lastSecondRef.current = s;
         onSecond(s);
       }
@@ -72,6 +79,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     if (sentRef.current === n) return;
     sentRef.current = n;
     const blob = await recorder.stop();
+    recorder.release(); // mic off until your next turn
     setRecording(false);
     if (!blob) return; // the server counts a miss if nothing arrives
     try {

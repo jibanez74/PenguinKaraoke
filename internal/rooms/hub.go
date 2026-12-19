@@ -39,9 +39,12 @@ const (
 )
 
 const (
-	MaxPlayers  = 12
-	maxRounds   = 100
-	maxRoomName = 40
+	MaxPlayers      = 12
+	MaxRooms        = 100 // on the whole server
+	MaxRoomsPerUser = 5   // hosted by one person at a time
+	maxRounds       = 100
+	maxRoomName     = 40
+	keepSpeech      = 3 // spoken verdicts kept per room (latest turns)
 )
 
 // Judge is the AI judge as the hub needs it.
@@ -133,7 +136,7 @@ type Turn struct {
 type room struct {
 	id, name, host string
 	created        time.Time
-	touched        time.Time
+	idleSince      time.Time // when the last person stopped watching (zero while someone is)
 	phase          string
 	settings       Settings
 	players        []*Player
@@ -236,13 +239,25 @@ func (h *Hub) Create(u auth.User, name string, s Settings) (string, error) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if len(h.rooms) >= MaxRooms {
+		return "", errors.New("the server has too many rooms open: join one, or try again later")
+	}
+	hosting := 0
+	for _, r := range h.rooms {
+		if r.host == u.Login {
+			hosting++
+		}
+	}
+	if hosting >= MaxRoomsPerUser {
+		return "", fmt.Errorf("you're already hosting %d rooms: close one first", MaxRoomsPerUser)
+	}
 	id := newID()
 	for h.rooms[id] != nil {
 		id = newID()
 	}
 	now := h.now()
 	h.rooms[id] = &room{
-		id: id, name: name, host: u.Login, created: now, touched: now, phase: Lobby, settings: s,
+		id: id, name: name, host: u.Login, created: now, idleSince: now, phase: Lobby, settings: s,
 		players: []*Player{{User: u}}, used: map[string]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
 	}
 	h.changed(h.rooms[id])
@@ -599,6 +614,11 @@ func (h *Hub) Speech(ctx context.Context, id string, n int) ([]byte, error) {
 		}
 		job = &speechJob{done: make(chan struct{})}
 		r.speech[n] = job
+		for old := range r.speech {
+			if old <= n-keepSpeech {
+				delete(r.speech, old) // only recent verdicts are ever replayed
+			}
+		}
 		go func() {
 			c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
@@ -734,7 +754,6 @@ func send(s *Sub, msg []byte) {
 
 // changed pushes the room to its watchers and the room list to the dashboard. Caller holds the lock.
 func (h *Hub) changed(r *room) {
-	r.touched = h.now()
 	if msg, err := json.Marshal(h.view(r)); err == nil {
 		for s := range r.subs {
 			send(s, msg)
@@ -780,6 +799,7 @@ func (h *Hub) Watch(id string, u auth.User) (*Sub, func(), error) {
 	}
 	s := &Sub{C: make(chan []byte, 1), login: u.Login, room: r}
 	r.subs[s] = true
+	r.idleSince = time.Time{}
 	if p := r.player(u.Login); p != nil {
 		p.online++
 	}
@@ -788,6 +808,9 @@ func (h *Hub) Watch(id string, u auth.User) (*Sub, func(), error) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		delete(r.subs, s)
+		if len(r.subs) == 0 {
+			r.idleSince = h.now()
+		}
 		if p := r.player(u.Login); p != nil && p.online > 0 {
 			p.online--
 		}
@@ -806,13 +829,14 @@ func (h *Hub) remove(r *room) {
 	h.lobbyChanged()
 }
 
-// Sweep removes rooms nobody is watching and nothing has happened in for IdleFor.
+// Sweep removes rooms nobody has been watching for IdleFor, including games
+// everyone walked away from (their turns would otherwise time out forever).
 func (h *Hub) Sweep() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	cutoff := h.now().Add(-h.IdleFor)
 	for _, r := range h.rooms {
-		if len(r.subs) == 0 && r.touched.Before(cutoff) {
+		if len(r.subs) == 0 && !r.idleSince.IsZero() && r.idleSince.Before(cutoff) {
 			h.remove(r)
 		}
 	}

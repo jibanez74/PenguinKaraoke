@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -328,4 +329,97 @@ func TestDeckWeightsAndNoRepeats(t *testing.T) {
 	if p := counts[3] * 100 / total; p < 11 || p > 19 {
 		t.Fatalf("3-pointers %d%%, want about 15%%", p)
 	}
+}
+
+func TestAbandonedGameIsCleanedUp(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: true, pass: true})
+	h.IdleFor = 80 * time.Millisecond
+	id, _ := h.Create(jose, "", DefaultSettings())
+	_ = h.Join(id, raissa)
+	_, stop, _ := h.Watch(id, jose)
+	_ = h.Start(id, jose)
+	stop() // everyone closes their phones; turns keep timing out as misses
+	time.Sleep(400 * time.Millisecond)
+	h.Sweep()
+	if _, err := h.Room(id); !errors.Is(err, ErrNotFound) {
+		v, _ := h.Room(id)
+		t.Fatalf("abandoned game still running after %d rounds", len(v.Rounds))
+	}
+}
+
+func TestRoomLimits(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	for i := range MaxRoomsPerUser {
+		if _, err := h.Create(jose, fmt.Sprint(i), DefaultSettings()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.Create(jose, "one too many", DefaultSettings()); err == nil {
+		t.Fatal("per-person room limit not enforced")
+	}
+	if _, err := h.Create(raissa, "", DefaultSettings()); err != nil {
+		t.Fatalf("someone else can still create: %v", err)
+	}
+}
+
+func TestWatchedLobbyIsKept(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	h.IdleFor = 20 * time.Millisecond
+	id, _ := h.Create(jose, "", DefaultSettings())
+	_, stop, _ := h.Watch(id, raissa)
+	time.Sleep(60 * time.Millisecond)
+	h.Sweep()
+	if _, err := h.Room(id); err != nil {
+		t.Fatal("a room someone is looking at must stay")
+	}
+	stop()
+	time.Sleep(60 * time.Millisecond)
+	h.Sweep()
+	if _, err := h.Room(id); !errors.Is(err, ErrNotFound) {
+		t.Fatal("room should go once nobody has looked at it for a while")
+	}
+}
+
+// Many people creating, joining, watching and leaving at once: run with -race.
+func TestConcurrentUse(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: true, pass: true})
+	id, _ := h.Create(jose, "", DefaultSettings())
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			u := auth.User{Login: fmt.Sprintf("p%d@x", i), Name: fmt.Sprintf("P%d", i)}
+			sub, stop, err := h.Watch(id, u)
+			if err != nil {
+				return
+			}
+			_ = h.Join(id, u)
+			wsub, wstop := h.WatchRooms()
+			select {
+			case <-sub.C:
+			case <-time.After(time.Second):
+			}
+			<-wsub.C
+			_ = h.Leave(id, u)
+			wstop()
+			stop()
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_ = h.Join(id, raissa)
+		_ = h.Start(id, jose)
+		for range 50 {
+			v, _ := h.Room(id)
+			if v.Turn != nil {
+				_ = h.Submit(id, jose, v.Turn.N, []byte("x"), "audio/webm")
+				_ = h.NewWord(id, jose, v.Turn.N)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	wg.Wait()
+	h.Sweep()
 }
