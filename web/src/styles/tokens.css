@@ -1,0 +1,63 @@
+/*
+ * Design tokens. Every colour pair used for text meets WCAG 2.2 AA
+ * (4.5:1 for body text, 3:1 for large text and UI boundaries) in both themes.
+ */
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    /* Surfaces */
+    --color-bg: light-dark(#1f3fd1, #0f1d63);
+    --color-bg-hurry: light-dark(#2a2fb8, #1a1660);
+    --color-band: light-dark(#152d9f, #0a1445);
+    --color-surface: light-dark(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.08));
+    --color-field: #fff;
+
+    /* Text on the blue surfaces */
+    --color-ink: #fff;
+    --color-ink-muted: rgb(255 255 255 / 0.85);
+    --color-heading: #ffd23f;
+
+    /* The word card */
+    --color-card: light-dark(#ffd23f, #f5c52c);
+    --color-card-ink: #17171a;
+    --color-card-ink-muted: #3d3d45;
+
+    /* Accents */
+    --color-accent: #d6195f;
+    --color-on-accent: #fff;
+    --color-record: #c8102e;
+    --color-pass: #7ee08a;
+    --color-pass-ink: #0a5c24;
+    --color-fail: #f1f1f4;
+    --color-fail-ink: #b0102a;
+    --color-line: rgb(255 255 255 / 0.5);
+    --color-focus: #ffd23f;
+    --color-hurry-ink: #b8104f; /* countdown in the last 10 s, on the yellow card */
+
+    /* Type */
+    --font-display: "Bowlby One", Impact, "Arial Black", sans-serif;
+    --font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --text-s: 0.8125rem;
+    --text-m: 1rem;
+    --text-l: 1.1875rem;
+
+    /* Shape and space */
+    --radius-s: 8px;
+    --radius-m: 14px;
+    --radius-l: 22px;
+    --radius-xl: 26px;
+    --radius-pill: 999px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --tap: 44px;
+    --content-max: 1040px;
+    --stage-max: 560px;
+    --shadow-card: 0 18px 0 rgb(0 0 0 / 0.22);
+    --ease-bounce: cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+}

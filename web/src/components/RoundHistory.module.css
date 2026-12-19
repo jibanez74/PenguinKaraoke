@@ -1,0 +1,61 @@
+@layer components {
+  .history {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+  }
+
+  .title {
+    font-size: 1.5rem;
+    color: var(--color-heading);
+  }
+
+  .list {
+    display: grid;
+    gap: 6px;
+    max-block-size: 360px;
+    overflow-y: auto;
+  }
+
+  .round {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: var(--space-2) 14px;
+    border-radius: var(--radius-m);
+    background: var(--color-surface);
+
+    b {
+      overflow-wrap: anywhere;
+    }
+
+    @media (forced-colors: active) {
+      border: 1px solid CanvasText;
+    }
+  }
+
+  .meta {
+    display: block;
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+
+  .result {
+    font-weight: 700;
+    color: var(--color-ink-muted);
+
+    &[data-ok] {
+      color: var(--color-heading);
+    }
+  }
+
+  .empty {
+    color: var(--color-ink-muted);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}

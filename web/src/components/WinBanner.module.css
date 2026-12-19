@@ -1,0 +1,25 @@
+@layer components {
+  .banner {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    inline-size: min(100%, var(--stage-max));
+    padding: 22px;
+    border-radius: var(--radius-l);
+    text-align: center;
+    color: var(--color-on-accent);
+    background: var(--color-accent);
+
+    @media (forced-colors: active) {
+      border: 3px solid CanvasText;
+    }
+  }
+
+  .title {
+    font-size: clamp(1.875rem, 6vw, 2.75rem);
+  }
+
+  .score {
+    white-space: nowrap;
+  }
+}

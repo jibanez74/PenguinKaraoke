@@ -1,0 +1,45 @@
+@layer components {
+  .button {
+    min-block-size: var(--tap);
+    padding-inline: 22px;
+    border: 0;
+    border-radius: var(--radius-m);
+    font-weight: 700;
+    color: var(--color-card-ink);
+    background: #fff;
+    transition: transform 0.1s, background-color 0.2s;
+
+    &:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+    }
+
+    @media (forced-colors: active) {
+      border: 2px solid ButtonText;
+    }
+  }
+
+  .primary {
+    min-block-size: 56px;
+    font-size: 1.125rem;
+    background: var(--color-card);
+  }
+
+  .secondary {
+    background: #fff;
+  }
+
+  .ghost {
+    color: var(--color-ink);
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--color-line);
+  }
+
+  .big {
+    min-block-size: 60px;
+    font-size: 1.25rem;
+  }
+}

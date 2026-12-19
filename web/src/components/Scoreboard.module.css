@@ -1,0 +1,58 @@
+@layer components {
+  .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .player {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: 20px;
+    background: var(--color-surface);
+    transition: background-color 0.25s, color 0.25s, translate 0.25s;
+
+    &[data-active] {
+      color: var(--color-card-ink);
+      background: var(--color-card);
+      translate: 0 -2px;
+
+      .role {
+        color: var(--color-card-ink-muted);
+      }
+    }
+
+    @media (forced-colors: active) {
+      border: 2px solid CanvasText;
+
+      &[data-active] {
+        border-color: Highlight;
+      }
+    }
+  }
+
+  .name {
+    overflow: hidden;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .role {
+    grid-column: 1;
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+
+  .score {
+    grid-row: 1 / 3;
+    grid-column: 2;
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 8vw, 3.5rem);
+    line-height: 1;
+  }
+}

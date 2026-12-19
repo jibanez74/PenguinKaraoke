@@ -33,6 +33,25 @@ Other features: English, Spanish and Portuguese word decks plus your own words, 
 - **React + TypeScript + Vite** front end, recording with `MediaRecorder`.
 - **Judge:** `gpt-6.3-astra` with a strict JSON-schema verdict. **Voice:** OpenAI TTS, falling back to the browser's built-in voice.
 
+## Accessibility
+
+The game is built to WCAG 2.2 AA and checked the way Chrome checks it:
+
+- **Lighthouse accessibility score: 100.** axe-core (the engine behind Lighthouse) passes on every game state (start, picking a card, singing, paused, judging, verdict, overruled, players judging, game won, setup) in light and dark mode, phone and desktop widths. Run it yourself with `make a11y`.
+- **Screen readers** hear every moment through a polite live region: the word and its points when the card lands, 30/10/5-second warnings, time's up, the judge's verdict, overrules, whose turn it is and the winner. Spanish and Portuguese words carry `lang` attributes so they are pronounced correctly.
+- **Keyboard**: everything works without a mouse; Space draws a card; focus moves to the next action (Done, Next turn, Play again) when the turn changes, and never jumps on page load.
+- **Contrast**: every text colour pair meets 4.5:1 (3:1 for large text) in both themes.
+- **Reduced motion** turns off the flip, shuffle and pulses; **forced colours** (Windows high contrast) gets borders and system focus colours.
+- Native controls throughout: real buttons, labelled form fields, `<progress>` for the timer, lists, headings and landmarks.
+
+## CSS
+
+Plain modern CSS, no framework, no inline styles:
+
+- `web/src/styles/`: global layers declared once (`reset < tokens < base < components < utilities`), design tokens as custom properties with `light-dark()` for the dark theme, and a `.visually-hidden` utility.
+- One **CSS Module** per component next to its `.tsx` (`Button`, `Scoreboard`, `WordCard`, `TurnControls`, `VerdictPanel`, `WinBanner`, `RoundHistory`, `GameSetup`), all inside `@layer components`.
+- Native nesting, logical properties, `:has()`, and a container query that sizes the word to the card.
+
 ## Run it
 
 Requires Go 1.24+ and Node 20+.
@@ -44,7 +63,7 @@ make run                  # builds everything, serves on http://localhost:8080
 
 Development with hot reload: `make dev-server` in one terminal, `make dev-web` in another, then open http://localhost:5173.
 
-Tests: `make test`.
+Tests: `make test`. Accessibility audit: `make a11y` (needs Chrome; set `CHROME_PATH` if Playwright's own Chromium isn't installed).
 
 ## Playing on a phone or TV
 
@@ -59,6 +78,8 @@ Audio counts as roughly 1,200 input tokens per minute, so a one-minute turn cost
 ```
 cmd/server/       Go HTTP server
 internal/judge/   GPT-6.3 Astra judge + TTS client (with tests)
-web/              React app
+web/src/components/  React components, each with its CSS Module
+web/src/styles/      Global CSS layers and design tokens
+web/scripts/         Accessibility audit
 prototype/        The original single-file version (no judge, opens in any browser)
 ```

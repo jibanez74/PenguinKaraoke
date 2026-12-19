@@ -1,0 +1,288 @@
+@layer components {
+  .wrap {
+    inline-size: min(100%, var(--stage-max));
+    aspect-ratio: 7 / 4.4;
+    perspective: 1400px;
+    container-type: inline-size;
+  }
+
+  .card {
+    position: relative;
+    block-size: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.6s var(--ease-bounce);
+
+    &[data-up] {
+      transform: rotateY(180deg);
+    }
+  }
+
+  .back,
+  .front {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-card);
+    backface-visibility: hidden;
+
+    @media (forced-colors: active) {
+      border: 3px solid CanvasText;
+    }
+  }
+
+  /* Face down: pink with a pattern of music notes. */
+  .back {
+    display: grid;
+    place-items: center;
+    border: 6px solid #fff;
+    color: var(--color-on-accent);
+    background: var(--color-accent)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23ffffff' fill-opacity='.2'%3E%3Cpath d='M14 8v22.5a6 6 0 1 0 3 5.2V15l14-3v14.5a6 6 0 1 0 3 5.2V4z'/%3E%3Cpath d='M52 40v18.5a6 6 0 1 0 3 5.2V46h8v-6z'/%3E%3C/g%3E%3C/svg%3E");
+    cursor: pointer;
+  }
+
+  .backLabel {
+    padding: 6px 18px;
+    border-radius: var(--radius-m);
+    font-family: var(--font-display);
+    font-size: clamp(1.625rem, 7cqi, 2.5rem);
+    text-align: center;
+    background: var(--color-accent);
+  }
+
+  /* Face up: the word. */
+  .front {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    padding: var(--space-4) 20px 0;
+    color: var(--color-card-ink);
+    background: var(--color-card);
+    transform: rotateY(180deg);
+    transition: background-color 0.3s;
+
+    &[data-result="pass"] {
+      background: var(--color-pass);
+    }
+
+    &[data-result="fail"] {
+      background: var(--color-fail);
+    }
+  }
+
+  .top {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .points {
+    display: grid;
+    justify-items: center;
+    min-inline-size: 58px;
+    padding: var(--space-2) 10px 7px;
+    border-radius: var(--radius-m);
+    line-height: 1;
+    color: var(--color-card);
+    background: var(--color-card-ink);
+
+    b {
+      font-family: var(--font-display);
+      font-size: 1.875rem;
+      font-weight: 400;
+    }
+
+    span {
+      margin-block-start: 3px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    &[data-points="2"] {
+      color: #fff;
+      background: #1f3fd1;
+    }
+
+    &[data-points="3"] {
+      color: var(--color-on-accent);
+      background: var(--color-accent);
+      box-shadow: 0 0 0 3px #fff;
+    }
+
+    &[data-spin] {
+      color: #fff;
+      animation: wobble 0.5s linear infinite;
+    }
+
+    @media (forced-colors: active) {
+      border: 2px solid CanvasText;
+    }
+  }
+
+  .clock {
+    font-family: var(--font-display);
+    font-size: clamp(2.125rem, 9cqi, 3rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  /* Sizes step by word length (set in WordCard.tsx), measured in card widths. */
+  .word {
+    align-self: center;
+    justify-self: center;
+    max-inline-size: 100%;
+    font-family: var(--font-display);
+    font-size: min(6rem, 17cqi);
+    line-height: 1.05;
+    text-align: center;
+    white-space: nowrap;
+
+    &[data-size="s"] {
+      font-size: 13cqi;
+    }
+
+    &[data-size="m"] {
+      font-size: 10.8cqi;
+    }
+
+    &[data-size="l"] {
+      font-size: 8.5cqi;
+    }
+
+    &[data-size="xl"] {
+      font-size: 6.6cqi;
+      white-space: normal;
+    }
+
+    &[data-size="xxl"] {
+      font-size: 6cqi;
+      white-space: normal;
+    }
+
+    &[data-shuffling] {
+      opacity: 0.55;
+      filter: blur(0.6px);
+    }
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-block-end: var(--space-3);
+    font-size: var(--text-s);
+    font-weight: 700;
+  }
+
+  .lang,
+  .rec {
+    padding: 2px 9px;
+    border-radius: var(--radius-s);
+  }
+
+  .lang {
+    color: var(--color-card);
+    background: var(--color-card-ink);
+  }
+
+  .rec {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #fff;
+    background: var(--color-record);
+
+    &::before {
+      content: "";
+      inline-size: 8px;
+      block-size: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: blink 1s steps(2) infinite;
+    }
+
+    &[data-paused] {
+      background: #55555f;
+
+      &::before {
+        animation: none;
+      }
+    }
+  }
+
+  .stamp {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 36%;
+    inline-size: max-content;
+    max-inline-size: 90%;
+    margin-inline: auto;
+    padding: 4px 20px;
+    border-radius: var(--radius-m);
+    font-family: var(--font-display);
+    font-size: clamp(2.125rem, 11cqi, 3.75rem);
+    line-height: 1.1;
+    color: var(--color-accent);
+    background: #fff;
+    box-shadow: 0 6px 0 rgb(0 0 0 / 0.18);
+    rotate: -6deg;
+
+    [data-result="pass"] & {
+      color: var(--color-pass-ink);
+    }
+
+    [data-result="fail"] & {
+      color: var(--color-fail-ink);
+    }
+  }
+
+  .progress,
+  .progressSpacer {
+    display: block;
+    inline-size: calc(100% + 40px);
+    block-size: 14px;
+    margin-inline: -20px;
+  }
+
+  .progress {
+    appearance: none;
+    border: 0;
+    background: rgb(0 0 0 / 0.12);
+    color: var(--color-card-ink);
+
+    &::-webkit-progress-bar {
+      background: transparent;
+    }
+
+    &::-webkit-progress-value {
+      background: currentColor;
+      transition: background-color 0.3s;
+    }
+
+    &::-moz-progress-bar {
+      background: currentColor;
+    }
+
+    [data-hurry] & {
+      color: var(--color-hurry-ink);
+    }
+  }
+
+  [data-hurry] .clock {
+    color: var(--color-hurry-ink);
+  }
+
+  @keyframes blink {
+    50% {
+      opacity: 0.2;
+    }
+  }
+
+  @keyframes wobble {
+    50% {
+      scale: 1.12;
+      rotate: -6deg;
+    }
+  }
+}

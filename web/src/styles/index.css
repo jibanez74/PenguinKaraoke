@@ -1,0 +1,11 @@
+/*
+ * Global styles. Order of precedence is set once here with cascade layers:
+ * later layers win, regardless of selector specificity or file order.
+ * Component styles live next to each component as CSS Modules (layer "components").
+ */
+@layer reset, tokens, base, components, utilities;
+
+@import "./reset.css";
+@import "./tokens.css";
+@import "./base.css";
+@import "./utilities.css";

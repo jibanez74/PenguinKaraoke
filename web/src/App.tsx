@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as api from "./api";
 import type { Verdict } from "./api";
 import {
@@ -18,9 +18,15 @@ import {
 } from "./game";
 import { Recorder } from "./recorder";
 import * as sfx from "./sound";
-import { LANG_NAME, type Lang, type Points, type WordLang } from "./words";
-
-type Phase = "idle" | "shuffle" | "run" | "pause" | "judging" | "verdict" | "manual" | "won";
+import { LANG_TAG, type Points, type WordLang } from "./words";
+import styles from "./App.module.css";
+import { GameSetup } from "./components/GameSetup";
+import { RoundHistory } from "./components/RoundHistory";
+import { Scoreboard } from "./components/Scoreboard";
+import { TurnControls, type Phase } from "./components/TurnControls";
+import { VerdictPanel } from "./components/VerdictPanel";
+import { WinBanner } from "./components/WinBanner";
+import { WordCard } from "./components/WordCard";
 
 interface Turn {
   word: string;
@@ -43,10 +49,8 @@ function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Ver
   return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
 }
 
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : String(s);
-};
+const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
+const secsLabel = (s: number) => (s === 1 ? "1 second" : `${s} seconds`);
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -66,7 +70,14 @@ export default function App() {
   const lastTick = useRef(-1);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const wordRef = useRef<HTMLDivElement>(null);
+
+  // Screen-reader announcements: one polite live region, re-set so repeats are read.
+  const [announcement, setAnnouncement] = useState<ReactNode>("");
+  const announce = useCallback((msg: ReactNode) => {
+    setAnnouncement("");
+    requestAnimationFrame(() => setAnnouncement(msg));
+  }, []);
+  const say = (word: string, lang: WordLang) => <span lang={LANG_TAG[lang]}>{word}</span>;
 
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => sfx.configure(settings.sound, settings.volume), [settings.sound, settings.volume]);
@@ -160,13 +171,16 @@ export default function App() {
         setWinner(t);
         setPhase("won");
         sfx.victory();
+        announce(`${playerName(settings, t)} wins with ${ptsLabel(g.scores[t])}! Final score: ${playerName(settings, 0)} ${g.scores[0]}, ${playerName(settings, 1)} ${g.scores[1]}.`);
       } else {
-        setGame({ ...g, turn: t ? 0 : 1 });
+        const next = t ? 0 : 1;
+        setGame({ ...g, turn: next });
         setPhase("idle");
         if (chime) sfx.nextTurn();
+        announce(`${playerName(settings, next)}, you're up. Draw a card.`);
       }
     },
-    [settings.target],
+    [settings, announce],
   );
 
   async function draw() {
@@ -186,6 +200,7 @@ export default function App() {
     setTurn({ ...NO_TURN, lang: d.lang, pts: d.pts });
     setShuffleWord(decoys[0] ?? d.word);
     setPhase("shuffle");
+    announce("Picking a card…");
     let delay = 45;
     for (let i = 0; i < decoys.length; i++) {
       setShuffleWord(decoys[i]);
@@ -216,6 +231,12 @@ export default function App() {
     setTurn({ word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
     setMs(total);
     setPhase("run");
+    announce(
+      <>
+        {singer}, your word is {say(d.word, d.lang)}, worth {ptsLabel(d.pts)}. You have {secsLabel(settings.secs)}.{" "}
+        {recording ? "Recording. Sing, then choose Done." : note || "Sing, then the other player chooses Sang it or Missed."}
+      </>,
+    );
     busy.current = false;
   }
 
@@ -226,8 +247,10 @@ export default function App() {
     if (!t.recording) {
       setTurn(t);
       setPhase("manual");
+      announce(`${reason === "time" ? "Time's up! " : ""}Did ${singer} sing a line with the word? Choose Sang it or Missed.`);
       return;
     }
+    announce(`${reason === "time" ? "Time's up! " : ""}The judge is listening back…`);
     phaseRef.current = "judging";
     setPhase("judging");
     setTurn(t);
@@ -244,6 +267,7 @@ export default function App() {
       endRoll();
       setTurn({ ...t, note: "Nothing was recorded, so you two decide this one." });
       setPhase("manual");
+      announce("Nothing was recorded, so you two decide this one. Choose Sang it or Missed.");
       return;
     }
     const ctl = new AbortController();
@@ -257,6 +281,11 @@ export default function App() {
       setPhase("verdict");
       if (v.pass) sfx.pass(t.pts);
       else sfx.fail();
+      announce(
+        <>
+          {v.pass ? `${ptsLabel(t.pts)} for ${singer}!` : "No points this time."} The judge says: <span lang={settings.judgeLang === "pt" ? "pt-BR" : settings.judgeLang}>{v.say}</span>
+        </>,
+      );
       // The judge speaks once the fanfare or sad trombone has had its moment.
       if (settings.voice) {
         const wait = settings.sound ? (v.pass ? 900 : 1700) : 0;
@@ -265,8 +294,10 @@ export default function App() {
     } catch (e) {
       endRoll();
       if (ctl.signal.aborted) return;
-      setTurn({ ...t, note: `The judge couldn't rule: ${(e as Error).message}. You two decide this one.` });
+      const note = `The judge couldn't rule: ${(e as Error).message}. You two decide this one.`;
+      setTurn({ ...t, note });
       setPhase("manual");
+      announce(`${note} Choose Sang it or Missed.`);
     } finally {
       if (abort.current === ctl) abort.current = null;
     }
@@ -287,15 +318,16 @@ export default function App() {
       }
       setMs(left);
       const s = Math.ceil(left / 1000);
-      if (s <= 10 && s !== lastTick.current) {
+      if (s !== lastTick.current) {
         lastTick.current = s;
-        sfx.tick(s <= 5);
+        if (s <= 10) sfx.tick(s <= 5);
+        if ((s === 30 && settings.secs > 30) || s === 10 || s === 5) announce(`${secsLabel(s)} left.`);
       }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [phase, turn.endsAt]);
+  }, [phase, turn.endsAt, settings.secs, announce]);
 
   function manualVerdict(ok: boolean) {
     recorder.current.discard();
@@ -306,6 +338,10 @@ export default function App() {
       else sfx.fail();
     }
     settle(g, false);
+    if (!wins) {
+      const next = g.turn ? 0 : 1;
+      announce(`${ok ? `${ptsLabel(turn.pts)} for ${singer}.` : "Missed."} ${playerName(settings, next)}, you're up. Draw a card.`);
+    }
   }
 
   async function skip() {
@@ -325,6 +361,7 @@ export default function App() {
       }
     }
     setTurn((t) => ({ ...t, word: d.word, lang: d.lang, pts: d.pts, skipped: true, recording }));
+    announce(<>New word: {say(d.word, d.lang)}, worth {ptsLabel(d.pts)}. The timer keeps running.</>);
     busy.current = false;
   }
 
@@ -334,12 +371,14 @@ export default function App() {
       setTurn((t) => ({ ...t, left: Math.max(0, t.endsAt - Date.now()) }));
       setPhase("pause");
       sfx.pause();
+      announce("Paused.");
     } else if (phase === "pause") {
       sfx.unlockAudio();
       recorder.current.resume();
       setTurn((t) => ({ ...t, endsAt: Date.now() + t.left }));
       setPhase("run");
       sfx.resume();
+      announce(`Resumed. ${secsLabel(Math.ceil(turn.left / 1000))} left.`);
     }
   }
 
@@ -349,6 +388,7 @@ export default function App() {
     quiet();
     setTurn((t) => ({ ...t, note: "Judging cancelled. You two decide this one." }));
     setPhase("manual");
+    announce("Judging cancelled. You two decide: choose Sang it or Missed.");
   }
 
   function overrule() {
@@ -362,6 +402,8 @@ export default function App() {
     setOverruled((o) => !o);
     quiet();
     sfx.gavel();
+    const nowPassed = verdict ? verdict.pass === overruled : false;
+    announce(overruled ? "Overrule undone. The judge's call stands." : `Overruled: ${nowPassed ? `${ptsLabel(turn.pts)} given to ${singer}` : `${ptsLabel(turn.pts)} taken back`}.`);
   }
 
   function undo() {
@@ -373,6 +415,7 @@ export default function App() {
     setWinner(-1);
     setPhase("idle");
     sfx.undo();
+    announce(`Last round undone. ${playerName(settings, h.p)}, you're up again.`);
   }
 
   function newGame() {
@@ -387,6 +430,7 @@ export default function App() {
     setWinner(-1);
     setPhase("idle");
     sfx.nextTurn();
+    announce(`New game. ${playerName(settings, 0)}, you're up.`);
   }
 
   // Space draws a card.
@@ -402,24 +446,6 @@ export default function App() {
     return () => removeEventListener("keydown", onKey);
   });
 
-  // Shrink long words so they fit the card.
-  const fit = useCallback(() => {
-    const w = wordRef.current;
-    const box = w?.parentElement;
-    if (!w || !box) return;
-    let size = Math.min(96, box.clientWidth / 5.2);
-    w.style.fontSize = `${size}px`;
-    while (w.scrollWidth > box.clientWidth - 44 && size > 22) {
-      size -= 3;
-      w.style.fontSize = `${size}px`;
-    }
-  }, []);
-  useLayoutEffect(fit, [turn.word, shuffleWord, phase, fit]);
-  useEffect(() => {
-    addEventListener("resize", fit);
-    return () => removeEventListener("resize", fit);
-  }, [fit]);
-
   /* ---------- view ---------- */
 
   const faceUp = phase !== "idle" && (phase !== "won" || !!turn.word);
@@ -427,296 +453,137 @@ export default function App() {
   const left = phase === "run" ? ms : phase === "pause" ? turn.left : 0;
   const hurry = phase === "run" && ms > 0 && ms <= 10000;
   const passed = verdict ? verdict.pass !== overruled : false;
+  const micProblem = !secure
+    ? "The mic only works over HTTPS or on localhost, so the judge can't hear you from this address."
+    : !Recorder.supported()
+      ? "This browser can't record audio, so you two judge."
+      : "";
 
-  useEffect(() => {
-    document.body.classList.toggle("hurry", hurry);
-  }, [hurry]);
-
-  const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
   const status = {
     idle: `${singer}, you're up. Draw a card.`,
     shuffle: "Picking a card…",
-    run: turn.recording
-      ? `${singer}, sing for ${ptsLabel(turn.pts)}! The judge is listening.`
-      : `${singer}, sing a song with this word for ${ptsLabel(turn.pts)}.`,
+    run: turn.recording ? `${singer}, sing for ${ptsLabel(turn.pts)}! The judge is listening.` : `${singer}, sing a song with this word for ${ptsLabel(turn.pts)}.`,
     pause: "Paused",
     judging: "The judge is listening back…",
     verdict: passed ? `${ptsLabel(turn.pts)} for ${singer}!` : "No points this time.",
     manual: `Did ${singer} sing a line with the word?`,
-    won: "",
+    won: "Game over",
   }[phase];
 
-  const stamp =
-    phase === "verdict" ? (passed ? `+${turn.pts}` : "No points") : phase === "judging" ? "Judging…" : phase === "manual" && turn.timeUp ? "Time's up!" : "";
+  const stamp = phase === "verdict" ? (passed ? `+${turn.pts}` : "No points") : phase === "judging" ? "Judging…" : phase === "manual" && turn.timeUp ? "Time's up!" : "";
+
+  // Keep keyboard and screen-reader users on the next thing to do. Focus only
+  // moves when it was in the turn area or got lost (its button disappeared).
+  const stageRef = useRef<HTMLDivElement>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
+  const winRef = useRef<HTMLButtonElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false; // never steal focus on page load
+      return;
+    }
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    if (!lost && !stageRef.current?.contains(active)) return;
+    (phase === "won" ? winRef.current : primaryRef.current)?.focus();
+  }, [phase]);
 
   return (
-    <>
-      <header className="wrap top">
-        <h1>Sing the word</h1>
-        <p>Draw a card. Sing a song with that word in it before the buzzer.</p>
+    <div className={styles.app} data-hurry={hurry || undefined}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>Sing the word</h1>
+        <p className={styles.tagline}>Draw a card. Sing a song with that word in it before the buzzer.</p>
       </header>
 
-      <section className="wrap board" aria-label="Scoreboard">
-        {names.map((n, i) => {
-          const on = i === game.turn && phase !== "won";
-          return (
-            <div key={i} className={`pl${on ? " on" : ""}`}>
-              <span className="nm">{n}</span>
-              <span className="tg">{on ? "Singing now" : aiOn ? "Listening" : "Judging"}</span>
-              <span className="score">{game.scores[i]}</span>
-            </div>
-          );
-        })}
-      </section>
+      <main className={styles.main}>
+        <Scoreboard names={names} scores={game.scores} singing={phase === "won" ? -1 : game.turn} otherRole={aiOn ? "Listening" : "Judging"} />
 
-      <main className="wrap stage">
-        <p className="turn" aria-live="polite">{status}</p>
+        <div className={styles.stage} ref={stageRef}>
+          <p className={styles.status}>{status}</p>
 
-        <div className="cw">
-          <div className={`card${faceUp ? " up" : ""}`}>
-            <div className="face back" role="button" tabIndex={phase === "idle" ? 0 : -1} aria-label="Draw a card"
-              onClick={() => void draw()}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void draw(); } }}>
-              <span>Tap to draw</span>
-            </div>
-            <div className={`face front${stamp ? " done" : ""}${phase === "verdict" ? (passed ? " pass" : " fail") : ""}`}>
-              <div className="fh">
-                <div className={`pts${phase === "shuffle" ? " spin" : ` p${turn.pts}`}`} aria-label={ptsLabel(turn.pts)}>
-                  <b>{phase === "shuffle" ? "?" : turn.pts}</b>
-                  <span>{turn.pts === 1 ? "point" : "points"}</span>
-                </div>
-                <span className="secs">{live || turn.timeUp ? clock(left) : ""}</span>
-              </div>
-              <div className={`word${phase === "shuffle" ? " flick" : ""}`} ref={wordRef}>{phase === "shuffle" ? shuffleWord : turn.word}</div>
-              <div className="tags">
-                <span className="lang">{LANG_NAME[turn.lang]}</span>
-                {turn.recording && live && <span className={`rec${phase === "pause" ? " held" : ""}`}>Recording</span>}
-              </div>
-              {stamp && <div className="stamp">{stamp}</div>}
-              <div className="bar"><i style={{ transform: `scaleX(${live ? Math.max(0, left / (settings.secs * 1000)) : 0})` }} /></div>
-            </div>
-          </div>
+          <WordCard
+            faceUp={faceUp}
+            shuffling={phase === "shuffle"}
+            word={phase === "shuffle" ? shuffleWord : turn.word}
+            lang={turn.lang}
+            pts={turn.pts}
+            secondsLeft={live || turn.timeUp ? Math.max(0, Math.ceil(left / 1000)) : null}
+            timeFraction={live ? Math.max(0, left / (settings.secs * 1000)) : null}
+            recording={turn.recording && live ? (phase === "pause" ? "paused" : "on") : null}
+            stamp={stamp}
+            result={phase === "verdict" ? (passed ? "pass" : "fail") : null}
+            onBackClick={() => void draw()}
+          />
+
+          {phase === "won" && <WinBanner winner={names[winner]} names={names} scores={game.scores} buttonRef={winRef} onPlayAgain={newGame} />}
+
+          {phase === "verdict" && verdict && (
+            <VerdictPanel
+              verdict={verdict}
+              passed={passed}
+              overruledNote={overruled ? `Overruled by the players: ${passed ? `${ptsLabel(turn.pts)} given` : `${ptsLabel(turn.pts)} taken back`}.` : ""}
+              sayLang={settings.judgeLang === "pt" ? "pt-BR" : settings.judgeLang}
+            />
+          )}
+
+          {turn.note && (phase === "run" || phase === "manual" || phase === "pause") && <p className={styles.note}>{turn.note}</p>}
+
+          {phase !== "won" && (
+            <TurnControls
+              phase={phase}
+              recording={turn.recording}
+              pts={turn.pts}
+              skipped={turn.skipped}
+              passed={passed}
+              overruled={overruled}
+              canReplay={settings.voice && !!verdict}
+              primaryRef={primaryRef}
+              onDraw={() => void draw()}
+              onDone={() => void finish("done")}
+              onScore={manualVerdict}
+              onSkip={() => void skip()}
+              onPause={pause}
+              onCancelJudging={cancelJudging}
+              onNext={() => settle(game)}
+              onOverrule={overrule}
+              onReplay={() => verdict && void api.speak(verdict.say, settings.judgeLang, server.tts)}
+            />
+          )}
         </div>
 
-        {phase === "won" && (
-          <div className="win">
-            <h2>{names[winner]} wins!</h2>
-            <p>{names.map((n, i) => `${n} ${game.scores[i]}`).join("  ·  ")}</p>
-            <button onClick={newGame}>Play again</button>
+        <div className={styles.band}>
+          <div className={styles.columns}>
+            <RoundHistory
+              rounds={game.hist}
+              names={names}
+              showWhoDecided={aiOn}
+              canUndo={game.hist.length > 0 && (phase === "idle" || phase === "won")}
+              onUndo={undo}
+              onNewGame={newGame}
+            />
+            <GameSetup
+              settings={settings}
+              set={set}
+              judgeAvailable={server.judge}
+              judgeUsable={aiOn}
+              micProblem={server.judge ? micProblem : ""}
+              customList={customList}
+              rating={rating}
+              onCyclePoints={cyclePoints}
+              onTestSound={() => {
+                sfx.unlockAudio();
+                sfx.reveal(3);
+                setTimeout(() => sfx.pass(3), 900);
+              }}
+            />
           </div>
-        )}
-
-        {phase === "verdict" && verdict && (
-          <div className={`verdict ${passed ? "pass" : "fail"}`}>
-            <p className="say">“{verdict.say}”</p>
-            {overruled && <p className="over">Overruled by the players: {passed ? `${ptsLabel(turn.pts)} given` : `${ptsLabel(turn.pts)} taken back`}.</p>}
-            <dl>
-              {verdict.song && (<><dt>Song</dt><dd>{verdict.song}{verdict.artist ? ` · ${verdict.artist}` : ""}</dd></>)}
-              <dt>Heard</dt><dd>{verdict.heard || "Nothing the judge could make out"}</dd>
-            </dl>
-            <ul className="checks">
-              <li className={verdict.sang ? "y" : "n"}>{verdict.sang ? "Sang it" : "Didn't really sing"}</li>
-              <li className={verdict.word_found ? "y" : "n"}>{verdict.word_found ? "Word in the lyrics" : "Word not heard"}</li>
-              <li className={verdict.real_song ? "y" : "n"}>{verdict.real_song ? "Real song" : "Not a song the judge knows"}</li>
-            </ul>
-          </div>
-        )}
-
-        {turn.note && (phase === "run" || phase === "manual" || phase === "pause") && <p className="note-bar">{turn.note}</p>}
-
-        {phase !== "won" && (
-          <div className="acts">
-            {phase === "idle" && <button className="primary big" onClick={() => void draw()}>Draw a card</button>}
-
-            {live && turn.recording && (
-              <button className="primary" onClick={() => void finish("done")}>Done, judge me</button>
-            )}
-            {live && !turn.recording && (
-              <>
-                <button className="primary" onClick={() => manualVerdict(true)}>Sang it! +{turn.pts}</button>
-                <button onClick={() => manualVerdict(false)}>Missed</button>
-              </>
-            )}
-            {live && (
-              <>
-                <button className="ghost" disabled={turn.skipped} onClick={() => void skip()}>{turn.skipped ? "New word used" : "New word"}</button>
-                <button className="ghost" onClick={pause}>{phase === "pause" ? "Resume" : "Pause"}</button>
-              </>
-            )}
-
-            {phase === "judging" && (
-              <>
-                <div className="listening" aria-hidden="true"><i /><i /><i /><i /><i /></div>
-                <button className="ghost" onClick={cancelJudging}>Skip the judge, we'll decide</button>
-              </>
-            )}
-
-            {phase === "verdict" && (
-              <>
-                <button className="primary" onClick={() => settle(game)}>Next turn</button>
-                <button onClick={overrule}>{overruled ? "Undo overrule" : passed ? "Overrule: no points" : `Overrule: give ${ptsLabel(turn.pts)}`}</button>
-                {settings.voice && verdict && (
-                  <button className="ghost" onClick={() => void api.speak(verdict.say, settings.judgeLang, server.tts)}>Hear the judge again</button>
-                )}
-              </>
-            )}
-
-            {phase === "manual" && (
-              <>
-                <button className="primary" onClick={() => manualVerdict(true)}>Sang it +{turn.pts}</button>
-                <button onClick={() => manualVerdict(false)}>Missed</button>
-              </>
-            )}
-          </div>
-        )}
-        <p className="hint">
-          {phase === "idle" ? "Space draws a card" : live ? "One free new word per turn · sing at least one line with the word in it" : ""}
-        </p>
+        </div>
       </main>
 
-      <section className="lower">
-        <div className="wrap cols">
-          <div>
-            <h2>Rounds</h2>
-            {game.hist.length ? (
-              <ul className="hist">
-                {game.hist.map((h, i) => (
-                  <li key={game.hist.length - i}>
-                    <span>
-                      <b>{h.w}</b>
-                      <small>
-                        {names[h.p]} · {LANG_NAME[h.l]}
-                        {h.song ? ` · ${h.song}${h.artist ? ` (${h.artist})` : ""}` : ""}
-                        {h.by === "players" && aiOn ? " · players' call" : ""}
-                      </small>
-                    </span>
-                    <span className={h.ok ? "ok" : "no"}>{h.ok ? `+${roundPoints(h)}` : "Missed"}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="empty">No rounds yet. Draw the first card.</p>
-            )}
-            <div className="row">
-              <button className="ghost" disabled={!game.hist.length || (phase !== "idle" && phase !== "won")} onClick={undo}>Undo last round</button>
-              <button className="ghost" onClick={newGame}>New game</button>
-            </div>
-          </div>
-
-          <div>
-            <h2>Game setup</h2>
-            <form onSubmit={(e) => e.preventDefault()}>
-              <fieldset>
-                <legend>Players</legend>
-                <div className="pair">
-                  {[0, 1].map((i) => (
-                    <input key={i} type="text" maxLength={20} autoComplete="off" aria-label={`Player ${i + 1} name`}
-                      value={settings.names[i]}
-                      onChange={(e) => {
-                        const n = [...settings.names] as [string, string];
-                        n[i] = e.target.value;
-                        set("names", n);
-                      }} />
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset>
-                <legend>AI judge</legend>
-                <div className="chips">
-                  <label>
-                    <input type="checkbox" checked={settings.aiJudge} disabled={!server.judge}
-                      onChange={(e) => set("aiJudge", e.target.checked)} /> Judge listens and rules
-                  </label>
-                  <label>
-                    <input type="checkbox" checked={settings.voice} disabled={!aiOn}
-                      onChange={(e) => set("voice", e.target.checked)} /> Judge speaks
-                  </label>
-                </div>
-                <div className="pair">
-                  <label className="field">Judge speaks in
-                    <select value={settings.judgeLang} disabled={!aiOn} onChange={(e) => set("judgeLang", e.target.value as Lang)}>
-                      <option value="en">English</option>
-                      <option value="es">Español</option>
-                      <option value="pt">Português</option>
-                    </select>
-                  </label>
-                </div>
-                {!server.judge && <p className="note">The judge is off: start the server with an OpenAI API key to turn it on.</p>}
-                {server.judge && !secure && <p className="note">The mic only works over HTTPS or on localhost, so the judge can't hear you from this address.</p>}
-                {server.judge && secure && !Recorder.supported() && <p className="note">This browser can't record audio, so you two judge.</p>}
-              </fieldset>
-
-              <fieldset>
-                <legend>Word decks</legend>
-                <div className="chips">
-                  {(["en", "es", "pt"] as Lang[]).map((l) => (
-                    <label key={l}>
-                      <input type="checkbox" checked={settings.langs.includes(l)}
-                        onChange={(e) => set("langs", e.target.checked ? [...settings.langs, l] : settings.langs.filter((x) => x !== l))} />
-                      {" "}{LANG_NAME[l]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div className="pair">
-                <label className="field">Time per card
-                  <select value={settings.secs} onChange={(e) => set("secs", +e.target.value)}>
-                    {[30, 45, 60, 90, 120].map((s) => (
-                      <option key={s} value={s}>{s === 60 ? "1 minute" : s === 120 ? "2 minutes" : `${s} seconds`}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field">Play to
-                  <select value={settings.target} onChange={(e) => set("target", +e.target.value)}>
-                    {[10, 15, 20, 30, 0].map((t) => (
-                      <option key={t} value={t}>{t ? `${t} points` : "No limit"}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <fieldset>
-                <legend><label htmlFor="custom">Your own words</label></legend>
-                <textarea id="custom" placeholder="One per line or separated by commas" value={settings.custom}
-                  onChange={(e) => set("custom", e.target.value)} />
-                {customList.length > 0 && (
-                  <ul className="mine" aria-label="Your words and their points">
-                    {customList.map((w) => {
-                      const known = settings.customPoints[w.toLowerCase()];
-                      return (
-                        <li key={w}>
-                          <button type="button" className={`p${customValue(settings, w)}`} onClick={() => cyclePoints(w)}
-                            title="Tap to change the points">
-                            <span>{w}</span>
-                            <b>{known ?? (rating ? "…" : 2)}</b>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <p className="note">
-                  Shuffled in with the decks you picked. {server.judge ? "The judge sets each word's points; tap a word to change them." : "Tap a word to set its points (1 easy, 2 medium, 3 hard)."}
-                  {" "}Untick every deck to play with only your words.
-                </p>
-              </fieldset>
-
-              <div className="chips">
-                <label><input type="checkbox" checked={settings.sound} onChange={(e) => set("sound", e.target.checked)} /> Sound effects</label>
-              </div>
-              <div className="vol">
-                <label htmlFor="volume">Volume</label>
-                <input id="volume" type="range" min={0} max={1} step={0.05} value={settings.volume} disabled={!settings.sound}
-                  onChange={(e) => set("volume", +e.target.value)} />
-                <button type="button" className="ghost" disabled={!settings.sound}
-                  onClick={() => { sfx.unlockAudio(); sfx.reveal(3); setTimeout(() => sfx.pass(3), 900); }}>Test</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </section>
-    </>
+      <p role="status" className="visually-hidden">
+        {announcement}
+      </p>
+    </div>
   );
 }
