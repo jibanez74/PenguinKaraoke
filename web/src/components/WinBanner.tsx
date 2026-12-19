@@ -1,11 +1,12 @@
 import type { Ref } from "react";
+import { PLAYERS } from "../game";
 import { Button } from "./Button";
 import styles from "./WinBanner.module.css";
 
 interface Props {
   winner: string;
-  names: string[];
-  scores: number[];
+  names: [string, string];
+  scores: [number, number];
   buttonRef: Ref<HTMLButtonElement>;
   onPlayAgain: () => void;
 }
@@ -18,10 +19,10 @@ export function WinBanner({ winner, names, scores, buttonRef, onPlayAgain }: Pro
       </h2>
       <p className={styles.final}>
         Final score:{" "}
-        {names.map((n, i) => (
+        {PLAYERS.map((i) => (
           <span key={i} className={styles.score}>
-            {n} {scores[i]}
-            {i < names.length - 1 ? ", " : ""}
+            {names[i]} {scores[i]}
+            {i === 0 ? ", " : ""}
           </span>
         ))}
       </p>

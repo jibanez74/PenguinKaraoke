@@ -117,7 +117,7 @@ function hiss(dur: number, o: HissOpts = {}) {
 const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, G4 = 392, A5 = 880, F5 = 698.46;
 
 function chord(notes: number[], dur: number, at: number, vol = 0.09, vibrato = 0) {
-  notes.forEach((f) => tone(f, dur, { type: "sawtooth", vol, at, attack: 0.02, filter: 2600, vibrato }));
+  notes.forEach((f) => { tone(f, dur, { type: "sawtooth", vol, at, attack: 0.02, filter: 2600, vibrato }); });
 }
 
 function applause(dur: number, density = 45, at = 0) {
@@ -128,12 +128,12 @@ function applause(dur: number, density = 45, at = 0) {
   }
 }
 
-const cymbal = (at = 0, vol = 0.14) => hiss(1.3, { at, type: "highpass", from: 5000, vol });
+const cymbal = (at = 0, vol = 0.14) => { hiss(1.3, { at, type: "highpass", from: 5000, vol }); };
 
 /* ---------- moments in the game ---------- */
 
 /** One flick of the card shuffle; gets higher as it slows down. */
-export const shuffleTick = (i: number) => tone(900 + i * 70, 0.035, { type: "square", vol: 0.05, filter: 3500 });
+export const shuffleTick = (i: number) => { tone(900 + i * 70, 0.035, { type: "square", vol: 0.05, filter: 3500 }); };
 
 /** The card lands. Higher values get a bigger sting. */
 export function reveal(pts: 1 | 2 | 3) {
@@ -145,18 +145,20 @@ export function reveal(pts: 1 | 2 | 3) {
     tone(E5, 0.3, { type: "triangle", vol: 0.18, at: 0.04 });
     tone(A5, 0.5, { type: "triangle", vol: 0.18, at: 0.15 });
   } else {
-    [C5, E5, G5, C6].forEach((f, i) => tone(f, 0.22, { type: "square", vol: 0.07, at: 0.04 + i * 0.07, filter: 3200 }));
+    [C5, E5, G5, C6].forEach((f, i) => { tone(f, 0.22, { type: "square", vol: 0.07, at: 0.04 + i * 0.07, filter: 3200 }); });
     chord([C5, E5, G5, C6], 0.9, 0.32, 0.06);
     hiss(0.9, { at: 0.32, type: "highpass", from: 7000, vol: 0.06 });
   }
 }
 
 /** Timer starts / mic opens. */
-export const go = () => tone(500, 0.14, { type: "triangle", glide: 1000, vol: 0.12, at: 0.35 });
+export const go = () => { tone(500, 0.14, { type: "triangle", glide: 1000, vol: 0.12, at: 0.35 }); };
 
 /** Countdown tick in the last seconds. */
-export const tick = (urgent: boolean) =>
-  urgent ? tone(1500, 0.05, { type: "square", vol: 0.08, filter: 4000 }) : tone(1100, 0.04, { vol: 0.05 });
+export const tick = (urgent: boolean) => {
+  if (urgent) tone(1500, 0.05, { type: "square", vol: 0.08, filter: 4000 });
+  else tone(1100, 0.04, { vol: 0.05 });
+};
 
 /** Time's up. */
 export function buzz() {
@@ -172,7 +174,7 @@ export function drumroll(): () => void {
     hiss(0.05, { type: "bandpass", from: 1800, q: 0.7, vol: 0.03 + ramp * 0.12 });
     if (Math.random() < 0.25) tone(95, 0.06, { vol: 0.03 + ramp * 0.06 });
   }, 42);
-  return () => window.clearInterval(id);
+  return () => { window.clearInterval(id); };
 }
 
 /** They earned the card: fanfare and applause, bigger for bigger cards. */
@@ -181,14 +183,14 @@ export function pass(pts: 1 | 2 | 3) {
   chord([G4, C5, E5], 0.14, 0.02);
   chord([G4, C5, E5], 0.14, 0.2);
   chord([C5, E5, G5, C6], 0.9, 0.38, 0.08, 3);
-  if (pts === 3) [G5, C6, G5 * 2, C6 * 2].forEach((f, i) => tone(f, 0.2, { type: "square", vol: 0.05, at: 0.4 + i * 0.08, filter: 5000 }));
+  if (pts === 3) [G5, C6, G5 * 2, C6 * 2].forEach((f, i) => { tone(f, 0.2, { type: "square", vol: 0.05, at: 0.4 + i * 0.08, filter: 5000 }); });
   applause(pts === 1 ? 1.1 : pts === 2 ? 1.7 : 2.6, 45, 0.3);
 }
 
 /** No points: sad trombone. */
 export function fail() {
   const notes = [392, 369.99, 349.23];
-  notes.forEach((f, i) => tone(f, 0.36, { type: "sawtooth", vol: 0.16, at: i * 0.38, attack: 0.03, glide: f * 0.97, filter: 1300 }));
+  notes.forEach((f, i) => { tone(f, 0.36, { type: "sawtooth", vol: 0.16, at: i * 0.38, attack: 0.03, glide: f * 0.97, filter: 1300 }); });
   tone(329.63, 1.1, { type: "sawtooth", vol: 0.16, at: 1.14, attack: 0.03, glide: 311, filter: 1300, vibrato: 9 });
 }
 
@@ -203,11 +205,11 @@ export function gavel() {
 /** One free new word: a whoosh, then the new card lands. */
 export function skip(pts: 1 | 2 | 3) {
   hiss(0.32, { type: "bandpass", from: 500, to: 4000, q: 2, vol: 0.18 });
-  setTimeout(() => reveal(pts), 220);
+  setTimeout(() => { reveal(pts); }, 220);
 }
 
-export const pause = () => tone(700, 0.14, { type: "triangle", glide: 350, vol: 0.1 });
-export const resume = () => tone(350, 0.14, { type: "triangle", glide: 700, vol: 0.1 });
+export const pause = () => { tone(700, 0.14, { type: "triangle", glide: 350, vol: 0.1 }); };
+export const resume = () => { tone(350, 0.14, { type: "triangle", glide: 700, vol: 0.1 }); };
 
 /** Mic handed to the other player. */
 export function nextTurn() {
@@ -216,11 +218,11 @@ export function nextTurn() {
 }
 
 /** Round taken back. */
-export const undo = () => tone(900, 0.22, { type: "triangle", glide: 300, vol: 0.12 });
+export const undo = () => { tone(900, 0.22, { type: "triangle", glide: 300, vol: 0.12 }); };
 
 /** Someone reached the target score. */
 export function victory() {
-  [0, 0.14, 0.28].forEach((at) => chord([C5, E5, G5], 0.11, at, 0.08));
+  [0, 0.14, 0.28].forEach((at) => { chord([C5, E5, G5], 0.11, at, 0.08); });
   chord([F5, A5, C6], 0.45, 0.44, 0.08);
   chord([C5, E5, G5, C6], 1.6, 0.92, 0.09, 4);
   cymbal(0.92, 0.16);
@@ -228,4 +230,4 @@ export function victory() {
 }
 
 /** Small tap feedback. */
-export const click = () => tone(1800, 0.025, { type: "square", vol: 0.04, filter: 5000 });
+export const click = () => { tone(1800, 0.025, { type: "square", vol: 0.04, filter: 5000 }); };

@@ -6,7 +6,7 @@ import styles from "./RoundHistory.module.css";
 
 interface Props {
   rounds: Round[];
-  names: string[];
+  names: [string, string];
   showWhoDecided: boolean;
   canUndo: boolean;
   onUndo: () => void;
@@ -20,11 +20,11 @@ export function RoundHistory({ rounds, names, showWhoDecided, canUndo, onUndo, o
         Rounds
       </h2>
       {rounds.length ? (
-        <ol className={styles.list} role="list" aria-label="Rounds played, newest first" tabIndex={0}>
-          {rounds.map((r, i) => {
+        <ol className={styles.list} role="list" aria-label="Rounds played, newest first">
+          {rounds.map((r) => {
             const pts = roundPoints(r);
             return (
-              <li key={rounds.length - i} className={styles.round}>
+              <li key={r.id} className={styles.round}>
                 <span>
                   <b lang={LANG_TAG[r.l]}>{r.w}</b>
                   <span className={styles.meta}>

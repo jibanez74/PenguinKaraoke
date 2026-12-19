@@ -17,11 +17,33 @@ export interface Health {
   model: string;
 }
 
+/* ---------- checking what the server sends ---------- */
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null;
+const isPoints = (v: unknown): v is Points => v === 1 || v === 2 || v === 3;
+
+function isVerdict(v: unknown): v is Verdict {
+  return (
+    isObject(v) &&
+    ["heard", "song", "artist", "say"].every((k) => typeof v[k] === "string") &&
+    ["sang", "word_found", "real_song", "pass"].every((k) => typeof v[k] === "boolean")
+  );
+}
+
+function isHealth(v: unknown): v is Health {
+  return isObject(v) && typeof v.judge === "boolean" && typeof v.tts === "boolean" && typeof v.model === "string";
+}
+
+async function readJson(res: Response): Promise<unknown> {
+  return (await res.json()) as unknown;
+}
+
 async function fail(res: Response): Promise<never> {
-  let msg = `Server error ${res.status}`;
+  let msg = `Server error ${String(res.status)}`;
   try {
-    const j = await res.json();
-    if (j?.error) msg = j.error;
+    const body = await readJson(res);
+    if (isObject(body) && typeof body.error === "string") msg = body.error;
   } catch {
     /* not JSON */
   }
@@ -31,8 +53,10 @@ async function fail(res: Response): Promise<never> {
 export async function health(): Promise<Health> {
   try {
     const res = await fetch("/api/health");
-    if (!res.ok) throw new Error();
-    return await res.json();
+    if (!res.ok) throw new Error(`health ${String(res.status)}`);
+    const body = await readJson(res);
+    if (!isHealth(body)) throw new Error("unexpected health response");
+    return body;
   } catch {
     return { judge: false, tts: false, model: "" };
   }
@@ -57,7 +81,9 @@ export async function judge(args: {
   form.append("points", String(args.points));
   const res = await fetch("/api/judge", { method: "POST", body: form, signal: args.signal });
   if (!res.ok) await fail(res);
-  return res.json();
+  const body = await readJson(res);
+  if (!isVerdict(body)) throw new Error("the judge sent an unreadable verdict");
+  return body;
 }
 
 /** Asks the judge how hard each of the players' own words is (1, 2 or 3 points). */
@@ -68,7 +94,9 @@ export async function rate(words: string[]): Promise<{ word: string; points: Poi
     body: JSON.stringify({ words }),
   });
   if (!res.ok) await fail(res);
-  return (await res.json()).ratings ?? [];
+  const body = await readJson(res);
+  if (!isObject(body) || !Array.isArray(body.ratings)) return [];
+  return body.ratings.filter((r): r is { word: string; points: Points } => isObject(r) && typeof r.word === "string" && isPoints(r.points));
 }
 
 const SPEECH_LANG: Record<Lang, string> = { en: "en-US", es: "es-US", pt: "pt-BR" };
@@ -99,7 +127,7 @@ export async function speak(text: string, lang: Lang, useServer: boolean): Promi
       const url = URL.createObjectURL(await res.blob());
       const audio = new Audio(url);
       current = audio;
-      audio.onended = () => URL.revokeObjectURL(url);
+      audio.onended = () => { URL.revokeObjectURL(url); };
       await audio.play();
       return;
     } catch {

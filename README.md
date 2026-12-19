@@ -44,6 +44,17 @@ The game is built to WCAG 2.2 AA and checked the way Chrome checks it:
 - **Reduced motion** turns off the flip, shuffle and pulses; **forced colours** (Windows high contrast) gets borders and system focus colours.
 - Native controls throughout: real buttons, labelled form fields, `<progress>` for the timer, lists, headings and landmarks.
 
+## Code quality
+
+- **React Compiler** (`babel-plugin-react-compiler` in `vite.config.ts`) memoizes every component at build time, so there is no hand-written `useMemo`, `useCallback` or `memo`. `npm run compiler:check` fails if the compiler skips any component (it otherwise skips silently).
+- **ESLint 9, strict** (`web/eslint.config.js`): typescript-eslint `strictTypeChecked` + `stylisticTypeChecked` with full type information, `eslint-plugin-react-hooks` with all React Compiler rules as errors (refs, purity, immutability, set-state-in-effect, …), `@eslint-react` strict type-checked, `jsx-a11y` strict, react-refresh, plus a project rule that bans inline styles. Warnings fail the run.
+- **TypeScript, strict** plus `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `noImplicitOverride`, `noImplicitReturns`.
+- Responses from the server are checked at runtime before use, not just cast.
+
+`npm run check` (in `web/`) runs the type check, lint and compiler check together; `make test` runs it with the Go tests.
+
+ESLint stays on 9 for now: `eslint-plugin-jsx-a11y` doesn't support ESLint 10 yet.
+
 ## CSS
 
 Plain modern CSS, no framework, no inline styles:

@@ -13,8 +13,6 @@
   .list {
     display: grid;
     gap: 6px;
-    max-block-size: 360px;
-    overflow-y: auto;
   }
 
   .round {

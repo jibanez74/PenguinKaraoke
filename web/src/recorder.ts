@@ -9,7 +9,8 @@ export class Recorder {
   private chunks: Blob[] = [];
 
   static supported(): boolean {
-    return typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices?.getUserMedia;
+    // mediaDevices is missing outside secure contexts, whatever the DOM types say.
+    return typeof window !== "undefined" && "MediaRecorder" in window && "mediaDevices" in navigator;
   }
 
   async start(): Promise<void> {
@@ -66,7 +67,7 @@ export class Recorder {
 
   release() {
     this.discard();
-    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream?.getTracks().forEach((t) => { t.stop(); });
     this.stream = null;
   }
 }

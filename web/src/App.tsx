@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import * as api from "./api";
 import type { Verdict } from "./api";
 import {
@@ -9,7 +9,10 @@ import {
   sampleWords,
   loadGame,
   loadSettings,
+  newRoundId,
+  other,
   playerName,
+  type Player,
   roundPoints,
   saveGame,
   saveSettings,
@@ -45,10 +48,11 @@ const NO_TURN: Turn = { word: "", lang: "en", pts: 1, endsAt: 0, left: 0, skippe
 function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Verdict): Saved {
   const scores = [...g.scores] as [number, number];
   if (ok) scores[g.turn] += t.pts;
-  const round = { p: g.turn, w: t.word, l: t.lang, ok, pts: t.pts, by, song: v?.song || undefined, artist: v?.artist || undefined };
+  const round = { id: newRoundId(), p: g.turn, w: t.word, l: t.lang, ok, pts: t.pts, by, song: nonEmpty(v?.song), artist: nonEmpty(v?.artist) };
   return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
 }
 
+const nonEmpty = (s: string | undefined) => (s === "" ? undefined : s);
 const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
 const secsLabel = (s: number) => (s === 1 ? "1 second" : `${s} seconds`);
 
@@ -61,29 +65,36 @@ export default function App() {
   const [shuffleWord, setShuffleWord] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [overruled, setOverruled] = useState(false);
-  const [winner, setWinner] = useState(-1);
+  const [winner, setWinner] = useState<Player | null>(null);
   const [server, setServer] = useState<api.Health>({ judge: false, tts: false, model: "" });
 
-  const recorder = useRef(new Recorder());
-  const abort = useRef<AbortController | null>(null);
-  const busy = useRef(false);
-  const lastTick = useRef(-1);
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
+  const [recorder] = useState(() => new Recorder());
+  const abortRef = useRef<AbortController | null>(null);
+  const busyRef = useRef(false);
+  const lastTickRef = useRef(-1);
+  // Async steps (the shuffle, the judge call) need the phase as it is now, not
+  // as it was when they started; goTo() keeps this in step with the state.
+  const phaseRef = useRef<Phase>("idle");
+  function goTo(next: Phase) {
+    phaseRef.current = next;
+    setPhase(next);
+  }
 
   // Screen-reader announcements: one polite live region, re-set so repeats are read.
   const [announcement, setAnnouncement] = useState<ReactNode>("");
-  const announce = useCallback((msg: ReactNode) => {
+  function announce(msg: ReactNode) {
     setAnnouncement("");
-    requestAnimationFrame(() => setAnnouncement(msg));
-  }, []);
+    requestAnimationFrame(() => {
+      setAnnouncement(msg);
+    });
+  }
   const say = (word: string, lang: WordLang) => <span lang={LANG_TAG[lang]}>{word}</span>;
 
-  useEffect(() => saveSettings(settings), [settings]);
-  useEffect(() => sfx.configure(settings.sound, settings.volume), [settings.sound, settings.volume]);
+  useEffect(() => { saveSettings(settings); }, [settings]);
+  useEffect(() => { sfx.configure(settings.sound, settings.volume); }, [settings.sound, settings.volume]);
   // Browsers allow audio only after a tap or key press.
   useEffect(() => {
-    const unlock = () => sfx.unlockAudio();
+    const unlock = () => { sfx.unlockAudio(); };
     addEventListener("pointerdown", unlock);
     addEventListener("keydown", unlock);
     return () => {
@@ -91,18 +102,19 @@ export default function App() {
       removeEventListener("keydown", unlock);
     };
   }, []);
-  useEffect(() => saveGame(game), [game]);
+  useEffect(() => { saveGame(game); }, [game]);
   useEffect(() => {
     void api.health().then(setServer);
-    const rec = recorder.current;
-    return () => rec.release();
-  }, []);
+    return () => {
+      recorder.release();
+    };
+  }, [recorder]);
 
-  const names = [playerName(settings, 0), playerName(settings, 1)];
+  const names: [string, string] = [playerName(settings, 0), playerName(settings, 1)];
   const singer = names[game.turn];
   const secure = typeof window !== "undefined" && window.isSecureContext;
   const aiOn = settings.aiJudge && server.judge && Recorder.supported() && secure;
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings((s) => ({ ...s, [k]: v }));
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => { setSettings((s) => ({ ...s, [k]: v })); };
 
   /* ---------- the players' own words ---------- */
 
@@ -124,21 +136,18 @@ export default function App() {
     let stale = false;
     const timer = setTimeout(async () => {
       setRating(true);
-      try {
-        const ratings = await api.rate(unratedKey.split("\n"));
-        if (stale) return;
-        setSettings((s) => {
-          const cp = { ...s.customPoints };
-          ratings.forEach((r) => {
-            if (!(r.word.toLowerCase() in cp)) cp[r.word.toLowerCase()] = r.points;
-          });
-          return { ...s, customPoints: cp };
+      // No try/finally here: the React Compiler can't compile a finally clause yet.
+      const ratings = await api.rate(unratedKey.split("\n")).catch(() => null); // unrated words count as 2 points
+      if (stale) return;
+      setRating(false);
+      if (!ratings) return;
+      setSettings((s) => {
+        const cp = { ...s.customPoints };
+        ratings.forEach((r) => {
+          if (!(r.word.toLowerCase() in cp)) cp[r.word.toLowerCase()] = r.points;
         });
-      } catch {
-        /* unrated words count as 2 points; players can tap to set them */
-      } finally {
-        if (!stale) setRating(false);
-      }
+        return { ...s, customPoints: cp };
+      });
     }, 1200);
     return () => {
       stale = true;
@@ -150,43 +159,40 @@ export default function App() {
   /* ---------- turn flow ---------- */
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const drawId = useRef(0); // bumps on new game so a shuffle in progress stops
-  const stopRoll = useRef<(() => void) | null>(null);
-  const speakTimer = useRef(0);
+  const drawIdRef = useRef(0); // bumps on new game so a shuffle in progress stops
+  const stopRollRef = useRef<(() => void) | null>(null);
+  const speakTimerRef = useRef(0);
 
   function quiet() {
-    stopRoll.current?.();
-    stopRoll.current = null;
-    clearTimeout(speakTimer.current);
+    stopRollRef.current?.();
+    stopRollRef.current = null;
+    clearTimeout(speakTimerRef.current);
     api.stopSpeaking();
   }
-  useEffect(() => () => quiet(), []);
+  useEffect(() => () => { quiet(); }, []);
 
-  const settle = useCallback(
-    (g: Saved, chime = true) => {
-      quiet();
-      const t = g.turn;
-      if (settings.target > 0 && g.scores[t] >= settings.target) {
-        setGame(g);
-        setWinner(t);
-        setPhase("won");
-        sfx.victory();
-        announce(`${playerName(settings, t)} wins with ${ptsLabel(g.scores[t])}! Final score: ${playerName(settings, 0)} ${g.scores[0]}, ${playerName(settings, 1)} ${g.scores[1]}.`);
-      } else {
-        const next = t ? 0 : 1;
-        setGame({ ...g, turn: next });
-        setPhase("idle");
-        if (chime) sfx.nextTurn();
-        announce(`${playerName(settings, next)}, you're up. Draw a card.`);
-      }
-    },
-    [settings, announce],
-  );
+  function settle(g: Saved, chime = true) {
+    quiet();
+    const t = g.turn;
+    if (settings.target > 0 && g.scores[t] >= settings.target) {
+      setGame(g);
+      setWinner(t);
+      goTo("won");
+      sfx.victory();
+      announce(`${playerName(settings, t)} wins with ${ptsLabel(g.scores[t])}! Final score: ${playerName(settings, 0)} ${g.scores[0]}, ${playerName(settings, 1)} ${g.scores[1]}.`);
+    } else {
+      const next = other(t);
+      setGame({ ...g, turn: next });
+      goTo("idle");
+      if (chime) sfx.nextTurn();
+      announce(`${playerName(settings, next)}, you're up. Draw a card.`);
+    }
+  }
 
   async function draw() {
-    if (phaseRef.current !== "idle" || busy.current) return;
-    busy.current = true;
-    const id = ++drawId.current;
+    if (phaseRef.current !== "idle" || busyRef.current) return;
+    busyRef.current = true;
+    const id = ++drawIdRef.current;
     sfx.unlockAudio();
     quiet();
     const d = drawWord(settings, game.used);
@@ -199,45 +205,45 @@ export default function App() {
     const decoys = reduced ? [] : sampleWords(settings, 12).filter((w) => w !== d.word).slice(0, 10);
     setTurn({ ...NO_TURN, lang: d.lang, pts: d.pts });
     setShuffleWord(decoys[0] ?? d.word);
-    setPhase("shuffle");
+    goTo("shuffle");
     announce("Picking a card…");
     let delay = 45;
     for (let i = 0; i < decoys.length; i++) {
-      setShuffleWord(decoys[i]);
+      setShuffleWord(decoys[i] ?? d.word);
       sfx.shuffleTick(i);
       await sleep(delay);
       delay *= 1.2;
-      if (id !== drawId.current) return;
+      if (id !== drawIdRef.current) return;
     }
 
     let recording = false;
     let note = "";
     if (aiOn) {
       try {
-        await recorder.current.start();
+        await recorder.start();
         recording = true;
       } catch {
         note = "The mic is blocked, so you two are the judges this round.";
       }
     }
-    if (id !== drawId.current) {
-      recorder.current.discard();
+    if (id !== drawIdRef.current) {
+      recorder.discard();
       return;
     }
     sfx.reveal(d.pts);
     sfx.go();
-    lastTick.current = -1;
+    lastTickRef.current = -1;
     const total = settings.secs * 1000;
     setTurn({ word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
     setMs(total);
-    setPhase("run");
+    goTo("run");
     announce(
       <>
         {singer}, your word is {say(d.word, d.lang)}, worth {ptsLabel(d.pts)}. You have {secsLabel(settings.secs)}.{" "}
         {recording ? "Recording. Sing, then choose Done." : note || "Sing, then the other player chooses Sang it or Missed."}
       </>,
     );
-    busy.current = false;
+    busyRef.current = false;
   }
 
   async function finish(reason: "time" | "done") {
@@ -246,64 +252,76 @@ export default function App() {
     if (reason === "time") sfx.buzz();
     if (!t.recording) {
       setTurn(t);
-      setPhase("manual");
+      goTo("manual");
       announce(`${reason === "time" ? "Time's up! " : ""}Did ${singer} sing a line with the word? Choose Sang it or Missed.`);
       return;
     }
     announce(`${reason === "time" ? "Time's up! " : ""}The judge is listening back…`);
-    phaseRef.current = "judging";
-    setPhase("judging");
+    goTo("judging");
     setTurn(t);
     // Let the buzzer finish before the drum roll starts.
     const rollAt = reason === "time" ? 900 : 150;
-    const rollTimer = setTimeout(() => (stopRoll.current = sfx.drumroll()), rollAt);
+    const rollTimer = setTimeout(() => {
+      stopRollRef.current = sfx.drumroll();
+    }, rollAt);
     const endRoll = () => {
       clearTimeout(rollTimer);
-      stopRoll.current?.();
-      stopRoll.current = null;
+      stopRollRef.current?.();
+      stopRollRef.current = null;
     };
-    const blob = await recorder.current.stop();
+    const blob = await recorder.stop();
     if (!blob) {
       endRoll();
       setTurn({ ...t, note: "Nothing was recorded, so you two decide this one." });
-      setPhase("manual");
+      goTo("manual");
       announce("Nothing was recorded, so you two decide this one. Choose Sang it or Missed.");
       return;
     }
     const ctl = new AbortController();
-    abort.current = ctl;
+    abortRef.current = ctl;
+    let v: Verdict;
     try {
-      const v = await api.judge({ audio: blob, word: t.word, wordLang: t.lang, judgeLang: settings.judgeLang, singer, points: t.pts, signal: ctl.signal });
-      if (ctl.signal.aborted) return;
-      endRoll();
-      setGame((g) => record(g, t, v.pass, "judge", v));
-      setVerdict(v);
-      setPhase("verdict");
-      if (v.pass) sfx.pass(t.pts);
-      else sfx.fail();
-      announce(
-        <>
-          {v.pass ? `${ptsLabel(t.pts)} for ${singer}!` : "No points this time."} The judge says: <span lang={settings.judgeLang === "pt" ? "pt-BR" : settings.judgeLang}>{v.say}</span>
-        </>,
-      );
-      // The judge speaks once the fanfare or sad trombone has had its moment.
-      if (settings.voice) {
-        const wait = settings.sound ? (v.pass ? 900 : 1700) : 0;
-        speakTimer.current = window.setTimeout(() => void api.speak(v.say, settings.judgeLang, server.tts), wait);
-      }
+      v = await api.judge({ audio: blob, word: t.word, wordLang: t.lang, judgeLang: settings.judgeLang, singer, points: t.pts, signal: ctl.signal });
     } catch (e) {
+      if (abortRef.current === ctl) abortRef.current = null;
       endRoll();
       if (ctl.signal.aborted) return;
-      const note = `The judge couldn't rule: ${(e as Error).message}. You two decide this one.`;
+      const note = `The judge couldn't rule: ${e instanceof Error ? e.message : String(e)}. You two decide this one.`;
       setTurn({ ...t, note });
-      setPhase("manual");
+      goTo("manual");
       announce(`${note} Choose Sang it or Missed.`);
-    } finally {
-      if (abort.current === ctl) abort.current = null;
+      return;
+    }
+    if (abortRef.current === ctl) abortRef.current = null;
+    if (ctl.signal.aborted) return;
+    endRoll();
+    setGame((g) => record(g, t, v.pass, "judge", v));
+    setVerdict(v);
+    goTo("verdict");
+    if (v.pass) sfx.pass(t.pts);
+    else sfx.fail();
+    announce(
+      <>
+        {v.pass ? `${ptsLabel(t.pts)} for ${singer}!` : "No points this time."} The judge says:{" "}
+        <span lang={settings.judgeLang === "pt" ? "pt-BR" : settings.judgeLang}>{v.say}</span>
+      </>,
+    );
+    // The judge speaks once the fanfare or sad trombone has had its moment.
+    if (settings.voice) {
+      const wait = settings.sound ? (v.pass ? 900 : 1700) : 0;
+      speakTimerRef.current = window.setTimeout(() => {
+        void api.speak(v.say, settings.judgeLang, server.tts);
+      }, wait);
     }
   }
-  const finishRef = useRef(finish);
-  finishRef.current = finish;
+  // Called from the countdown effect; effect events always see the latest state.
+  const onTimeUp = useEffectEvent(() => {
+    void finish("time");
+  });
+  const onSecond = useEffectEvent((s: number) => {
+    if (s <= 10) sfx.tick(s <= 5);
+    if ((s === 30 && settings.secs > 30) || s === 10 || s === 5) announce(`${secsLabel(s)} left.`);
+  });
 
   // Countdown: soft ticks from 10 seconds, sharper ones in the last 5.
   useEffect(() => {
@@ -313,24 +331,23 @@ export default function App() {
       const left = turn.endsAt - Date.now();
       if (left <= 0) {
         setMs(0);
-        void finishRef.current("time");
+        onTimeUp();
         return;
       }
       setMs(left);
       const s = Math.ceil(left / 1000);
-      if (s !== lastTick.current) {
-        lastTick.current = s;
-        if (s <= 10) sfx.tick(s <= 5);
-        if ((s === 30 && settings.secs > 30) || s === 10 || s === 5) announce(`${secsLabel(s)} left.`);
+      if (s !== lastTickRef.current) {
+        lastTickRef.current = s;
+        onSecond(s);
       }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [phase, turn.endsAt, settings.secs, announce]);
+    return () => { cancelAnimationFrame(raf); };
+  }, [phase, turn.endsAt]);
 
   function manualVerdict(ok: boolean) {
-    recorder.current.discard();
+    recorder.discard();
     const g = record(game, turn, ok, "players");
     const wins = ok && settings.target > 0 && g.scores[g.turn] >= settings.target;
     if (!wins) {
@@ -339,14 +356,14 @@ export default function App() {
     }
     settle(g, false);
     if (!wins) {
-      const next = g.turn ? 0 : 1;
+      const next = other(g.turn);
       announce(`${ok ? `${ptsLabel(turn.pts)} for ${singer}.` : "Missed."} ${playerName(settings, next)}, you're up. Draw a card.`);
     }
   }
 
   async function skip() {
-    if ((phase !== "run" && phase !== "pause") || turn.skipped || busy.current) return;
-    busy.current = true;
+    if ((phase !== "run" && phase !== "pause") || turn.skipped || busyRef.current) return;
+    busyRef.current = true;
     const d = drawWord(settings, game.used, turn.word);
     setGame((g) => ({ ...g, used: d.used }));
     sfx.skip(d.pts);
@@ -354,40 +371,40 @@ export default function App() {
     if (recording) {
       // Start a fresh clip so the judge only hears singing for the new word.
       try {
-        await recorder.current.start();
-        if (phaseRef.current === "pause") recorder.current.pause();
+        await recorder.start();
+        if (phaseRef.current === "pause") recorder.pause();
       } catch {
         recording = false;
       }
     }
     setTurn((t) => ({ ...t, word: d.word, lang: d.lang, pts: d.pts, skipped: true, recording }));
     announce(<>New word: {say(d.word, d.lang)}, worth {ptsLabel(d.pts)}. The timer keeps running.</>);
-    busy.current = false;
+    busyRef.current = false;
   }
 
   function pause() {
     if (phase === "run") {
-      recorder.current.pause();
+      recorder.pause();
       setTurn((t) => ({ ...t, left: Math.max(0, t.endsAt - Date.now()) }));
-      setPhase("pause");
+      goTo("pause");
       sfx.pause();
       announce("Paused.");
     } else if (phase === "pause") {
       sfx.unlockAudio();
-      recorder.current.resume();
+      recorder.resume();
       setTurn((t) => ({ ...t, endsAt: Date.now() + t.left }));
-      setPhase("run");
+      goTo("run");
       sfx.resume();
       announce(`Resumed. ${secsLabel(Math.ceil(turn.left / 1000))} left.`);
     }
   }
 
   function cancelJudging() {
-    abort.current?.abort();
-    abort.current = null;
+    abortRef.current?.abort();
+    abortRef.current = null;
     quiet();
     setTurn((t) => ({ ...t, note: "Judging cancelled. You two decide this one." }));
-    setPhase("manual");
+    goTo("manual");
     announce("Judging cancelled. You two decide: choose Sang it or Missed.");
   }
 
@@ -412,39 +429,43 @@ export default function App() {
     const scores = [...game.scores] as [number, number];
     if (h.ok) scores[h.p] = Math.max(0, scores[h.p] - roundPoints(h));
     setGame({ ...game, scores, hist: rest, turn: h.p });
-    setWinner(-1);
-    setPhase("idle");
+    setWinner(null);
+    goTo("idle");
     sfx.undo();
     announce(`Last round undone. ${playerName(settings, h.p)}, you're up again.`);
   }
 
   function newGame() {
-    drawId.current++;
-    busy.current = false;
-    abort.current?.abort();
-    recorder.current.discard();
+    drawIdRef.current++;
+    busyRef.current = false;
+    abortRef.current?.abort();
+    recorder.discard();
     quiet();
     setGame(EMPTY_GAME);
     setTurn(NO_TURN);
     setVerdict(null);
-    setWinner(-1);
-    setPhase("idle");
+    setWinner(null);
+    goTo("idle");
     sfx.nextTurn();
     announce(`New game. ${playerName(settings, 0)}, you're up.`);
   }
 
-  // Space draws a card.
+  // Space draws a card (when focus isn't on a control that uses Space itself).
+  const onSpace = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== " " || phaseRef.current !== "idle") return;
+    if (e.target instanceof Element && e.target.closest("input, textarea, select, button")) return;
+    e.preventDefault();
+    void draw();
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest("input,textarea,select,button")) return;
-      if (e.key === " " && phaseRef.current === "idle") {
-        e.preventDefault();
-        void draw();
-      }
+      onSpace(e);
     };
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  });
+    return () => {
+      removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   /* ---------- view ---------- */
 
@@ -477,10 +498,10 @@ export default function App() {
   const stageRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const winRef = useRef<HTMLButtonElement>(null);
-  const firstRender = useRef(true);
+  const firstRenderRef = useRef(true);
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false; // never steal focus on page load
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false; // never steal focus on page load
       return;
     }
     const active = document.activeElement;
@@ -497,7 +518,7 @@ export default function App() {
       </header>
 
       <main className={styles.main}>
-        <Scoreboard names={names} scores={game.scores} singing={phase === "won" ? -1 : game.turn} otherRole={aiOn ? "Listening" : "Judging"} />
+        <Scoreboard names={names} scores={game.scores} singing={phase === "won" ? null : game.turn} otherRole={aiOn ? "Listening" : "Judging"} />
 
         <div className={styles.stage} ref={stageRef}>
           <p className={styles.status}>{status}</p>
@@ -516,7 +537,7 @@ export default function App() {
             onBackClick={() => void draw()}
           />
 
-          {phase === "won" && <WinBanner winner={names[winner]} names={names} scores={game.scores} buttonRef={winRef} onPlayAgain={newGame} />}
+          {phase === "won" && winner !== null && <WinBanner winner={names[winner]} names={names} scores={game.scores} buttonRef={winRef} onPlayAgain={newGame} />}
 
           {phase === "verdict" && verdict && (
             <VerdictPanel
@@ -545,7 +566,7 @@ export default function App() {
               onSkip={() => void skip()}
               onPause={pause}
               onCancelJudging={cancelJudging}
-              onNext={() => settle(game)}
+              onNext={() => { settle(game); }}
               onOverrule={overrule}
               onReplay={() => verdict && void api.speak(verdict.say, settings.judgeLang, server.tts)}
             />
@@ -574,7 +595,7 @@ export default function App() {
               onTestSound={() => {
                 sfx.unlockAudio();
                 sfx.reveal(3);
-                setTimeout(() => sfx.pass(3), 900);
+                setTimeout(() => { sfx.pass(3); }, 900);
               }}
             />
           </div>

@@ -1,4 +1,4 @@
-.PHONY: build web server run dev-server dev-web test a11y
+.PHONY: build web server run dev-server dev-web test a11y lint
 
 build: web server
 
@@ -20,8 +20,11 @@ dev-web:
 
 test:
 	go vet ./... && go test ./...
-	cd web && npm run typecheck
+	cd web && npm run check
 
 # Plays through every game state in Chrome and runs axe-core (WCAG 2.2 AA).
 a11y:
 	cd web && npm run build && npm run a11y
+
+lint:
+	cd web && npm run lint

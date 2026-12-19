@@ -27,46 +27,64 @@ interface Props {
 
 const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
 
-export function TurnControls(p: Props) {
-  const live = p.phase === "run" || p.phase === "pause";
-  const hint = p.phase === "idle" ? "Shortcut: Space draws a card." : live ? "One free new word per turn. Sing at least one line with the word in it." : "";
+export function TurnControls({
+  phase,
+  recording,
+  pts,
+  skipped,
+  passed,
+  overruled,
+  canReplay,
+  primaryRef,
+  onDraw,
+  onDone,
+  onScore,
+  onSkip,
+  onPause,
+  onCancelJudging,
+  onNext,
+  onOverrule,
+  onReplay,
+}: Props) {
+  const live = phase === "run" || phase === "pause";
+  const hint = phase === "idle" ? "Shortcut: Space draws a card." : live ? "One free new word per turn. Sing at least one line with the word in it." : "";
 
   return (
     <div className={styles.controls}>
       <div className={styles.row} role="group" aria-label="Turn actions">
-        {p.phase === "idle" && (
-          <Button ref={p.primaryRef} variant="primary" size="big" className={styles.full} aria-keyshortcuts="Space" onClick={p.onDraw}>
+        {phase === "idle" && (
+          <Button ref={primaryRef} variant="primary" size="big" className={styles.full} aria-keyshortcuts="Space" onClick={onDraw}>
             Draw a card
           </Button>
         )}
 
-        {live && p.recording && (
-          <Button ref={p.primaryRef} variant="primary" className={styles.wide} onClick={p.onDone}>
+        {live && recording && (
+          <Button ref={primaryRef} variant="primary" className={styles.wide} onClick={onDone}>
             Done, judge me
           </Button>
         )}
 
-        {(p.phase === "manual" || (live && !p.recording)) && (
+        {(phase === "manual" || (live && !recording)) && (
           <>
-            <Button ref={p.primaryRef} variant="primary" className={styles.wide} onClick={() => p.onScore(true)}>
-              Sang it, +{p.pts}
+            <Button ref={primaryRef} variant="primary" className={styles.wide} onClick={() => { onScore(true); }}>
+              Sang it, +{pts}
             </Button>
-            <Button onClick={() => p.onScore(false)}>Missed</Button>
+            <Button onClick={() => { onScore(false); }}>Missed</Button>
           </>
         )}
 
         {live && (
           <>
-            <Button variant="ghost" disabled={p.skipped} onClick={p.onSkip}>
-              {p.skipped ? "New word used" : "New word"}
+            <Button variant="ghost" disabled={skipped} onClick={onSkip}>
+              {skipped ? "New word used" : "New word"}
             </Button>
-            <Button variant="ghost" aria-pressed={p.phase === "pause"} onClick={p.onPause}>
-              {p.phase === "pause" ? "Resume" : "Pause"}
+            <Button variant="ghost" aria-pressed={phase === "pause"} onClick={onPause}>
+              {phase === "pause" ? "Resume" : "Pause"}
             </Button>
           </>
         )}
 
-        {p.phase === "judging" && (
+        {phase === "judging" && (
           <>
             <div className={styles.listening} aria-hidden="true">
               <i />
@@ -75,22 +93,22 @@ export function TurnControls(p: Props) {
               <i />
               <i />
             </div>
-            <Button ref={p.primaryRef} variant="ghost" onClick={p.onCancelJudging}>
+            <Button ref={primaryRef} variant="ghost" onClick={onCancelJudging}>
               Skip the judge, we'll decide
             </Button>
           </>
         )}
 
-        {p.phase === "verdict" && (
+        {phase === "verdict" && (
           <>
-            <Button ref={p.primaryRef} variant="primary" className={styles.wide} onClick={p.onNext}>
+            <Button ref={primaryRef} variant="primary" className={styles.wide} onClick={onNext}>
               Next turn
             </Button>
-            <Button onClick={p.onOverrule}>
-              {p.overruled ? "Undo overrule" : p.passed ? "Overrule: no points" : `Overrule: give ${ptsLabel(p.pts)}`}
+            <Button onClick={onOverrule}>
+              {overruled ? "Undo overrule" : passed ? "Overrule: no points" : `Overrule: give ${ptsLabel(pts)}`}
             </Button>
-            {p.canReplay && (
-              <Button variant="ghost" onClick={p.onReplay}>
+            {canReplay && (
+              <Button variant="ghost" onClick={onReplay}>
                 Hear the judge again
               </Button>
             )}

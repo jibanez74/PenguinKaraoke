@@ -18,9 +18,13 @@ interface Props {
   onBackClick: () => void;
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Visible characters, so "ñ", accented letters and emoji count as one. */
+const countGraphemes = (s: string) => Array.from(graphemes.segment(s)).length;
+
 /** Word size steps by length; the card is a size container so sizes scale with it. */
 function sizeStep(word: string): string {
-  const n = [...word].length;
+  const n = countGraphemes(word);
   if (n <= 7) return "xs";
   if (n <= 9) return "s";
   if (n <= 11) return "m";
