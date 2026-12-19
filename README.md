@@ -20,6 +20,11 @@ Like the physical game, every card is worth 1, 2 or 3 points depending on how ha
 
 Built-in decks are sorted by hand. Draws are weighted so about half the cards are 1-pointers, a third 2-pointers and 15% 3-pointers, with no repeats until the deck runs out. Your own words are rated by the judge as soon as you type them; tap a word to change its value. Default target: 15 points.
 
+## Sound effects
+
+All synthesised in the browser with the Web Audio API, so there are no audio files to license:
+card shuffle while a word is picked, a reveal sting that gets bigger for 2- and 3-point cards, ticks in the last 10 seconds, a game-show buzzer, a drum roll while the judge decides, fanfare and applause for points (longer for bigger cards), a sad trombone for a miss, a gavel for overrules, and a victory fanfare. Volume slider and a Test button in Game setup. The judge's voice waits for the fanfare or trombone to finish.
+
 Other features: English, Spanish and Portuguese word decks plus your own words, one free "new word" per turn, pause, play-to-N-points, round history with undo. Scores survive a page refresh.
 
 ## Stack

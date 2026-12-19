@@ -10,6 +10,7 @@ export interface Settings {
   aiJudge: boolean;
   judgeLang: Lang;
   voice: boolean;
+  volume: number; // sound effects, 0 to 1
   /** Point values for the players' own words, keyed by lowercase word. */
   customPoints: Record<string, Points>;
 }
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiJudge: true,
   judgeLang: "en",
   voice: true,
+  volume: 0.7,
   customPoints: {},
 };
 
@@ -101,6 +103,12 @@ function pool(s: Settings): Card[] {
     seen.add(k);
     return true;
   });
+}
+
+/** A few random words from the active decks, for the card-shuffle animation. */
+export function sampleWords(s: Settings, n: number): string[] {
+  const p = pool(s);
+  return Array.from({ length: Math.min(n, p.length) }, () => p[Math.floor(Math.random() * p.length)].word);
 }
 
 const key = (c: Card) => `${c.lang}:${c.word}`;

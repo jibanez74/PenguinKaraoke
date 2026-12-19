@@ -145,3 +145,11 @@ textarea { min-height: 84px; resize: vertical; }
 .mine button b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--cink); color: var(--card); font-size: 14px; }
 .mine .p2 b { background: var(--bg); color: #fff; }
 .mine .p3 b { background: var(--pink); color: #fff; }
+
+/* card selection */
+.word.flick { opacity: 0.55; filter: blur(0.6px); }
+.pts.spin { background: var(--cink); color: #fff; animation: spin 0.5s linear infinite; }
+@keyframes spin { 50% { transform: scale(1.12) rotate(-6deg); } }
+.vol { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; font-weight: 700; }
+.vol input { accent-color: var(--card); height: 44px; }
+.vol button { min-height: 44px; }

@@ -6,6 +6,7 @@ import {
   customWords,
   drawWord,
   EMPTY_GAME,
+  sampleWords,
   loadGame,
   loadSettings,
   playerName,
@@ -19,7 +20,7 @@ import { Recorder } from "./recorder";
 import * as sfx from "./sound";
 import { LANG_NAME, type Lang, type Points, type WordLang } from "./words";
 
-type Phase = "idle" | "run" | "pause" | "judging" | "verdict" | "manual" | "won";
+type Phase = "idle" | "shuffle" | "run" | "pause" | "judging" | "verdict" | "manual" | "won";
 
 interface Turn {
   word: string;
@@ -53,6 +54,7 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [turn, setTurn] = useState<Turn>(NO_TURN);
   const [ms, setMs] = useState(0);
+  const [shuffleWord, setShuffleWord] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [overruled, setOverruled] = useState(false);
   const [winner, setWinner] = useState(-1);
@@ -67,7 +69,17 @@ export default function App() {
   const wordRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => saveSettings(settings), [settings]);
-  useEffect(() => sfx.setSound(settings.sound), [settings.sound]);
+  useEffect(() => sfx.configure(settings.sound, settings.volume), [settings.sound, settings.volume]);
+  // Browsers allow audio only after a tap or key press.
+  useEffect(() => {
+    const unlock = () => sfx.unlockAudio();
+    addEventListener("pointerdown", unlock);
+    addEventListener("keydown", unlock);
+    return () => {
+      removeEventListener("pointerdown", unlock);
+      removeEventListener("keydown", unlock);
+    };
+  }, []);
   useEffect(() => saveGame(game), [game]);
   useEffect(() => {
     void api.health().then(setServer);
@@ -90,6 +102,7 @@ export default function App() {
     const k = w.toLowerCase();
     const next = ((customValue(settings, w) % 3) + 1) as Points;
     setSettings((s) => ({ ...s, customPoints: { ...s.customPoints, [k]: next } }));
+    sfx.click();
   }
 
   // Once typing settles, have the judge rate any new words.
@@ -125,17 +138,32 @@ export default function App() {
 
   /* ---------- turn flow ---------- */
 
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const drawId = useRef(0); // bumps on new game so a shuffle in progress stops
+  const stopRoll = useRef<(() => void) | null>(null);
+  const speakTimer = useRef(0);
+
+  function quiet() {
+    stopRoll.current?.();
+    stopRoll.current = null;
+    clearTimeout(speakTimer.current);
+    api.stopSpeaking();
+  }
+  useEffect(() => () => quiet(), []);
+
   const settle = useCallback(
-    (g: Saved) => {
-      api.stopSpeaking();
+    (g: Saved, chime = true) => {
+      quiet();
       const t = g.turn;
       if (settings.target > 0 && g.scores[t] >= settings.target) {
         setGame(g);
         setWinner(t);
         setPhase("won");
+        sfx.victory();
       } else {
         setGame({ ...g, turn: t ? 0 : 1 });
         setPhase("idle");
+        if (chime) sfx.nextTurn();
       }
     },
     [settings.target],
@@ -144,10 +172,29 @@ export default function App() {
   async function draw() {
     if (phaseRef.current !== "idle" || busy.current) return;
     busy.current = true;
+    const id = ++drawId.current;
     sfx.unlockAudio();
-    api.stopSpeaking();
+    quiet();
     const d = drawWord(settings, game.used);
     setGame((g) => ({ ...g, used: d.used }));
+    setVerdict(null);
+    setOverruled(false);
+
+    // Card selection: flick through a few words, slowing down, then land.
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const decoys = reduced ? [] : sampleWords(settings, 12).filter((w) => w !== d.word).slice(0, 10);
+    setTurn({ ...NO_TURN, lang: d.lang, pts: d.pts });
+    setShuffleWord(decoys[0] ?? d.word);
+    setPhase("shuffle");
+    let delay = 45;
+    for (let i = 0; i < decoys.length; i++) {
+      setShuffleWord(decoys[i]);
+      sfx.shuffleTick(i);
+      await sleep(delay);
+      delay *= 1.2;
+      if (id !== drawId.current) return;
+    }
+
     let recording = false;
     let note = "";
     if (aiOn) {
@@ -158,13 +205,16 @@ export default function App() {
         note = "The mic is blocked, so you two are the judges this round.";
       }
     }
-    sfx.flip();
+    if (id !== drawId.current) {
+      recorder.current.discard();
+      return;
+    }
+    sfx.reveal(d.pts);
+    sfx.go();
     lastTick.current = -1;
     const total = settings.secs * 1000;
     setTurn({ word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
     setMs(total);
-    setVerdict(null);
-    setOverruled(false);
     setPhase("run");
     busy.current = false;
   }
@@ -181,8 +231,17 @@ export default function App() {
     phaseRef.current = "judging";
     setPhase("judging");
     setTurn(t);
+    // Let the buzzer finish before the drum roll starts.
+    const rollAt = reason === "time" ? 900 : 150;
+    const rollTimer = setTimeout(() => (stopRoll.current = sfx.drumroll()), rollAt);
+    const endRoll = () => {
+      clearTimeout(rollTimer);
+      stopRoll.current?.();
+      stopRoll.current = null;
+    };
     const blob = await recorder.current.stop();
     if (!blob) {
+      endRoll();
       setTurn({ ...t, note: "Nothing was recorded, so you two decide this one." });
       setPhase("manual");
       return;
@@ -192,12 +251,19 @@ export default function App() {
     try {
       const v = await api.judge({ audio: blob, word: t.word, wordLang: t.lang, judgeLang: settings.judgeLang, singer, points: t.pts, signal: ctl.signal });
       if (ctl.signal.aborted) return;
+      endRoll();
       setGame((g) => record(g, t, v.pass, "judge", v));
       setVerdict(v);
       setPhase("verdict");
-      if (v.pass) sfx.ding();
-      if (settings.voice) void api.speak(v.say, settings.judgeLang, server.tts);
+      if (v.pass) sfx.pass(t.pts);
+      else sfx.fail();
+      // The judge speaks once the fanfare or sad trombone has had its moment.
+      if (settings.voice) {
+        const wait = settings.sound ? (v.pass ? 900 : 1700) : 0;
+        speakTimer.current = window.setTimeout(() => void api.speak(v.say, settings.judgeLang, server.tts), wait);
+      }
     } catch (e) {
+      endRoll();
       if (ctl.signal.aborted) return;
       setTurn({ ...t, note: `The judge couldn't rule: ${(e as Error).message}. You two decide this one.` });
       setPhase("manual");
@@ -208,7 +274,7 @@ export default function App() {
   const finishRef = useRef(finish);
   finishRef.current = finish;
 
-  // Countdown, with ticks in the last five seconds.
+  // Countdown: soft ticks from 10 seconds, sharper ones in the last 5.
   useEffect(() => {
     if (phase !== "run") return;
     let raf = 0;
@@ -221,9 +287,9 @@ export default function App() {
       }
       setMs(left);
       const s = Math.ceil(left / 1000);
-      if (s <= 5 && s !== lastTick.current) {
+      if (s <= 10 && s !== lastTick.current) {
         lastTick.current = s;
-        sfx.tick();
+        sfx.tick(s <= 5);
       }
       raf = requestAnimationFrame(step);
     };
@@ -233,8 +299,13 @@ export default function App() {
 
   function manualVerdict(ok: boolean) {
     recorder.current.discard();
-    if (ok) sfx.ding();
-    settle(record(game, turn, ok, "players"));
+    const g = record(game, turn, ok, "players");
+    const wins = ok && settings.target > 0 && g.scores[g.turn] >= settings.target;
+    if (!wins) {
+      if (ok) sfx.pass(turn.pts);
+      else sfx.fail();
+    }
+    settle(g, false);
   }
 
   async function skip() {
@@ -242,7 +313,7 @@ export default function App() {
     busy.current = true;
     const d = drawWord(settings, game.used, turn.word);
     setGame((g) => ({ ...g, used: d.used }));
-    sfx.flip();
+    sfx.skip(d.pts);
     let recording = turn.recording;
     if (recording) {
       // Start a fresh clip so the judge only hears singing for the new word.
@@ -262,17 +333,20 @@ export default function App() {
       recorder.current.pause();
       setTurn((t) => ({ ...t, left: Math.max(0, t.endsAt - Date.now()) }));
       setPhase("pause");
+      sfx.pause();
     } else if (phase === "pause") {
       sfx.unlockAudio();
       recorder.current.resume();
       setTurn((t) => ({ ...t, endsAt: Date.now() + t.left }));
       setPhase("run");
+      sfx.resume();
     }
   }
 
   function cancelJudging() {
     abort.current?.abort();
     abort.current = null;
+    quiet();
     setTurn((t) => ({ ...t, note: "Judging cancelled. You two decide this one." }));
     setPhase("manual");
   }
@@ -286,6 +360,8 @@ export default function App() {
       return { ...g, scores, hist: [{ ...h, ok: !h.ok, by: overruled ? "judge" : "players" }, ...rest] };
     });
     setOverruled((o) => !o);
+    quiet();
+    sfx.gavel();
   }
 
   function undo() {
@@ -296,17 +372,21 @@ export default function App() {
     setGame({ ...game, scores, hist: rest, turn: h.p });
     setWinner(-1);
     setPhase("idle");
+    sfx.undo();
   }
 
   function newGame() {
+    drawId.current++;
+    busy.current = false;
     abort.current?.abort();
     recorder.current.discard();
-    api.stopSpeaking();
+    quiet();
     setGame(EMPTY_GAME);
     setTurn(NO_TURN);
     setVerdict(null);
     setWinner(-1);
     setPhase("idle");
+    sfx.nextTurn();
   }
 
   // Space draws a card.
@@ -334,7 +414,7 @@ export default function App() {
       w.style.fontSize = `${size}px`;
     }
   }, []);
-  useLayoutEffect(fit, [turn.word, phase, fit]);
+  useLayoutEffect(fit, [turn.word, shuffleWord, phase, fit]);
   useEffect(() => {
     addEventListener("resize", fit);
     return () => removeEventListener("resize", fit);
@@ -355,6 +435,7 @@ export default function App() {
   const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
   const status = {
     idle: `${singer}, you're up. Draw a card.`,
+    shuffle: "Picking a card…",
     run: turn.recording
       ? `${singer}, sing for ${ptsLabel(turn.pts)}! The judge is listening.`
       : `${singer}, sing a song with this word for ${ptsLabel(turn.pts)}.`,
@@ -400,13 +481,13 @@ export default function App() {
             </div>
             <div className={`face front${stamp ? " done" : ""}${phase === "verdict" ? (passed ? " pass" : " fail") : ""}`}>
               <div className="fh">
-                <div className={`pts p${turn.pts}`} aria-label={ptsLabel(turn.pts)}>
-                  <b>{turn.pts}</b>
+                <div className={`pts${phase === "shuffle" ? " spin" : ` p${turn.pts}`}`} aria-label={ptsLabel(turn.pts)}>
+                  <b>{phase === "shuffle" ? "?" : turn.pts}</b>
                   <span>{turn.pts === 1 ? "point" : "points"}</span>
                 </div>
                 <span className="secs">{live || turn.timeUp ? clock(left) : ""}</span>
               </div>
-              <div className="word" ref={wordRef}>{turn.word}</div>
+              <div className={`word${phase === "shuffle" ? " flick" : ""}`} ref={wordRef}>{phase === "shuffle" ? shuffleWord : turn.word}</div>
               <div className="tags">
                 <span className="lang">{LANG_NAME[turn.lang]}</span>
                 {turn.recording && live && <span className={`rec${phase === "pause" ? " held" : ""}`}>Recording</span>}
@@ -623,7 +704,14 @@ export default function App() {
               </fieldset>
 
               <div className="chips">
-                <label><input type="checkbox" checked={settings.sound} onChange={(e) => set("sound", e.target.checked)} /> Sounds (ticks and buzzer)</label>
+                <label><input type="checkbox" checked={settings.sound} onChange={(e) => set("sound", e.target.checked)} /> Sound effects</label>
+              </div>
+              <div className="vol">
+                <label htmlFor="volume">Volume</label>
+                <input id="volume" type="range" min={0} max={1} step={0.05} value={settings.volume} disabled={!settings.sound}
+                  onChange={(e) => set("volume", +e.target.value)} />
+                <button type="button" className="ghost" disabled={!settings.sound}
+                  onClick={() => { sfx.unlockAudio(); sfx.reveal(3); setTimeout(() => sfx.pass(3), 900); }}>Test</button>
               </div>
             </form>
           </div>
