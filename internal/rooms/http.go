@@ -97,6 +97,19 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("PUT /api/rooms/{id}/my-decks", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
+		var in struct {
+			Langs []string `json:"langs"`
+		}
+		if !readJSON(w, r, &in) {
+			return
+		}
+		if err := h.SetMyDecks(r.PathValue("id"), u, in.Langs); err != nil {
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/new-word", action(func(id string, u auth.User, r *http.Request) error { return h.NewWord(id, u, turnN(r)) }))
 	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/done", action(func(id string, u auth.User, r *http.Request) error { return h.Done(id, u, turnN(r)) }))
 	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/decide", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {

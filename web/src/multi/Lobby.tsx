@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Button } from "../components/Button";
+import { DeckChoice } from "../components/DeckChoice";
 import { Icon } from "../components/Icon";
 import { Recorder } from "../recorder";
 import { LANG_NAME } from "../words";
-import { join, leave, saveSettings, start, type RoomSettings, type RoomView, type User } from "./api";
+import { join, leave, saveSettings, setMyDecks, start, type RoomSettings, type RoomView, type User } from "./api";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
 
@@ -30,7 +31,8 @@ async function attempt(fn: () => Promise<unknown>, onError: (m: string) => void)
 
 export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
   const isHost = room.host === user.login;
-  const isPlayer = room.players.some((p) => p.login === user.login);
+  const me = room.players.find((p) => p.login === user.login);
+  const isPlayer = !!me;
   const s = room.settings;
   const [copied, setCopied] = useState(false);
   const [mic, setMic] = useState<"unknown" | "ready" | "blocked">("unknown");
@@ -46,6 +48,18 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
           <Icon name="players" size="s" /> Players ({room.players.length})
         </h2>
         <PlayerList players={room.players} host={room.host} me={user.login} showScores={room.phase === "finished"} label="Players in this room" />
+        {me && (
+          <DeckChoice
+            id="my-decks"
+            label="Words on your turns"
+            value={me.langs ?? null}
+            shared={s.langs}
+            sharedName="Same as the room"
+            onChange={(langs) => {
+              void attempt(() => setMyDecks(room.id, langs), onError);
+            }}
+          />
+        )}
         <div className={styles.actions}>
           {isPlayer ? (
             <Button
@@ -124,10 +138,13 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
         </h2>
         {isHost ? (
           <div className={styles.form}>
-            <fieldset className={styles.group}>
+            <fieldset className={styles.group} aria-describedby="decks-hint">
               <legend>
                 <Icon name="cards" size="s" /> Word decks
               </legend>
+              <p id="decks-hint" className={styles.note}>
+                For everyone, unless a player picks their own languages for their turns.
+              </p>
               <div className={styles.chips}>
                 {LANGS.map((l) => (
                   <label key={l} className={styles.chip} lang={l === "pt" ? "pt-BR" : l}>
@@ -203,7 +220,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
         ) : (
           <dl className={styles.rules}>
             <dt>Word decks</dt>
-            <dd>{s.langs.map((l) => LANG_NAME[l]).join(", ")}</dd>
+            <dd>{s.langs.map((l) => LANG_NAME[l]).join(", ")}, unless a player picks their own</dd>
             <dt>Time per card</dt>
             <dd>{secsLabel(s.secs)}</dd>
             <dt>Play to</dt>

@@ -1,5 +1,6 @@
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
+import { decksLabel } from "../words";
 import type { PlayerView } from "./api";
 import styles from "./Room.module.css";
 
@@ -37,6 +38,7 @@ export function PlayerList({ players, host, me, singing, showScores, label }: Pr
                 ) : (
                   "Offline"
                 )}
+                {p.langs?.length ? `, words: ${decksLabel(p.langs)}` : ""}
               </span>
             </span>
             {showScores && (

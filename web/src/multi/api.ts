@@ -15,6 +15,8 @@ export interface RoomSettings {
 
 export interface PlayerView extends User {
   score: number;
+  /** Decks for this player's own turns; missing means the room's. */
+  langs?: RoomSettings["langs"];
   online: boolean;
 }
 
@@ -136,6 +138,7 @@ const turn = (id: string, n: number) => `${room(id)}/turns/${String(n)}`;
 export const join = (id: string) => call("POST", `${room(id)}/join`);
 export const leave = (id: string) => call("POST", `${room(id)}/leave`);
 export const start = (id: string) => call("POST", `${room(id)}/start`);
+export const setMyDecks = (id: string, langs: RoomSettings["langs"] | null) => call("PUT", `${room(id)}/my-decks`, { langs: langs ?? [] });
 export const saveSettings = (id: string, s: RoomSettings) => call("PUT", `${room(id)}/settings`, s);
 export const newWord = (id: string, n: number) => call("POST", `${turn(id, n)}/new-word`);
 export const done = (id: string, n: number) => call("POST", `${turn(id, n)}/done`);

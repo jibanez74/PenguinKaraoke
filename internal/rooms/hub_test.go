@@ -423,3 +423,51 @@ func TestConcurrentUse(t *testing.T) {
 	wg.Wait()
 	h.Sweep()
 }
+
+func TestPlayersPickTheirOwnDecks(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: true, pass: true})
+	id, _ := h.Create(jose, "", Settings{Langs: []string{"en"}, Secs: 30, Target: 0, JudgeLang: "en"})
+	_ = h.Join(id, raissa)
+	if err := h.SetMyDecks(id, ana, []string{"pt"}); !errors.Is(err, ErrNotPlayer) {
+		t.Fatalf("only players pick decks, got %v", err)
+	}
+	if err := h.SetMyDecks(id, raissa, []string{"pt", "xx", "pt"}); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := h.Room(id)
+	if got := v.Players[1].Langs; len(got) != 1 || got[0] != "pt" {
+		t.Fatalf("Raissa's decks: %v", got)
+	}
+	_, stop1, _ := h.Watch(id, jose)
+	defer stop1()
+	_, stop2, _ := h.Watch(id, raissa)
+	defer stop2()
+	_ = h.Start(id, jose)
+	if err := h.SetMyDecks(id, raissa, []string{"es"}); !errors.Is(err, ErrLocked) {
+		t.Fatalf("decks are fixed during a game, got %v", err)
+	}
+	// Turns alternate: José gets the room's English, Raissa her Portuguese.
+	for n := 1; n <= 6; n++ {
+		v = waitFor(t, h, id, "singing", func(v RoomView) bool { return v.Turn != nil && v.Turn.N == n && v.Turn.Stage == StageSinging })
+		want := "en"
+		singer := jose
+		if v.Turn.Singer == raissa.Login {
+			want, singer = "pt", raissa
+		}
+		if v.Turn.Lang != want {
+			t.Fatalf("turn %d for %s dealt %q (%s), want %s", n, v.Turn.Singer, v.Turn.Word, v.Turn.Lang, want)
+		}
+		if n == 2 {
+			_ = h.NewWord(id, singer, n)
+			v, _ = h.Room(id)
+			if v.Turn.Lang != want {
+				t.Fatalf("new word left the player's decks: %s", v.Turn.Lang)
+			}
+		}
+		_ = h.Submit(id, singer, n, []byte("x"), "audio/webm")
+	}
+	// Back to the room's decks.
+	if err := h.SetMyDecks(id, raissa, nil); err == nil {
+		t.Fatal("still mid-game")
+	}
+}

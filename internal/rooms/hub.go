@@ -67,15 +67,22 @@ func DefaultSettings() Settings {
 	return Settings{Langs: []string{"en"}, Secs: 60, Target: 15, JudgeLang: "en"}
 }
 
-func (s Settings) validate() (Settings, error) {
-	out := Settings{Secs: s.Secs, Target: s.Target, JudgeLang: s.JudgeLang}
-	seen := map[string]bool{}
-	for _, l := range s.Langs {
-		if (l == "en" || l == "es" || l == "pt") && !seen[l] {
-			seen[l] = true
-			out.Langs = append(out.Langs, l)
+// cleanLangs keeps known deck languages, once each, in a fixed order.
+func cleanLangs(langs []string) []string {
+	var out []string
+	for _, want := range []string{"en", "es", "pt"} {
+		for _, l := range langs {
+			if l == want {
+				out = append(out, l)
+				break
+			}
 		}
 	}
+	return out
+}
+
+func (s Settings) validate() (Settings, error) {
+	out := Settings{Langs: cleanLangs(s.Langs), Secs: s.Secs, Target: s.Target, JudgeLang: s.JudgeLang}
 	if len(out.Langs) == 0 {
 		return s, errors.New("pick at least one word deck")
 	}
@@ -100,7 +107,9 @@ func (s Settings) validate() (Settings, error) {
 // Player is someone in a room.
 type Player struct {
 	auth.User
-	Score  int `json:"score"`
+	Score int `json:"score"`
+	// Langs are the decks for this player's own turns; empty means the room's.
+	Langs  []string `json:"langs,omitempty"`
 	online int
 }
 
@@ -355,6 +364,35 @@ func (h *Hub) UpdateSettings(id string, u auth.User, s Settings) error {
 	return nil
 }
 
+// langsFor is the decks a player's cards come from: their own pick, or the room's.
+func (r *room) langsFor(p *Player) []string {
+	if p != nil && len(p.Langs) > 0 {
+		return p.Langs
+	}
+	return r.settings.Langs
+}
+
+// SetMyDecks picks the languages for u's own turns (empty: the room's decks).
+// Any player can change their own, between games.
+func (h *Hub) SetMyDecks(id string, u auth.User, langs []string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, err := h.get(id)
+	if err != nil {
+		return err
+	}
+	p := r.player(u.Login)
+	if p == nil {
+		return ErrNotPlayer
+	}
+	if r.phase == Playing {
+		return ErrLocked
+	}
+	p.Langs = cleanLangs(langs)
+	h.changed(r)
+	return nil
+}
+
 // Start begins a game with everyone in the room; host only. Also used for
 // "play again", which keeps the same rules.
 func (h *Hub) Start(id string, u auth.User) error {
@@ -390,7 +428,7 @@ func (h *Hub) beginTurn(r *room) {
 	}
 	singer := r.players[r.next%len(r.players)]
 	r.next = (r.next + 1) % len(r.players)
-	c := h.deck.Draw(r.settings.Langs, r.used, "")
+	c := h.deck.Draw(r.langsFor(singer), r.used, "")
 	r.turn = &Turn{N: n, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady}
 	h.stage(r, StageReady, h.ReadyFor)
 	h.changed(r)
@@ -505,7 +543,7 @@ func (h *Hub) NewWord(id string, u auth.User, n int) error {
 	if t.Skipped || (t.Stage != StageReady && t.Stage != StageSinging) {
 		return ErrNotNow
 	}
-	c := h.deck.Draw(r.settings.Langs, r.used, t.Word)
+	c := h.deck.Draw(r.langsFor(r.player(t.Singer)), r.used, t.Word)
 	t.Word, t.Lang, t.Points, t.Skipped = c.Word, c.Lang, c.Points, true
 	h.changed(r)
 	return nil
@@ -640,8 +678,9 @@ func (h *Hub) Speech(ctx context.Context, id string, n int) ([]byte, error) {
 // PlayerView is a player as clients see them.
 type PlayerView struct {
 	auth.User
-	Score  int  `json:"score"`
-	Online bool `json:"online"`
+	Score  int      `json:"score"`
+	Langs  []string `json:"langs,omitempty"` // their own decks; empty means the room's
+	Online bool     `json:"online"`
 }
 
 // RoomView is everything a client needs to draw a room.
@@ -675,7 +714,7 @@ func (h *Hub) view(r *room) RoomView {
 		v.Rounds = []Round{}
 	}
 	for _, p := range r.players {
-		v.Players = append(v.Players, PlayerView{User: p.User, Score: p.Score, Online: p.online > 0})
+		v.Players = append(v.Players, PlayerView{User: p.User, Score: p.Score, Langs: p.Langs, Online: p.online > 0})
 	}
 	if r.turn != nil {
 		t := *r.turn

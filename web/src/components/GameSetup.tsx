@@ -1,7 +1,8 @@
-import type { Settings } from "../game";
+import { PLAYERS, playerName, type Settings } from "../game";
 import { LANG_NAME, type Lang } from "../words";
 import { Button } from "./Button";
 import { CustomWords } from "./CustomWords";
+import { DeckChoice } from "./DeckChoice";
 import { Icon } from "./Icon";
 import styles from "./GameSetup.module.css";
 
@@ -97,6 +98,24 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
                 />
                 {LANG_NAME[l]}
               </label>
+            ))}
+          </div>
+          <p className={styles.note}>Everyone gets these, unless a player picks their own languages for their turns:</p>
+          <div className={styles.pair}>
+            {PLAYERS.map((p) => (
+              <DeckChoice
+                key={p}
+                id={`player-decks-${String(p)}`}
+                label={`${playerName(settings, p)}'s turns`}
+                value={settings.playerLangs[p]}
+                shared={settings.langs}
+                sharedName="Same as above"
+                onChange={(langs) => {
+                  const next: Settings["playerLangs"] = [...settings.playerLangs];
+                  next[p] = langs;
+                  set("playerLangs", next);
+                }}
+              />
             ))}
           </div>
         </fieldset>

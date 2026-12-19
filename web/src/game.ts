@@ -12,6 +12,8 @@ export interface Settings {
   judgeLang: Lang;
   voice: boolean;
   volume: number; // sound effects, 0 to 1
+  /** Each player's own decks for their turns; null means the shared decks above. */
+  playerLangs: [Lang[] | null, Lang[] | null];
   /** Point values for the players' own words, keyed by lowercase word. */
   customPoints: Record<string, Points>;
 }
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
   judgeLang: "en",
   voice: true,
   volume: 0.7,
+  playerLangs: [null, null],
   customPoints: {},
 };
 
@@ -76,6 +79,12 @@ function pick<T>(items: readonly T[]): T {
   return item;
 }
 
+/** The decks a player's cards come from: their own pick, or the shared decks. */
+export const langsFor = (s: Settings, p: Player): Lang[] => {
+  const own = (s.playerLangs as Settings["playerLangs"] | undefined)?.[p];
+  return own?.length ? own : s.langs;
+};
+
 export const playerName = (s: Settings, i: Player) => s.names[i].trim() || `Player ${String(i + 1)}`;
 
 export function customWords(text: string): string[] {
@@ -93,9 +102,9 @@ export const customValue = (s: Settings, w: string): Points => s.customPoints[w.
 
 interface Card { word: string; lang: WordLang; pts: Points }
 
-function pool(s: Settings): Card[] {
+function pool(s: Settings, langs: readonly Lang[] = s.langs): Card[] {
   const p: Card[] = [];
-  s.langs.forEach((l) => { ([1, 2, 3] as Points[]).forEach((pts) => { DECKS[l][pts].forEach((word) => p.push({ word, lang: l, pts })); }); });
+  langs.forEach((l) => { ([1, 2, 3] as Points[]).forEach((pts) => { DECKS[l][pts].forEach((word) => p.push({ word, lang: l, pts })); }); });
   customWords(s.custom).forEach((word) => p.push({ word, lang: "me", pts: customValue(s, word) }));
   if (!p.length) ([1, 2, 3] as Points[]).forEach((pts) => { DECKS.en[pts].forEach((word) => p.push({ word, lang: "en", pts })); });
   const seen = new Set<string>();
@@ -108,8 +117,8 @@ function pool(s: Settings): Card[] {
 }
 
 /** A few random words from the active decks, for the card-shuffle animation. */
-export function sampleWords(s: Settings, n: number): string[] {
-  const p = pool(s);
+export function sampleWords(s: Settings, n: number, langs?: readonly Lang[]): string[] {
+  const p = pool(s, langs);
   return Array.from({ length: Math.min(n, p.length) }, () => pick(p).word);
 }
 
@@ -120,8 +129,8 @@ const key = (c: Card) => `${c.lang}:${c.word}`;
  * weighted so hard cards are rarer), then a word of that value.
  * Reshuffles the whole deck once every word has been used.
  */
-export function drawWord(s: Settings, used: string[], current = ""): Card & { used: string[] } {
-  const p = pool(s);
+export function drawWord(s: Settings, used: string[], current = "", langs?: readonly Lang[]): Card & { used: string[] } {
+  const p = pool(s, langs);
   let nextUsed = used;
   let left = p.filter((c) => !used.includes(key(c)) && c.word !== current);
   if (!left.length) {

@@ -8,6 +8,7 @@ import {
   EMPTY_GAME,
   sampleWords,
   gameStore,
+  langsFor,
   newRoundId,
   other,
   playerName,
@@ -183,14 +184,14 @@ export default function App() {
     const id = ++drawIdRef.current;
     sfx.unlockAudio();
     quiet();
-    const d = drawWord(settings, game.used);
+    const d = drawWord(settings, game.used, "", langsFor(settings, game.turn));
     setGame((g) => ({ ...g, used: d.used }));
     setVerdict(null);
     setOverruled(false);
 
     // Card selection: flick through a few words, slowing down, then land.
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const decoys = reduced ? [] : sampleWords(settings, 12).filter((w) => w !== d.word).slice(0, 10);
+    const decoys = reduced ? [] : sampleWords(settings, 12, langsFor(settings, game.turn)).filter((w) => w !== d.word).slice(0, 10);
     setTurn({ ...NO_TURN, lang: d.lang, pts: d.pts });
     setShuffleWord(decoys[0] ?? d.word);
     goTo("shuffle");
@@ -359,7 +360,7 @@ export default function App() {
   async function skip() {
     if ((phase !== "run" && phase !== "pause") || turn.skipped || busyRef.current) return;
     busyRef.current = true;
-    const d = drawWord(settings, game.used, turn.word);
+    const d = drawWord(settings, game.used, turn.word, langsFor(settings, game.turn));
     setGame((g) => ({ ...g, used: d.used }));
     sfx.skip(d.pts);
     let recording = turn.recording;

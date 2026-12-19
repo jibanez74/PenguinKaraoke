@@ -25,6 +25,8 @@ Built to run on your own machine and be played over **Tailscale**: everyone sign
 
 Disagree with the judge? **Overrule** flips the call. If the judge is off or unreachable, players judge each other with **Sang it / Missed**.
 
+Word decks can be English, Spanish, Portuguese or any mix, for everyone or per player (each player can pick their own languages for their turns).
+
 Also: one free new word per turn, pause, round history with undo, English/Spanish/Portuguese decks plus your own words (the judge rates their difficulty), game-show sound effects with a volume control, and scores that survive a refresh and sync across tabs.
 
 **Card draws** are weighted so about half are 1-pointers, a third 2-pointers and 15% 3-pointers, with no repeats until the deck runs out. The 476 built-in words are sorted by hand.
@@ -34,6 +36,7 @@ Also: one free new word per turn, pause, round history with undo, English/Spanis
 - **Sign-in is Tailscale.** No accounts or passwords: `tailscale serve` tells the app who each visitor is (see [Identity and security](#identity-and-security)).
 - **Dashboard** (`/`): every room on the server, live. Rooms waiting for players and finished rooms can be joined; rooms mid-game are locked but can be watched. Anyone can start a room.
 - **Host**: whoever creates the room. Only the host changes the rules (word decks, time per card, target score, the judge's language) and starts the game, which needs at least 2 players.
+- **Languages, for the room or per player**: the host's word decks (English, Español, Português: one or any mix) apply to everyone, and each player can pick their own for their own turns instead, for example Português for one player and Español for another. Everyone sees each player's choice in the lobby.
 - **Locked while playing**: once the game starts nobody else can join or leave until it's over.
 - **Turns**: everyone plays on their own phone. On your turn you get a few seconds to get ready, then your word and timer; your phone records you and sends the clip to the judge. Everyone else sees the card and timer, and **only hears the judge's verdict**, which is final (no overrules).
 - **Dropped connection**: a player whose phone dies or loses signal stays in the game; their turn runs out and counts as a miss (no points).

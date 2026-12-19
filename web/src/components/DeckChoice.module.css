@@ -1,0 +1,28 @@
+@layer components {
+  .choice {
+    display: grid;
+    gap: 6px;
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+    }
+
+    select {
+      inline-size: 100%;
+      min-block-size: var(--tap);
+      padding: 10px 12px;
+      border: 0;
+      border-radius: var(--radius-m);
+      font-size: 1rem;
+      color: var(--color-card-ink);
+      background: var(--color-field);
+
+      @media (forced-colors: active) {
+        border: 1px solid CanvasText;
+      }
+    }
+  }
+}

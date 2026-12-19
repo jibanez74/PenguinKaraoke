@@ -101,6 +101,10 @@ try {
   await expect(raissa.getByText("30 seconds")).toBeVisible();
   ok("only the host sets the rules; guests see changes live");
 
+  await raissa.getByLabel("Words on your turns").selectOption({ label: "Português only" });
+  await expect(jose.getByText("words: Português only")).toBeVisible();
+  ok("a player picks their own languages; everyone sees it");
+
   await jose.getByRole("button", { name: "Start the game" }).click();
   await expect(raissa.getByText("Game on, room locked")).toBeVisible();
   await leo.goto(roomUrl);
@@ -108,17 +112,19 @@ try {
   if ((await leo.getByRole("button", { name: "Join this room" }).count()) !== 0) throw new Error("late arrival could join");
   ok("room locks at start: a late arrival can watch, not join");
 
-  for (const [singer, other, who] of [
-    [jose, raissa, "José"],
-    [raissa, jose, "Raissa"],
+  for (const [singer, other, who, lang] of [
+    [jose, raissa, "José", "English"],
+    [raissa, jose, "Raissa", "Português"],
   ]) {
     await expect(singer.getByRole("button", { name: "Done, judge me" })).toBeVisible({ timeout: 15000 });
+    const shown = await other.locator("[class*=_lang_]").first().innerText();
+    if (!shown.includes(lang)) throw new Error(`${who}'s card is in ${shown}, expected ${lang}`);
     await audit(singer, `singing (${who})`);
     await singer.waitForTimeout(1200);
     await singer.getByRole("button", { name: "Done, judge me" }).click();
     await expect(other.getByRole("region", { name: "The judge's verdict" })).toBeVisible({ timeout: 10000 });
   }
-  ok("turns pass in order; everyone gets the judge's verdict");
+  ok("turns pass in order, each in the singer's own languages; everyone gets the judge's verdict");
   await audit(jose, "verdict");
 
   await ana.ctx.close();
