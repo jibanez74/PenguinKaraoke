@@ -19,7 +19,7 @@ dev-web:
 	cd web && npm run dev
 
 test:
-	go vet ./... && go test ./...
+	go vet ./cmd/... ./internal/... && go test ./cmd/... ./internal/...
 	cd web && npm run check
 
 # Plays through every game state in Chrome and runs axe-core (WCAG 2.2 AA).
