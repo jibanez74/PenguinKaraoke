@@ -22,6 +22,7 @@ import { usePersistentState } from "./store";
 import * as sfx from "./sound";
 import { LANG_TAG, type Points, type WordLang } from "./words";
 import styles from "./App.module.css";
+import logoUrl from "./assets/logo.svg";
 import { GameSetup } from "./components/GameSetup";
 import { HowToPlay } from "./components/HowToPlay";
 import { RoundHistory } from "./components/RoundHistory";
@@ -515,7 +516,10 @@ export default function App() {
     <div className={styles.app} data-hurry={hurry || undefined}>
       <title>{tabTitle}</title>
       <header className={styles.header}>
-        <h1 className={styles.title}>Sing the word</h1>
+        <div className={styles.brand}>
+          <img src={logoUrl} alt="" width={72} height={72} className={styles.logo} />
+          <h1 className={styles.title}>Sing the word</h1>
+        </div>
         <p className={styles.tagline}>Draw a card. Sing a song with that word in it before the buzzer.</p>
       </header>
 

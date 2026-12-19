@@ -2,6 +2,7 @@ import { useActionState, useOptimistic } from "react";
 import { useFormStatus } from "react-dom";
 import type { Points } from "../words";
 import styles from "./CustomWords.module.css";
+import { Icon } from "./Icon";
 
 interface Props {
   words: string[];
@@ -29,6 +30,7 @@ function AddButton({ judgeAvailable }: { judgeAvailable: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" className={styles.add} aria-disabled={pending}>
+      <Icon name="plus" />
       {pending ? (judgeAvailable ? "Rating…" : "Adding…") : "Add"}
     </button>
   );
@@ -96,7 +98,7 @@ export function CustomWords({ words, points, judgeAvailable, onAdd, onCyclePoint
                       onRemove(w);
                     }}
                   >
-                    <span aria-hidden="true">×</span>
+                    <Icon name="cross" size="s" />
                   </button>
                 )}
               </li>

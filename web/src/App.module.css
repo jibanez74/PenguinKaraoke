@@ -27,6 +27,17 @@
     padding-block: 22px 14px;
   }
 
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .logo {
+    inline-size: clamp(56px, 12vw, 72px);
+    block-size: auto;
+  }
+
   .title {
     font-size: clamp(2rem, 6vw, 3rem);
     color: var(--color-heading);

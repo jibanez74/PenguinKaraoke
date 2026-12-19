@@ -1,9 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#1f3fd1"/>
-  <g transform="rotate(-8 32 33)">
-    <rect x="13" y="9" width="38" height="47" rx="7" fill="#ffd23f"/>
-    <rect x="34.5" y="17" width="3.6" height="23" rx="1" fill="#d6195f"/>
-    <ellipse cx="30.5" cy="40.5" rx="6.4" ry="4.8" transform="rotate(-22 30.5 40.5)" fill="#d6195f"/>
-    <path d="M38 17c1 6 8.5 6.5 8 13.5-.2 2-1 3.6-2.2 4.8.6-5.8-3.4-7.9-5.8-9.2z" fill="#d6195f"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#1f3fd1"/><g transform="translate(6.4 7.4) scale(0.9)"><rect x="22" y="16" width="84" height="100" rx="14" fill="#ffd23f" transform="rotate(-8 64 66)"/>
+  
+  <ellipse cx="52" cy="113" rx="10" ry="4.5" fill="#ff9f1c"/>
+  <ellipse cx="76" cy="113" rx="10" ry="4.5" fill="#ff9f1c"/>
+  
+  <path d="M64 16c-21 0-32 19-32 44v20c0 20 13 33 32 33s32-13 32-33V60c0-25-11-44-32-44z" fill="#17171a"/>
+  
+  <path d="M33 66c-7 4-10 12-8 20 5-3 9-9 10-15z" fill="#17171a"/>
+  
+  <path d="M64 50c-14 0-21 12-21 29v3c0 15 8 24 21 24s21-9 21-24v-3c0-17-7-29-21-29z" fill="#fff"/>
+  <circle cx="53" cy="44" r="11" fill="#fff"/>
+  <circle cx="75" cy="44" r="11" fill="#fff"/>
+  <ellipse cx="64" cy="53" rx="15" ry="9" fill="#fff"/>
+  
+  <path d="M48 45q5-6 10 0M70 45q5-6 10 0" fill="none" stroke="#17171a" stroke-width="3.2" stroke-linecap="round"/>
+  
+  <circle cx="46" cy="54" r="4" fill="#ff8fb3"/>
+  <circle cx="82" cy="54" r="4" fill="#ff8fb3"/>
+  
+  <path d="M56 53h16l-8 7z" fill="#ff9f1c"/>
+  <path d="M58.5 61.5h11L64 68z" fill="#e57a00"/>
+  
+  <path d="M95 64c6 3 9 10 7 17-5-2-8-7-9-13z" fill="#17171a"/>
+  <rect x="85" y="60" width="8" height="26" rx="4" fill="#d6195f" transform="rotate(28 89 73)"/>
+  <circle cx="82.5" cy="60.5" r="8.5" fill="#ffd23f" stroke="#17171a" stroke-width="2.4"/>
+  <path d="M77 58.5h11M77 62.5h11M82.5 53v15" stroke="#17171a" stroke-width="1.4" opacity=".5"/>
+  
+  <path d="M18 28v14a4 4 0 1 0 2.5 3.7V32l8-2v10a4 4 0 1 0 2.5 3.7V25z" fill="#fff"/></g></svg>

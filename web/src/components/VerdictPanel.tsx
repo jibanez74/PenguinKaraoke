@@ -1,4 +1,5 @@
 import type { Verdict } from "../api";
+import { Icon } from "./Icon";
 import styles from "./VerdictPanel.module.css";
 
 interface Props {
@@ -41,9 +42,7 @@ export function VerdictPanel({ verdict, passed, overruledNote, sayLang }: Props)
       <ul className={styles.checks} role="list" aria-label="What the judge checked">
         {checks.map(([ok, yes, no]) => (
           <li key={yes} data-ok={ok || undefined}>
-            <span aria-hidden="true" className={styles.mark}>
-              {ok ? "✓" : "✕"}
-            </span>
+            <Icon name={ok ? "check" : "cross"} size="s" />
             {ok ? yes : no}
           </li>
         ))}

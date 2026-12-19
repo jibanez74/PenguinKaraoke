@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { PLAYERS } from "../game";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 import styles from "./WinBanner.module.css";
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 export function WinBanner({ winner, names, scores, buttonRef, onPlayAgain }: Props) {
   return (
     <section className={styles.banner} aria-labelledby="win-title">
+      <Icon name="trophy" size="xl" className={styles.trophy} />
       <h2 id="win-title" className={styles.title}>
         {winner} wins!
       </h2>
@@ -26,7 +28,7 @@ export function WinBanner({ winner, names, scores, buttonRef, onPlayAgain }: Pro
           </span>
         ))}
       </p>
-      <Button ref={buttonRef} onClick={onPlayAgain}>
+      <Button ref={buttonRef} icon="restart" onClick={onPlayAgain}>
         Play again
       </Button>
     </section>

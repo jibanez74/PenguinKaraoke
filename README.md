@@ -106,6 +106,11 @@ React 19 features in use:
 - **TypeScript, strict** plus `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `noImplicitOverride`, `noImplicitReturns`.
 - Server responses are validated at runtime before use, not just cast.
 
+### Logo and icons
+
+- **Logo** (`web/src/assets/logo.svg`): a penguin singing into a microphone on a word card. It's the source for the favicon, app icons and social card (`node scripts/make-images.mjs` redraws them all).
+- **Icons**: a custom SVG set made for this game (`web/src/components/Icon.tsx`), no icon library. 24 icons on one 24px grid with rounded 2.4px strokes and filled accents, drawn in `currentColor` so they take the colour of their text. They sit beside labels, never replace them, and are hidden from screen readers. Use one with `<Icon name="mic" />` or `<Button icon="mic">`.
+
 ### CSS: plain and modern, no framework, no inline styles
 
 - `web/src/styles/`: cascade layers declared once (`reset < tokens < base < components < utilities`), design tokens as custom properties with `light-dark()` for the dark theme.
@@ -137,7 +142,8 @@ On a private Tailscale network, search engines can't reach the site; these tags 
 cmd/server/           Go HTTP server (+ tests)
 internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
 web/src/App.tsx       Game flow and state
-web/src/components/   React components, each with its CSS Module
+web/src/components/   React components, each with its CSS Module (Icon.tsx is the icon set)
+web/src/assets/       Logo
 web/src/styles/       Global CSS layers and design tokens
 web/src/store.ts      Saved state (useSyncExternalStore)
 web/src/entry-server.tsx   Build-time prerender entry

@@ -121,6 +121,9 @@
   }
 
   .clock {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-family: var(--font-display);
     font-size: clamp(2.125rem, 9cqi, 3rem);
     font-variant-numeric: tabular-nums;
@@ -177,6 +180,9 @@
 
   .lang,
   .rec {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     padding: 2px 9px;
     border-radius: var(--radius-s);
   }
@@ -187,27 +193,15 @@
   }
 
   .rec {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
     color: #fff;
     background: var(--color-record);
 
-    &::before {
-      content: "";
-      inline-size: 8px;
-      block-size: 8px;
-      border-radius: 50%;
-      background: currentColor;
-      animation: blink 1s steps(2) infinite;
-    }
-
     &[data-paused] {
       background: #55555f;
+    }
 
-      &::before {
-        animation: none;
-      }
+    &:not([data-paused]) .recIcon {
+      animation: blink 1s steps(2) infinite;
     }
   }
 
@@ -267,6 +261,12 @@
     [data-hurry] & {
       color: var(--color-hurry-ink);
     }
+  }
+
+  .clockIcon {
+    inline-size: 0.6em;
+    block-size: 0.6em;
+    opacity: 0.8;
   }
 
   [data-hurry] .clock {

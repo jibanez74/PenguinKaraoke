@@ -1,0 +1,27 @@
+@layer components {
+  .icon {
+    display: inline-block;
+    flex: none;
+    vertical-align: -0.15em;
+  }
+
+  .s {
+    inline-size: 1em;
+    block-size: 1em;
+  }
+
+  .m {
+    inline-size: 1.25em;
+    block-size: 1.25em;
+  }
+
+  .l {
+    inline-size: 1.5em;
+    block-size: 1.5em;
+  }
+
+  .xl {
+    inline-size: 2em;
+    block-size: 2em;
+  }
+}

@@ -10,7 +10,17 @@ import { chromium } from "playwright";
 const root = new URL("../", import.meta.url);
 const out = (name) => new URL(`public/${name}`, root).pathname;
 const font = (p) => pathToFileURL(new URL(`node_modules/${p}`, root).pathname).href;
-const icon = readFileSync(out("favicon.svg"), "utf8");
+// The logo (src/assets/logo.svg) is the source for every icon.
+const logo = readFileSync(new URL("src/assets/logo.svg", root), "utf8");
+const logoInner = logo.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "").replace(/<!--[\s\S]*?-->/g, "").trim();
+const badge = (rx, scale) => {
+  const shift = (128 - 128 * scale) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="${String(rx)}" fill="#1f3fd1"/><g transform="translate(${shift.toFixed(1)} ${(shift + 1).toFixed(1)}) scale(${String(scale)})">${logoInner}</g></svg>`;
+};
+// Rounded badge for tabs and home screens; full-bleed with a safe margin for maskable icons.
+const icon = badge(28, 0.9);
+const maskable = badge(0, 0.72);
+writeFileSync(out("favicon.svg"), icon + "\n");
 
 const fonts = `
 @font-face { font-family: "Bowlby One"; src: url("${font("@fontsource/bowlby-one/files/bowlby-one-latin-400-normal.woff2")}") format("woff2"); }
@@ -21,9 +31,10 @@ const notes = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 const card = `<!doctype html><meta charset="utf-8"><style>${fonts}
 * { box-sizing: border-box; margin: 0; }
 body { width: 1200px; height: 630px; overflow: hidden; background: #1f3fd1 ${notes}; color: #fff; font-family: "DM Sans"; display: grid; grid-template-columns: 600px 1fr; align-items: center; padding: 0 70px; }
-h1 { font: 400 112px/0.95 "Bowlby One"; color: #ffd23f; }
-p { font-size: 34px; line-height: 1.3; margin-top: 26px; max-width: 520px; }
-ul { list-style: none; padding: 0; display: flex; gap: 12px; margin-top: 34px; font-size: 24px; font-weight: 700; }
+h1 { font: 400 104px/0.95 "Bowlby One"; color: #ffd23f; }
+.logo { width: 120px; height: 120px; margin-bottom: 14px; } .logo svg { width: 100%; height: 100%; }
+p { font-size: 32px; line-height: 1.3; margin-top: 20px; max-width: 520px; }
+ul { list-style: none; padding: 0; display: flex; gap: 12px; margin-top: 26px; font-size: 24px; font-weight: 700; }
 li { padding: 6px 18px; border-radius: 999px; background: rgba(255,255,255,.16); }
 .card { justify-self: center; width: 440px; height: 290px; border-radius: 34px; background: #ffd23f; color: #17171a; rotate: -6deg; box-shadow: 0 22px 0 rgba(0,0,0,.25); position: relative; display: grid; place-items: center; }
 .word { font: 400 62px "Bowlby One"; margin-top: 46px; }
@@ -32,11 +43,11 @@ li { padding: 6px 18px; border-radius: 999px; background: rgba(255,255,255,.16);
 .time { position: absolute; top: 24px; right: 30px; font: 400 54px "Bowlby One"; }
 .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; border-radius: 0 0 34px 34px; background: linear-gradient(90deg, #17171a 70%, rgba(0,0,0,.12) 70%); }
 </style>
-<div><h1>Sing the word</h1><p>Draw a card. Sing a song with that word before the buzzer.</p><ul><li>AI judge</li><li>English</li><li>Español</li><li>Português</li></ul></div>
+<div><div class="logo">${logo}</div><h1>Sing the word</h1><p>Draw a card. Sing a song with that word before the buzzer.</p><ul><li>AI judge</li><li>English</li><li>Español</li><li>Português</li></ul></div>
 <div class="card"><div class="pts"><b>3</b><span>points</span></div><div class="time">42</div><div class="word" lang="es">corazón</div><div class="bar"></div></div>`;
 
-const iconPage = (size, maskable) => `<!doctype html><style>* { margin: 0; } body { width: ${String(size)}px; height: ${String(size)}px; background: ${maskable ? "#1f3fd1" : "transparent"}; display: grid; place-items: center; }
-svg { width: ${maskable ? "80%" : "100%"}; height: ${maskable ? "80%" : "100%"}; }</style>${maskable ? icon.replace('rx="14"', 'rx="0"') : icon}`;
+const iconPage = (size, full) => `<!doctype html><style>* { margin: 0; } body { width: ${String(size)}px; height: ${String(size)}px; }
+svg { display: block; width: 100%; height: 100%; }</style>${full ? maskable : icon}`;
 
 const dir = mkdtempSync(join(tmpdir(), "singword-img-"));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });

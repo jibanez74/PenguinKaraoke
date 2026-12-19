@@ -6,6 +6,9 @@
   }
 
   .title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     font-size: 1.5rem;
     color: var(--color-heading);
   }
@@ -39,6 +42,9 @@
   }
 
   .result {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     font-weight: 700;
     color: var(--color-ink-muted);
 

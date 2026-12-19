@@ -1,4 +1,5 @@
 import { LANG_NAME, LANG_TAG, type Points, type WordLang } from "../words";
+import { Icon } from "./Icon";
 import styles from "./WordCard.module.css";
 
 interface Props {
@@ -64,6 +65,7 @@ export function WordCard(p: Props) {
             </p>
             {p.secondsLeft !== null && (
               <p className={styles.clock}>
+                <Icon name="timer" size="s" className={styles.clockIcon} />
                 <span className="visually-hidden">Time left: </span>
                 {clock(p.secondsLeft)}
                 <span className="visually-hidden"> seconds</span>
@@ -76,9 +78,13 @@ export function WordCard(p: Props) {
           </p>
 
           <p className={styles.tags}>
-            <span className={styles.lang}>{LANG_NAME[p.lang]}</span>
+            <span className={styles.lang}>
+              <Icon name={p.lang === "me" ? "note" : "globe"} size="s" />
+              {LANG_NAME[p.lang]}
+            </span>
             {p.recording && (
               <span className={styles.rec} data-paused={p.recording === "paused" || undefined}>
+                <Icon name={p.recording === "paused" ? "pause" : "mic"} size="s" className={styles.recIcon} />
                 {p.recording === "paused" ? "Recording paused" : "Recording"}
               </span>
             )}

@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import styles from "./HowToPlay.module.css";
 
 const STEPS = [
@@ -11,6 +12,7 @@ export function HowToPlay() {
   return (
     <section className={styles.how} aria-labelledby="how-title">
       <h2 id="how-title" className={styles.title}>
+        <Icon name="help" size="s" />
         How to play
       </h2>
       <ol className={styles.steps} role="list">

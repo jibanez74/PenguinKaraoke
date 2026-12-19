@@ -2,6 +2,7 @@ import type { Round } from "../game";
 import { roundPoints } from "../game";
 import { LANG_NAME, LANG_TAG } from "../words";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 import styles from "./RoundHistory.module.css";
 
 interface Props {
@@ -17,6 +18,7 @@ export function RoundHistory({ rounds, names, showWhoDecided, canUndo, onUndo, o
   return (
     <section className={styles.history} aria-labelledby="rounds-title">
       <h2 id="rounds-title" className={styles.title}>
+        <Icon name="list" size="s" />
         Rounds
       </h2>
       {rounds.length ? (
@@ -34,6 +36,7 @@ export function RoundHistory({ rounds, names, showWhoDecided, canUndo, onUndo, o
                   </span>
                 </span>
                 <span className={styles.result} data-ok={r.ok || undefined}>
+                  <Icon name={r.ok ? "check" : "cross"} size="s" />
                   {r.ok ? (
                     <>
                       +{pts}
@@ -51,10 +54,10 @@ export function RoundHistory({ rounds, names, showWhoDecided, canUndo, onUndo, o
         <p className={styles.empty}>No rounds yet. Draw the first card.</p>
       )}
       <div className={styles.actions}>
-        <Button variant="ghost" disabled={!canUndo} onClick={onUndo}>
+        <Button variant="ghost" icon="undo" disabled={!canUndo} onClick={onUndo}>
           Undo last round
         </Button>
-        <Button variant="ghost" onClick={onNewGame}>
+        <Button variant="ghost" icon="restart" onClick={onNewGame}>
           New game
         </Button>
       </div>

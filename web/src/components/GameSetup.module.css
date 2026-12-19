@@ -6,6 +6,9 @@
   }
 
   .title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     font-size: 1.5rem;
     color: var(--color-heading);
   }
@@ -22,6 +25,9 @@
     border: 0;
 
     legend {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       margin-block-end: var(--space-2);
       padding: 0;
       font-weight: 700;
@@ -39,6 +45,9 @@
     gap: 6px;
 
     > label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       font-weight: 700;
     }
   }

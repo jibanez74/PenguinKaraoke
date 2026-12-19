@@ -2,6 +2,7 @@ import type { Settings } from "../game";
 import { LANG_NAME, type Lang } from "../words";
 import { Button } from "./Button";
 import { CustomWords } from "./CustomWords";
+import { Icon } from "./Icon";
 import styles from "./GameSetup.module.css";
 
 interface Props {
@@ -31,11 +32,14 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
   return (
     <section className={styles.setup} aria-labelledby="setup-title">
       <h2 id="setup-title" className={styles.title}>
+        <Icon name="sliders" size="s" />
         Game setup
       </h2>
       <div className={styles.form}>
         <fieldset className={styles.group}>
-          <legend>Players</legend>
+          <legend>
+            <Icon name="players" size="s" /> Players
+          </legend>
           <div className={styles.pair}>
             {[0, 1].map((i) => (
               <div key={i} className={styles.field}>
@@ -47,7 +51,9 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
         </fieldset>
 
         <fieldset className={styles.group} aria-describedby={!judgeAvailable || micProblem ? "judge-note" : undefined}>
-          <legend>AI judge</legend>
+          <legend>
+            <Icon name="judge" size="s" /> AI judge
+          </legend>
           <div className={styles.chips}>
             <label className={styles.chip}>
               <input type="checkbox" checked={settings.aiJudge} disabled={!judgeAvailable} onChange={(e) => { set("aiJudge", e.target.checked); }} />
@@ -78,7 +84,9 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
         </fieldset>
 
         <fieldset className={styles.group}>
-          <legend>Word decks</legend>
+          <legend>
+            <Icon name="cards" size="s" /> Word decks
+          </legend>
           <div className={styles.chips}>
             {LANGS.map((l) => (
               <label key={l} className={styles.chip} lang={l === "pt" ? "pt-BR" : l}>
@@ -95,7 +103,9 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
 
         <div className={styles.pair}>
           <div className={styles.field}>
-            <label htmlFor="seconds">Time per card</label>
+            <label htmlFor="seconds">
+              <Icon name="timer" size="s" /> Time per card
+            </label>
             <select id="seconds" value={settings.secs} onChange={(e) => { set("secs", +e.target.value); }}>
               {SECONDS.map((s) => (
                 <option key={s} value={s}>
@@ -105,7 +115,9 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
             </select>
           </div>
           <div className={styles.field}>
-            <label htmlFor="target">Play to</label>
+            <label htmlFor="target">
+              <Icon name="trophy" size="s" /> Play to
+            </label>
             <select id="target" value={settings.target} onChange={(e) => { set("target", +e.target.value); }}>
               {TARGETS.map((t) => (
                 <option key={t} value={t}>
@@ -126,7 +138,9 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
         />
 
         <fieldset className={styles.group}>
-          <legend>Sound</legend>
+          <legend>
+            <Icon name="note" size="s" /> Sound
+          </legend>
           <div className={styles.chips}>
             <label className={styles.chip}>
               <input type="checkbox" checked={settings.sound} onChange={(e) => { set("sound", e.target.checked); }} />
@@ -146,7 +160,7 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
               aria-valuetext={`${Math.round(settings.volume * 100)} percent`}
               onChange={(e) => { set("volume", +e.target.value); }}
             />
-            <Button variant="ghost" disabled={!settings.sound} onClick={onTestSound}>
+            <Button variant="ghost" icon="play" disabled={!settings.sound} onClick={onTestSound}>
               Test
             </Button>
           </div>

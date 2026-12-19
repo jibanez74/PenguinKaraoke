@@ -43,6 +43,9 @@
   }
 
   .role {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     grid-column: 1;
     font-size: var(--text-s);
     color: var(--color-ink-muted);

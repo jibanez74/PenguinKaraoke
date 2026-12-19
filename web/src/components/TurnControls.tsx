@@ -53,32 +53,32 @@ export function TurnControls({
     <div className={styles.controls}>
       <div className={styles.row} role="group" aria-label="Turn actions">
         {phase === "idle" && (
-          <Button ref={primaryRef} variant="primary" size="big" className={styles.full} aria-keyshortcuts="Space" onClick={onDraw}>
+          <Button ref={primaryRef} variant="primary" size="big" icon="cards" className={styles.full} aria-keyshortcuts="Space" onClick={onDraw}>
             Draw a card
           </Button>
         )}
 
         {live && recording && (
-          <Button ref={primaryRef} variant="primary" className={styles.wide} onClick={onDone}>
+          <Button ref={primaryRef} variant="primary" icon="mic" className={styles.wide} onClick={onDone}>
             Done, judge me
           </Button>
         )}
 
         {(phase === "manual" || (live && !recording)) && (
           <>
-            <Button ref={primaryRef} variant="primary" className={styles.wide} onClick={() => { onScore(true); }}>
+            <Button ref={primaryRef} variant="primary" icon="check" className={styles.wide} onClick={() => { onScore(true); }}>
               Sang it, +{pts}
             </Button>
-            <Button onClick={() => { onScore(false); }}>Missed</Button>
+            <Button icon="cross" onClick={() => { onScore(false); }}>Missed</Button>
           </>
         )}
 
         {live && (
           <>
-            <Button variant="ghost" disabled={skipped} onClick={onSkip}>
+            <Button variant="ghost" icon="shuffle" disabled={skipped} onClick={onSkip}>
               {skipped ? "New word used" : "New word"}
             </Button>
-            <Button variant="ghost" aria-pressed={phase === "pause"} onClick={onPause}>
+            <Button variant="ghost" icon={phase === "pause" ? "play" : "pause"} aria-pressed={phase === "pause"} onClick={onPause}>
               {phase === "pause" ? "Resume" : "Pause"}
             </Button>
           </>
@@ -93,7 +93,7 @@ export function TurnControls({
               <i />
               <i />
             </div>
-            <Button ref={primaryRef} variant="ghost" onClick={onCancelJudging}>
+            <Button ref={primaryRef} variant="ghost" icon="players" onClick={onCancelJudging}>
               Skip the judge, we'll decide
             </Button>
           </>
@@ -101,14 +101,14 @@ export function TurnControls({
 
         {phase === "verdict" && (
           <>
-            <Button ref={primaryRef} variant="primary" className={styles.wide} onClick={onNext}>
+            <Button ref={primaryRef} variant="primary" icon="next" className={styles.wide} onClick={onNext}>
               Next turn
             </Button>
-            <Button onClick={onOverrule}>
+            <Button icon="gavel" onClick={onOverrule}>
               {overruled ? "Undo overrule" : passed ? "Overrule: no points" : `Overrule: give ${ptsLabel(pts)}`}
             </Button>
             {canReplay && (
-              <Button variant="ghost" onClick={onReplay}>
+              <Button variant="ghost" icon="speaker" onClick={onReplay}>
                 Hear the judge again
               </Button>
             )}
