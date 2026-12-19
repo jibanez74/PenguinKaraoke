@@ -3,12 +3,12 @@
 // The browser then hydrates it (see main.tsx).
 import { StrictMode } from "react";
 import { prerender } from "react-dom/static";
-import App from "./App";
+import Root from "./Root";
 
 export async function render(): Promise<string> {
   const { prelude } = await prerender(
     <StrictMode>
-      <App />
+      <Root />
     </StrictMode>,
   );
   return new Response(prelude).text();

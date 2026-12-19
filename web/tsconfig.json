@@ -25,7 +25,8 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "allowUnreachableCode": false,
-    "noUncheckedSideEffectImports": true
+    "noUncheckedSideEffectImports": true,
+    "resolveJsonModule": true
   },
   "include": [
     "src",

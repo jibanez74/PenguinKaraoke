@@ -1,12 +1,13 @@
 # Sing the word
 
-A two-player party game in the spirit of Grab the Mic: draw a card with a word, then sing a real song that has that word in it before the buzzer. An AI judge listens, names the song, rules on it out loud and keeps score.
+A party game in the spirit of Grab the Mic: draw a card with a word, then sing a real song that has that word in it before the buzzer. An AI judge listens, names the song, rules on it out loud and keeps score.
 
-Built to run on your own machine and be played from phones on a private network (for example over Tailscale).
+Built to run on your own machine and be played over **Tailscale**: everyone signs in with their Tailscale identity, picks a room from a live dashboard, and plays on their own phone. There's also a one-device mode for two people passing a phone around.
 
 ## Contents
 
 - [How to play](#how-to-play)
+- [Multiplayer rooms](#multiplayer-rooms)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [Playing on a phone or TV](#playing-on-a-phone-or-tv)
@@ -27,6 +28,23 @@ Disagree with the judge? **Overrule** flips the call. If the judge is off or unr
 Also: one free new word per turn, pause, round history with undo, English/Spanish/Portuguese decks plus your own words (the judge rates their difficulty), game-show sound effects with a volume control, and scores that survive a refresh and sync across tabs.
 
 **Card draws** are weighted so about half are 1-pointers, a third 2-pointers and 15% 3-pointers, with no repeats until the deck runs out. The 476 built-in words are sorted by hand.
+
+## Multiplayer rooms
+
+- **Sign-in is Tailscale.** No accounts or passwords: `tailscale serve` tells the app who each visitor is (see [Identity and security](#identity-and-security)).
+- **Dashboard** (`/`): every room on the server, live. Rooms waiting for players and finished rooms can be joined; rooms mid-game are locked but can be watched. Anyone can start a room.
+- **Host**: whoever creates the room. Only the host changes the rules (word decks, time per card, target score, the judge's language) and starts the game, which needs at least 2 players.
+- **Locked while playing**: once the game starts nobody else can join or leave until it's over.
+- **Turns**: everyone plays on their own phone. On your turn you get a few seconds to get ready, then your word and timer; your phone records you and sends the clip to the judge. Everyone else sees the card and timer, and **only hears the judge's verdict**, which is final (no overrules).
+- **Dropped connection**: a player whose phone dies or loses signal stays in the game; their turn runs out and counts as a miss (no points).
+- **Play again**: when someone reaches the target score, the room opens up again; new people can join, and the host starts a new game with the same rules.
+- If no AI judge is configured (or it fails on a turn), the host decides that turn.
+
+Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. A leaderboard of past games (with SQLite) is planned for later.
+
+### Identity and security
+
+`tailscale serve` proxies tailnet traffic to the app and adds `Tailscale-User-Login`, `Tailscale-User-Name` and `Tailscale-User-Profile-Pic` headers, removing any copies a visitor sends. The server only trusts those headers on connections from the same machine (which is where Serve connects from), and listens on `127.0.0.1` by default, so nobody can reach it around Serve and claim to be someone else. Devices with [tags](https://tailscale.com/kb/1068/tags) don't get identity headers, so use the game from user devices.
 
 ## Quick start
 
@@ -50,16 +68,19 @@ Set in `.env` or the environment (real environment variables win).
 | `JUDGE_EFFORT` | `low` | Reasoning effort. `low` keeps verdicts quick. |
 | `TTS` | `on` | `off` uses the browser's built-in voice instead. |
 | `TTS_MODEL` / `TTS_VOICE` | `gpt-4o-mini-tts` / `coral` | The judge's speaking voice. |
-| `ADDR` | `:8080` | Where the server listens. |
+| `ADDR` | `127.0.0.1:8080` | Where the server listens. Keep it on loopback behind `tailscale serve`. |
 | `STATIC_DIR` | `web/dist` | The built front end. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | For a proxy or compatible API. |
+| `DEV_USER` | (none) | **Development only.** Identity for requests that don't come through Serve, as `login` or `login\|Name`. |
+| `DEV_USER_HEADER` | `off` | **Development and tests only.** `on` lets an `X-Dev-User: login\|Name` header pick the identity. Never on a shared network. |
 
 ## Playing on a phone or TV
 
-Browsers only allow the microphone on `localhost` or over HTTPS. On a Tailscale network the easy way is:
+Browsers only allow the microphone on `localhost` or over HTTPS, and rooms need Tailscale identity, so run it behind Tailscale Serve:
 
 ```sh
-tailscale serve 8080
+make run                     # serves on 127.0.0.1:8080
+tailscale serve --bg 8080    # HTTPS + identity for everyone in your tailnet
 ```
 
 Then open the `https://<machine>.<tailnet>.ts.net` address on any device in your tailnet. The server reads the address the visitor used, so link previews, the canonical URL and the sitemap point at the right host with no configuration. Without HTTPS the game still works; you just judge each other.
@@ -69,7 +90,7 @@ The app is installable: "Add to Home Screen" gives it its own icon and full-scre
 ## Development
 
 ```sh
-make dev-server    # Go API on :8080
+DEV_USER="you@example.com|You" make dev-server    # Go API on :8080, signed in as you
 make dev-web       # Vite with hot reload on :5173 (proxies /api to :8080)
 ```
 
@@ -77,17 +98,18 @@ make dev-web       # Vite with hot reload on :5173 (proxies /api to :8080)
 |---|---|
 | `make test` | Go vet and tests, then (in `web/`) TypeScript, strict ESLint and the React Compiler check |
 | `make lint` | ESLint only |
-| `make a11y` | Plays through every game state in Chrome and runs axe-core (WCAG 2.2 AA) in light and dark mode |
+| `make a11y` | Plays through every one-device game state in Chrome and runs axe-core (WCAG 2.2 AA) in light and dark mode |
+| `make e2e` | Four simulated players (host, two players and a late arrival) play a room in Chrome against a stand-in judge: live dashboard, joining, host-only rules, lock at start, turns, verdicts for everyone, a dropped player's miss, and accessibility on every screen |
 | `npm run check` (in `web/`) | Type check + lint + compiler check |
 | `node scripts/make-images.mjs` (in `web/`) | Redraws the social card and icons in `web/public/` |
 
-`make a11y` and `make-images` need Chrome: set `CHROME_PATH` if Playwright's own Chromium isn't installed.
+`make a11y`, `make e2e` and `make-images` need Chrome: set `CHROME_PATH` if Playwright's own Chromium isn't installed.
 
 ## How it's built
 
 ### Server: Go, standard library only
 
-Serves the app and the judge API. Clips go to the OpenAI Responses API as inline `input_audio` with a strict JSON-schema verdict; text-to-speech is proxied so the API key never reaches the browser. Also: gzip for text responses, standard security headers, `robots.txt` and `sitemap.xml`, and the visitor's address filled into the page on each request.
+Serves the app, the judge API and the multiplayer rooms. Rooms (`internal/rooms`) are an in-memory hub guarded by one mutex: the server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room. Clients follow the dashboard and their room over **Server-Sent Events** (works through Tailscale Serve, reconnects by itself) and act with small JSON requests. Clips go to the OpenAI Responses API as inline `input_audio` with a strict JSON-schema verdict; text-to-speech is proxied so the API key never reaches the browser. Also: gzip for text responses, standard security headers, `robots.txt` and `sitemap.xml`, and the visitor's address filled into the page on each request.
 
 ### Front end: React 19 + TypeScript + Vite
 
@@ -140,14 +162,20 @@ On a private Tailscale network, search engines can't reach the site; these tags 
 
 ```
 cmd/server/           Go HTTP server (+ tests)
+internal/auth/        Tailscale identity (+ tests)
+internal/rooms/       Multiplayer rooms: hub, turns, dealer, HTTP + live events (+ tests)
 internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
-web/src/App.tsx       Game flow and state
+web/decks.go          Lets the Go server read the shared word decks
+web/src/data/         Word decks (shared by browser and server)
+web/src/multi/        Dashboard and room screens
+web/src/Root.tsx      Routes: / dashboard, /room/<id>, /local one-device game
+web/src/App.tsx       The one-device game
 web/src/components/   React components, each with its CSS Module (Icon.tsx is the icon set)
 web/src/assets/       Logo
 web/src/styles/       Global CSS layers and design tokens
 web/src/store.ts      Saved state (useSyncExternalStore)
 web/src/entry-server.tsx   Build-time prerender entry
-web/scripts/          Prerender, accessibility audit, compiler check, image generator
+web/scripts/          Prerender, accessibility audit, multiplayer test, compiler check, image generator
 web/public/           Icons, social card, manifest
 prototype/            The original single-file version (no judge, opens in any browser)
 ```

@@ -1,0 +1,27 @@
+@layer components {
+  .avatar {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .s {
+    inline-size: 28px;
+    block-size: 28px;
+    font-size: 0.75rem;
+  }
+
+  .m {
+    inline-size: 40px;
+    block-size: 40px;
+    font-size: 0.9375rem;
+  }
+
+  .initials {
+    font-weight: 700;
+    color: var(--color-card-ink);
+    background: var(--color-card);
+  }
+}

@@ -1,0 +1,522 @@
+@layer components {
+  .page {
+    min-block-size: 100dvh;
+    padding-block-end: var(--space-6);
+  }
+
+  .main {
+    display: grid;
+    gap: var(--space-4);
+    inline-size: min(100%, var(--content-max));
+    margin-inline: auto;
+    padding: var(--space-4);
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    justify-self: start;
+    min-block-size: var(--tap);
+    color: var(--color-ink);
+    font-weight: 700;
+  }
+
+  .me {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 700;
+  }
+
+  .heading {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .title {
+    font-size: clamp(2rem, 6vw, 3rem);
+    color: var(--color-heading);
+    overflow-wrap: anywhere;
+  }
+
+  .phase {
+    justify-self: start;
+    padding: 2px 12px;
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+    color: var(--color-card-ink);
+    background: var(--color-pass);
+
+    &[data-phase="playing"] {
+      color: #fff;
+      background: var(--color-accent);
+    }
+
+    &[data-phase="finished"] {
+      background: var(--color-card);
+    }
+  }
+
+  .note {
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+
+  .notice {
+    inline-size: min(100%, var(--stage-max));
+    padding: 10px 14px;
+    border-radius: var(--radius-m);
+    background: var(--color-surface);
+  }
+
+  .error {
+    padding: 10px 14px;
+    border-radius: var(--radius-m);
+    font-weight: 700;
+    color: var(--color-card-ink);
+    background: var(--color-card);
+  }
+
+  .dismiss {
+    margin-inline-start: var(--space-2);
+    padding: 4px 10px;
+    border: 2px solid currentColor;
+    border-radius: var(--radius-s);
+    font-weight: 700;
+    background: transparent;
+  }
+
+  /* ---------- lobby ---------- */
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .panel {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+    padding: 20px;
+    border-radius: var(--radius-l);
+    background: var(--color-band);
+
+    @media (forced-colors: active) {
+      border: 2px solid CanvasText;
+    }
+  }
+
+  .h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.5rem;
+    color: var(--color-heading);
+  }
+
+  .h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.125rem;
+    color: var(--color-heading);
+  }
+
+  .sub {
+    font-family: var(--font-body);
+    font-size: var(--text-s);
+    font-weight: 700;
+    color: var(--color-ink-muted);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .share {
+    display: grid;
+    gap: 6px;
+
+    label {
+      font-weight: 700;
+    }
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .input,
+  .field select {
+    flex: 1 1 200px;
+    inline-size: 100%;
+    min-block-size: var(--tap);
+    padding: 10px 12px;
+    border: 0;
+    border-radius: var(--radius-m);
+    font-size: 1rem;
+    color: var(--color-card-ink);
+    background: var(--color-field);
+
+    @media (forced-colors: active) {
+      border: 1px solid CanvasText;
+    }
+  }
+
+  .form {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .group {
+    display: grid;
+    gap: var(--space-2);
+    padding: 0;
+    border: 0;
+
+    legend {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-block-end: var(--space-2);
+      padding: 0;
+      font-weight: 700;
+    }
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .field {
+    display: grid;
+    gap: 6px;
+
+    label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+    }
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--tap);
+    padding-inline: 14px;
+    border-radius: var(--radius-pill);
+    font-weight: 600;
+    background: var(--color-surface);
+    cursor: pointer;
+
+    input {
+      inline-size: 20px;
+      block-size: 20px;
+      margin: 0;
+      accent-color: var(--color-card-ink);
+    }
+
+    &:has(input:checked) {
+      color: var(--color-card-ink);
+      background: var(--color-card);
+    }
+
+    &:has(input:focus-visible) {
+      outline: 3px solid var(--color-focus);
+      outline-offset: 3px;
+    }
+
+    @media (forced-colors: active) {
+      border: 1px solid CanvasText;
+    }
+  }
+
+  .rules {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+
+    dt {
+      color: var(--color-ink-muted);
+    }
+
+    dd {
+      margin: 0;
+      font-weight: 700;
+    }
+  }
+
+  /* ---------- players ---------- */
+  .players {
+    display: grid;
+    gap: 6px;
+  }
+
+  .player {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-m);
+    background: var(--color-surface);
+
+    &[data-active] {
+      color: var(--color-card-ink);
+      background: var(--color-card);
+
+      .state {
+        color: var(--color-card-ink-muted);
+      }
+    }
+
+    &[data-offline] .state {
+      font-style: italic;
+    }
+
+    @media (forced-colors: active) {
+      border: 1px solid CanvasText;
+
+      &[data-active] {
+        border: 3px solid Highlight;
+      }
+    }
+  }
+
+  .who {
+    display: grid;
+  }
+
+  .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .tag {
+    padding: 0 7px;
+    border-radius: var(--radius-pill);
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--color-card-ink);
+    background: #fff;
+  }
+
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+
+  .score {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    line-height: 1;
+  }
+
+  /* ---------- game ---------- */
+  .game {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: var(--space-5);
+    align-items: start;
+  }
+
+  .stage {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+  }
+
+  .status {
+    min-block-size: 1.5em;
+    font-size: var(--text-l);
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .countdown {
+    font-family: var(--font-display);
+    font-size: 3rem;
+    line-height: 1;
+    color: var(--color-heading);
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    inline-size: min(100%, var(--stage-max));
+
+    > * {
+      flex: 1 1 140px;
+    }
+  }
+
+  .wide {
+    flex: 2 1 200px;
+  }
+
+  .listening {
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    gap: 6px;
+    block-size: 40px;
+
+    i {
+      inline-size: 8px;
+      block-size: 100%;
+      border-radius: 4px;
+      background: var(--color-card);
+      animation: eq 0.9s ease-in-out infinite;
+
+      &:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+
+      &:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+
+      &:nth-child(4) {
+        animation-delay: 0.45s;
+      }
+
+      &:nth-child(5) {
+        animation-delay: 0.6s;
+      }
+    }
+  }
+
+  .side {
+    display: grid;
+    gap: var(--space-3);
+    padding: 20px;
+    border-radius: var(--radius-l);
+    background: var(--color-band);
+  }
+
+  .rounds {
+    display: grid;
+    gap: 6px;
+  }
+
+  .round {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-m);
+    background: var(--color-surface);
+
+    b {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .meta {
+    display: block;
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+
+  .result {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 700;
+    color: var(--color-ink-muted);
+
+    &[data-ok] {
+      color: var(--color-heading);
+    }
+  }
+
+  /* ---------- results ---------- */
+  .results {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding: 22px;
+    border-radius: var(--radius-l);
+    text-align: center;
+    color: var(--color-on-accent);
+    background: var(--color-accent);
+
+    @media (forced-colors: active) {
+      border: 3px solid CanvasText;
+    }
+  }
+
+  .trophy {
+    font-size: 1.75rem;
+    color: var(--color-card);
+  }
+
+  .resultsTitle {
+    font-size: clamp(1.875rem, 6vw, 2.75rem);
+  }
+
+  .standings {
+    display: grid;
+    gap: 4px;
+    inline-size: min(100%, 360px);
+    padding-inline-start: 1.5em;
+    text-align: start;
+
+    li {
+      font-weight: 700;
+    }
+
+    li span {
+      display: inline-flex;
+      justify-content: space-between;
+    }
+
+    li span:first-child {
+      min-inline-size: 70%;
+    }
+  }
+
+  @keyframes eq {
+    0%,
+    100% {
+      scale: 1 0.25;
+    }
+
+    50% {
+      scale: 1 1;
+    }
+  }
+}
+
+@layer components {
+  /* Keep the avatar distinct on the yellow row of the player singing now. */
+  .player[data-active] > :first-child {
+    box-shadow: 0 0 0 2px var(--color-card-ink);
+  }
+}

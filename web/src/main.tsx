@@ -6,7 +6,7 @@ import "@fontsource/bowlby-one/400.css";
 import "@fontsource-variable/dm-sans/index.css";
 import { StrictMode } from "react";
 import { createRoot, hydrateRoot, type RootOptions } from "react-dom/client";
-import App from "./App";
+import Root from "./Root";
 
 const container = document.getElementById("root");
 if (!container) throw new Error("Missing #root element in index.html");
@@ -24,11 +24,14 @@ const options: RootOptions = {
 
 const app = (
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>
 );
 
-// Production builds ship prerendered HTML (scripts/prerender.mjs): hydrate it.
-// The dev server serves an empty #root: render from scratch.
-if (container.hasChildNodes()) hydrateRoot(container, app, options);
-else createRoot(container, options).render(app);
+// Production builds ship the home page prerendered (scripts/prerender.mjs): hydrate
+// it there. Other paths (/room/…, /local) and the dev server render from scratch.
+if (container.hasChildNodes() && location.pathname === "/") hydrateRoot(container, app, options);
+else {
+  container.replaceChildren();
+  createRoot(container, options).render(app);
+}

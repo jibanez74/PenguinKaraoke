@@ -1,0 +1,23 @@
+@layer components {
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--tap);
+    padding-inline: 14px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+    color: var(--color-ink);
+    background: var(--color-surface);
+
+    &[aria-pressed="true"] {
+      color: var(--color-card-ink);
+      background: var(--color-card);
+    }
+
+    @media (forced-colors: active) {
+      border: 2px solid ButtonText;
+    }
+  }
+}

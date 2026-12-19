@@ -13,13 +13,20 @@ export class Recorder {
     return typeof window !== "undefined" && "MediaRecorder" in window && "mediaDevices" in navigator;
   }
 
-  async start(): Promise<void> {
+  /** Opens the mic (asking for permission if needed) without recording yet. */
+  async prepare(): Promise<MediaStream> {
     if (!this.stream || this.stream.getAudioTracks().every((t) => t.readyState === "ended")) {
       // Singing sounds better to the judge without voice-call processing.
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       });
     }
+    return this.stream;
+  }
+
+  async start(): Promise<void> {
+    await this.prepare();
+    if (!this.stream) return;
     this.discard();
     const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
     this.chunks = [];

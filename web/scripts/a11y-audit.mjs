@@ -96,7 +96,7 @@ for (const [scheme, viewport] of [
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.log("    page error:", e.message));
   await mockApi(page);
-  await page.goto(base);
+  await page.goto(base + "local"); // the one-device game; rooms are covered by the multiplayer test
   await page.getByRole("button", { name: "Draw a card" }).waitFor();
   await audit(page, "Start screen");
 
@@ -155,7 +155,7 @@ for (const [scheme, viewport] of [
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   await mockApi(page);
-  await page.goto(base);
+  await page.goto(base + "local"); // the one-device game; rooms are covered by the multiplayer test
   await page.getByRole("button", { name: "Draw a card" }).waitFor();
   const order = [];
   for (let i = 0; i < 8; i++) {

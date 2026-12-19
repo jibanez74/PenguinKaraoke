@@ -1,4 +1,4 @@
-.PHONY: build web server run dev-server dev-web test a11y lint
+.PHONY: build web server run dev-server dev-web test a11y e2e lint
 
 build: web server
 
@@ -28,3 +28,7 @@ a11y:
 
 lint:
 	cd web && npm run lint
+
+# Four simulated players play a room against a stand-in judge.
+e2e:
+	cd web && npm run build && npm run e2e

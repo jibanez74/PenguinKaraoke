@@ -22,6 +22,8 @@ import { usePersistentState } from "./store";
 import * as sfx from "./sound";
 import { LANG_TAG, type Points, type WordLang } from "./words";
 import styles from "./App.module.css";
+import { linkTo } from "./router";
+import { SITE_TITLE } from "./site";
 import logoUrl from "./assets/logo.svg";
 import { GameSetup } from "./components/GameSetup";
 import { HowToPlay } from "./components/HowToPlay";
@@ -31,6 +33,7 @@ import { TurnControls, type Phase } from "./components/TurnControls";
 import { VerdictPanel } from "./components/VerdictPanel";
 import { WinBanner } from "./components/WinBanner";
 import { WordCard } from "./components/WordCard";
+import { Icon } from "./components/Icon";
 
 interface Turn {
   word: string;
@@ -52,8 +55,6 @@ function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Ver
   const round = { id: newRoundId(), p: g.turn, w: t.word, l: t.lang, ok, pts: t.pts, by, song: nonEmpty(v?.song), artist: nonEmpty(v?.artist) };
   return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
 }
-
-export const SITE_TITLE = "Sing the word: the sing-a-song-with-this-word party game";
 
 const nonEmpty = (s: string | undefined) => (s === "" ? undefined : s);
 const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
@@ -520,6 +521,9 @@ export default function App() {
           <img src={logoUrl} alt="" width={72} height={72} className={styles.logo} />
           <h1 className={styles.title}>Sing the word</h1>
         </div>
+        <a className={styles.rooms} {...linkTo("/")}>
+          <Icon name="players" size="s" /> Rooms
+        </a>
         <p className={styles.tagline}>Draw a card. Sing a song with that word in it before the buzzer.</p>
       </header>
 

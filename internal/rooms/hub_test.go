@@ -1,0 +1,331 @@
+package rooms
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jibanez74/sing-the-word/internal/auth"
+	"github.com/jibanez74/sing-the-word/internal/judge"
+	"github.com/jibanez74/sing-the-word/web"
+)
+
+type fakeJudge struct {
+	mu        sync.Mutex
+	available bool
+	pass      bool
+	err       error
+	calls     int
+	speaks    int
+}
+
+func (f *fakeJudge) Available() bool { return f.available }
+func (f *fakeJudge) Judge(_ context.Context, r judge.Request) (*judge.Verdict, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &judge.Verdict{Sang: true, WordFound: f.pass, RealSong: true, Pass: f.pass, Song: "Song", Say: r.Singer + " did it"}, nil
+}
+func (f *fakeJudge) Speak(context.Context, string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.speaks++
+	return []byte("mp3"), nil
+}
+
+var (
+	jose   = auth.User{Login: "jose@example.com", Name: "José"}
+	raissa = auth.User{Login: "raissa@example.com", Name: "Raissa"}
+	ana    = auth.User{Login: "ana@example.com", Name: "Ana"}
+)
+
+func newTestHub(t *testing.T, j *fakeJudge) *Hub {
+	t.Helper()
+	deck, err := LoadDeck(web.DecksJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHub(deck, j)
+	h.ReadyFor, h.GraceFor, h.VerdictFor, h.Second = 5*time.Millisecond, 30*time.Millisecond, 10*time.Millisecond, time.Millisecond
+	return h
+}
+
+// waitFor polls the room until cond holds.
+func waitFor(t *testing.T, h *Hub, id string, what string, cond func(RoomView) bool) RoomView {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		v, err := h.Room(id)
+		if err == nil && cond(v) {
+			return v
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	v, _ := h.Room(id)
+	b, _ := json.MarshalIndent(v, "", " ")
+	t.Fatalf("timed out waiting for %s; room is %s", what, b)
+	return v
+}
+
+func stage(s string) func(RoomView) bool {
+	return func(v RoomView) bool { return v.Turn != nil && v.Turn.Stage == s }
+}
+
+func TestLobbyHostAndLock(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: true, pass: true})
+	id, err := h.Create(jose, "  Friday   night  ", DefaultSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := h.Room(id)
+	if v.Name != "Friday night" || v.Host != jose.Login || len(v.Players) != 1 {
+		t.Fatalf("new room: %+v", v)
+	}
+	if err := h.Start(id, jose); err == nil {
+		t.Fatal("a game needs 2 players")
+	}
+	if err := h.Join(id, raissa); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.UpdateSettings(id, raissa, Settings{Langs: []string{"es"}, Secs: 30, Target: 10, JudgeLang: "es"}); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("only the host sets rules, got %v", err)
+	}
+	if err := h.UpdateSettings(id, jose, Settings{Langs: []string{"es", "pt"}, Secs: 30, Target: 10, JudgeLang: "pt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.UpdateSettings(id, jose, Settings{Langs: nil, Secs: 30, Target: 10, JudgeLang: "pt"}); err == nil {
+		t.Fatal("no decks must be rejected")
+	}
+	if err := h.Start(id, raissa); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("only the host starts, got %v", err)
+	}
+	if err := h.Start(id, jose); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Join(id, ana); !errors.Is(err, ErrLocked) {
+		t.Fatalf("joining mid-game must fail, got %v", err)
+	}
+	if err := h.Leave(id, raissa); !errors.Is(err, ErrLocked) {
+		t.Fatalf("nobody leaves mid-game, got %v", err)
+	}
+}
+
+func TestTurnsJudgeAndWin(t *testing.T) {
+	j := &fakeJudge{available: true, pass: true}
+	h := newTestHub(t, j)
+	id, _ := h.Create(jose, "", Settings{Langs: []string{"en"}, Secs: 30, Target: 10, JudgeLang: "en"})
+	_ = h.Join(id, raissa)
+	// Both are watching (online).
+	_, stop1, _ := h.Watch(id, jose)
+	defer stop1()
+	_, stop2, _ := h.Watch(id, raissa)
+	defer stop2()
+	_ = h.Start(id, jose)
+
+	v := waitFor(t, h, id, "first turn ready", stage(StageReady))
+	if v.Turn.Singer != jose.Login || v.Turn.Word != "" {
+		t.Fatalf("José goes first and the word stays hidden while getting ready: %+v", v.Turn)
+	}
+	if err := h.Submit(id, raissa, 1, []byte("x"), "audio/webm"); err == nil {
+		t.Fatal("only the singer can submit")
+	}
+	v = waitFor(t, h, id, "singing", stage(StageSinging))
+	if v.Turn.Word == "" || v.Turn.Points < 1 {
+		t.Fatalf("word revealed when singing starts: %+v", v.Turn)
+	}
+	if err := h.NewWord(id, jose, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.NewWord(id, jose, 1); err == nil {
+		t.Fatal("only one new word per turn")
+	}
+	if err := h.Submit(id, jose, 1, []byte("x"), "audio/webm"); err != nil {
+		t.Fatal(err)
+	}
+	v = waitFor(t, h, id, "verdict", stage(StageVerdict))
+	if !v.Turn.Pass || v.Players[0].Score != v.Turn.Points || len(v.Rounds) != 1 {
+		t.Fatalf("José should score: %+v %+v", v.Turn, v.Players)
+	}
+
+	// Everyone shares one speech file.
+	for range 3 {
+		if _, err := h.Speech(context.Background(), id, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if j.speaks != 1 {
+		t.Fatalf("speech generated %d times, want 1", j.speaks)
+	}
+
+	v = waitFor(t, h, id, "Raissa's turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.N == 2 })
+	if v.Turn.Singer != raissa.Login {
+		t.Fatalf("turns alternate: %+v", v.Turn)
+	}
+
+	// Keep everyone singing well until someone wins.
+	for n := 2; n < 40; n++ {
+		v = waitFor(t, h, id, "next turn or win", func(v RoomView) bool {
+			return v.Phase == Finished || (v.Turn != nil && v.Turn.N == n && v.Turn.Stage == StageSinging)
+		})
+		if v.Phase == Finished {
+			break
+		}
+		singer := jose
+		if v.Turn.Singer == raissa.Login {
+			singer = raissa
+		}
+		if err := h.Submit(id, singer, n, []byte("x"), "audio/webm"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v.Phase != Finished || v.Winner == "" {
+		t.Fatalf("someone should have won: %+v", v)
+	}
+	for _, p := range v.Players {
+		if p.Login == v.Winner && p.Score < 10 {
+			t.Fatalf("winner below target: %+v", p)
+		}
+	}
+
+	// Room opens again: a newcomer can join, then the host plays again with the same rules.
+	if err := h.Join(id, ana); err != nil {
+		t.Fatalf("joining after the game: %v", err)
+	}
+	if err := h.Start(id, jose); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = h.Room(id)
+	if v.Phase != Playing || len(v.Players) != 3 || v.Settings.Target != 10 || len(v.Rounds) != 0 {
+		t.Fatalf("play again: %+v", v)
+	}
+	for _, p := range v.Players {
+		if p.Score != 0 {
+			t.Fatalf("scores reset: %+v", p)
+		}
+	}
+}
+
+func TestDroppedPlayerMisses(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: true, pass: true})
+	id, _ := h.Create(jose, "", DefaultSettings())
+	_ = h.Join(id, raissa)
+	_, stop, _ := h.Watch(id, raissa) // only Raissa is connected; José's phone died
+	defer stop()
+	_ = h.Start(id, jose)
+	v := waitFor(t, h, id, "José's turn to end", stage(StageVerdict))
+	if !v.Turn.Missed || v.Turn.Pass || v.Players[0].Score != 0 || v.Turn.Note != "dropped off" {
+		t.Fatalf("offline singer gets a miss: %+v", v.Turn)
+	}
+	waitFor(t, h, id, "Raissa's turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.Singer == raissa.Login })
+}
+
+func TestOnlineButNoRecordingMisses(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: true, pass: true})
+	id, _ := h.Create(jose, "", DefaultSettings())
+	_ = h.Join(id, raissa)
+	_, stop, _ := h.Watch(id, jose)
+	defer stop()
+	_ = h.Start(id, jose)
+	waitFor(t, h, id, "waiting for the recording", stage(StageSending))
+	v := waitFor(t, h, id, "miss", stage(StageVerdict))
+	if !v.Turn.Missed || v.Turn.Note != "no recording arrived" {
+		t.Fatalf("got %+v", v.Turn)
+	}
+}
+
+func TestHostDecidesWithoutJudge(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: false})
+	id, _ := h.Create(jose, "", DefaultSettings())
+	_ = h.Join(id, raissa)
+	_, stop, _ := h.Watch(id, jose)
+	defer stop()
+	_ = h.Start(id, jose)
+	waitFor(t, h, id, "singing", stage(StageSinging))
+	if err := h.Done(id, jose, 1); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, h, id, "host decides", stage(StageDeciding))
+	if err := h.Decide(id, raissa, 1, true); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("only the host decides, got %v", err)
+	}
+	if err := h.Decide(id, jose, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	v := waitFor(t, h, id, "verdict", stage(StageVerdict))
+	if !v.Turn.Pass || v.Players[0].Score == 0 {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+func TestJudgeErrorFallsBackToHost(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{available: true, err: errors.New("rate limited")})
+	id, _ := h.Create(jose, "", DefaultSettings())
+	_ = h.Join(id, raissa)
+	_, stop, _ := h.Watch(id, jose)
+	defer stop()
+	_ = h.Start(id, jose)
+	waitFor(t, h, id, "singing", stage(StageSinging))
+	_ = h.Submit(id, jose, 1, []byte("x"), "audio/webm")
+	v := waitFor(t, h, id, "host decides", stage(StageDeciding))
+	if v.Turn.Note == "" {
+		t.Fatal("the note should say why")
+	}
+}
+
+func TestHostLeavesLobbyAndEmptyRoomGoes(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	id, _ := h.Create(jose, "", DefaultSettings())
+	_ = h.Join(id, raissa)
+	_ = h.Leave(id, jose)
+	v, _ := h.Room(id)
+	if v.Host != raissa.Login {
+		t.Fatalf("host passes on: %+v", v)
+	}
+	_ = h.Leave(id, raissa)
+	if _, err := h.Room(id); !errors.Is(err, ErrNotFound) {
+		t.Fatal("empty room should be removed")
+	}
+}
+
+func TestDashboardStream(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	sub, stop := h.WatchRooms()
+	defer stop()
+	<-sub.C // initial (empty) list
+	id, _ := h.Create(jose, "Karaoke", DefaultSettings())
+	var list []Summary
+	if err := json.Unmarshal(<-sub.C, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].ID != id || list[0].HostName != "José" || list[0].Phase != Lobby {
+		t.Fatalf("dashboard: %+v", list)
+	}
+}
+
+func TestDeckWeightsAndNoRepeats(t *testing.T) {
+	deck, err := LoadDeck(web.DecksJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[int]int{}
+	for range 400 {
+		used := map[string]bool{}
+		for range 30 {
+			c := deck.Draw([]string{"en"}, used, "")
+			counts[c.Points]++
+		}
+		if len(used) != 30 {
+			t.Fatalf("repeats within a game: %d unique of 30", len(used))
+		}
+	}
+	total := counts[1] + counts[2] + counts[3]
+	if p := counts[3] * 100 / total; p < 11 || p > 19 {
+		t.Fatalf("3-pointers %d%%, want about 15%%", p)
+	}
+}

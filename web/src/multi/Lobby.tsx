@@ -1,0 +1,237 @@
+import { useState } from "react";
+import { Button } from "../components/Button";
+import { Icon } from "../components/Icon";
+import { Recorder } from "../recorder";
+import { LANG_NAME } from "../words";
+import { join, leave, saveSettings, start, type RoomSettings, type RoomView, type User } from "./api";
+import { PlayerList } from "./PlayerList";
+import styles from "./Room.module.css";
+
+interface Props {
+  room: RoomView;
+  user: User;
+  recorder: Recorder;
+  onError: (message: string) => void;
+  onLeft: () => void;
+}
+
+const LANGS = ["en", "es", "pt"] as const;
+const SECONDS = [30, 45, 60, 90, 120];
+const TARGETS = [10, 15, 20, 30, 0];
+const secsLabel = (s: number) => (s === 60 ? "1 minute" : s === 120 ? "2 minutes" : `${String(s)} seconds`);
+
+async function attempt(fn: () => Promise<unknown>, onError: (m: string) => void) {
+  try {
+    await fn();
+  } catch (e) {
+    onError(e instanceof Error ? e.message : "Something went wrong");
+  }
+}
+
+export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
+  const isHost = room.host === user.login;
+  const isPlayer = room.players.some((p) => p.login === user.login);
+  const s = room.settings;
+  const [copied, setCopied] = useState(false);
+  const [mic, setMic] = useState<"unknown" | "ready" | "blocked">("unknown");
+  const update = (patch: Partial<RoomSettings>) => {
+    void attempt(() => saveSettings(room.id, { ...s, ...patch }), onError);
+  };
+  const link = `${location.origin}/room/${room.id}`;
+
+  return (
+    <div className={styles.columns}>
+      <section className={styles.panel} aria-labelledby="players-title">
+        <h2 id="players-title" className={styles.h2}>
+          <Icon name="players" size="s" /> Players ({room.players.length})
+        </h2>
+        <PlayerList players={room.players} host={room.host} me={user.login} showScores={room.phase === "finished"} label="Players in this room" />
+        <div className={styles.actions}>
+          {isPlayer ? (
+            <Button
+              variant="ghost"
+              icon="undo"
+              onClick={() => {
+                void attempt(async () => {
+                  await leave(room.id);
+                  onLeft();
+                }, onError);
+              }}
+            >
+              Leave room
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              icon="plus"
+              onClick={() => {
+                void attempt(() => join(room.id), onError);
+              }}
+            >
+              Join this room
+            </Button>
+          )}
+          {isPlayer && Recorder.supported() && room.judge && (
+            <Button
+              variant="ghost"
+              icon="mic"
+              disabled={mic === "ready"}
+              onClick={() => {
+                recorder.prepare().then(
+                  () => {
+                    setMic("ready");
+                  },
+                  () => {
+                    setMic("blocked");
+                  },
+                );
+              }}
+            >
+              {mic === "ready" ? "Microphone ready" : "Allow microphone"}
+            </Button>
+          )}
+        </div>
+        {mic === "blocked" && <p className={styles.note}>The microphone is blocked. Allow it in the browser's site settings, or the judge can't hear you.</p>}
+
+        <div className={styles.share}>
+          <label htmlFor="room-link">Invite link</label>
+          <div className={styles.row}>
+            <input id="room-link" className={styles.input} readOnly value={link} />
+            <Button
+              variant="ghost"
+              icon={copied ? "check" : "plus"}
+              onClick={() => {
+                void navigator.clipboard.writeText(link).then(() => {
+                  setCopied(true);
+                });
+              }}
+            >
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.panel} aria-labelledby="rules-title">
+        <h2 id="rules-title" className={styles.h2}>
+          <Icon name="sliders" size="s" /> Rules
+        </h2>
+        {isHost ? (
+          <div className={styles.form}>
+            <fieldset className={styles.group}>
+              <legend>
+                <Icon name="cards" size="s" /> Word decks
+              </legend>
+              <div className={styles.chips}>
+                {LANGS.map((l) => (
+                  <label key={l} className={styles.chip} lang={l === "pt" ? "pt-BR" : l}>
+                    <input
+                      type="checkbox"
+                      checked={s.langs.includes(l)}
+                      onChange={(e) => {
+                        update({ langs: e.target.checked ? [...s.langs, l] : s.langs.filter((x) => x !== l) });
+                      }}
+                    />
+                    {LANG_NAME[l]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className={styles.pair}>
+              <div className={styles.field}>
+                <label htmlFor="room-secs">
+                  <Icon name="timer" size="s" /> Time per card
+                </label>
+                <select
+                  id="room-secs"
+                  value={s.secs}
+                  onChange={(e) => {
+                    update({ secs: +e.target.value });
+                  }}
+                >
+                  {SECONDS.map((n) => (
+                    <option key={n} value={n}>
+                      {secsLabel(n)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className={styles.field}>
+                <label htmlFor="room-target">
+                  <Icon name="trophy" size="s" /> Play to
+                </label>
+                <select
+                  id="room-target"
+                  value={s.target}
+                  onChange={(e) => {
+                    update({ target: +e.target.value });
+                  }}
+                >
+                  {TARGETS.map((t) => (
+                    <option key={t} value={t}>
+                      {t ? `${String(t)} points` : "No limit"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="room-judge-lang">
+                <Icon name="judge" size="s" /> Judge speaks in
+              </label>
+              <select
+                id="room-judge-lang"
+                value={s.judgeLang}
+                onChange={(e) => {
+                  update({ judgeLang: e.target.value as RoomSettings["judgeLang"] });
+                }}
+              >
+                {LANGS.map((l) => (
+                  <option key={l} value={l} lang={l === "pt" ? "pt-BR" : l}>
+                    {LANG_NAME[l]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        ) : (
+          <dl className={styles.rules}>
+            <dt>Word decks</dt>
+            <dd>{s.langs.map((l) => LANG_NAME[l]).join(", ")}</dd>
+            <dt>Time per card</dt>
+            <dd>{secsLabel(s.secs)}</dd>
+            <dt>Play to</dt>
+            <dd>{s.target ? `${String(s.target)} points` : "No limit"}</dd>
+            <dt>Judge speaks in</dt>
+            <dd>{LANG_NAME[s.judgeLang]}</dd>
+          </dl>
+        )}
+        {!room.judge && <p className={styles.note}>No AI judge is set up on the server, so the host decides each turn.</p>}
+
+        {isHost ? (
+          <>
+            <Button
+              variant="primary"
+              size="big"
+              icon="play"
+              disabled={room.players.length < 2}
+              aria-describedby="start-hint"
+              onClick={() => {
+                void attempt(() => start(room.id), onError);
+              }}
+            >
+              {room.phase === "finished" ? "Play again" : "Start the game"}
+            </Button>
+            <p id="start-hint" className={styles.note}>
+              {room.players.length < 2 ? "You need at least 2 players to start." : "Once the game starts, nobody else can join until it's over."}
+            </p>
+          </>
+        ) : (
+          <p className={styles.note}>
+            Waiting for {room.players.find((p) => p.login === room.host)?.name ?? "the host"} to {room.phase === "finished" ? "start a new game" : "start the game"}.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

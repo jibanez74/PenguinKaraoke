@@ -1,0 +1,35 @@
+@layer components {
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    inline-size: min(100%, var(--content-max));
+    margin-inline: auto;
+    padding: var(--space-4) var(--space-4) 0;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: var(--tap);
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    color: var(--color-heading);
+    text-decoration: none;
+
+    img {
+      inline-size: 44px;
+      block-size: 44px;
+    }
+  }
+
+  .extras {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+}

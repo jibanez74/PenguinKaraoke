@@ -43,6 +43,15 @@
     color: var(--color-heading);
   }
 
+  .rooms {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--tap);
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+
   .tagline {
     max-inline-size: 36ch;
     color: var(--color-ink-muted);

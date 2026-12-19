@@ -17,7 +17,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jibanez74/sing-the-word/internal/auth"
 	"github.com/jibanez74/sing-the-word/internal/judge"
+	"github.com/jibanez74/sing-the-word/internal/rooms"
+	"github.com/jibanez74/sing-the-word/web"
 )
 
 func env(key, def string) string {
@@ -47,7 +50,27 @@ func main() {
 		s.tts.APIKey = ""
 	}
 
+	// Players are identified by Tailscale (see internal/auth). DEV_USER and
+	// DEV_USER_HEADER are for local development and tests only.
+	idCfg := auth.Config{DevUser: os.Getenv("DEV_USER"), AllowDevHeader: env("DEV_USER_HEADER", "off") == "on"}
+	if idCfg.DevUser != "" || idCfg.AllowDevHeader {
+		log.Print("development identities are ON: do not expose this server")
+	}
+	identify := func(r *http.Request) (auth.User, bool) { return auth.FromRequest(r, idCfg) }
+
+	deck, err := rooms.LoadDeck(web.DecksJSON)
+	if err != nil {
+		log.Fatal(err)
+	}
+	hub := rooms.NewHub(deck, judgeAdapter{s})
+	go func() {
+		for range time.Tick(time.Minute) {
+			hub.Sweep()
+		}
+	}()
+
 	mux := http.NewServeMux()
+	hub.Routes(mux, identify)
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("POST /api/judge", s.handleJudge)
 	mux.HandleFunc("POST /api/speak", s.handleSpeak)
@@ -56,11 +79,17 @@ func main() {
 	mux.HandleFunc("GET /sitemap.xml", sitemap)
 	mux.Handle("/", spa(env("STATIC_DIR", "web/dist")))
 
-	addr := env("ADDR", ":8080")
+	// Loopback by default: `tailscale serve` connects from this machine, and
+	// nobody else on the network can reach the server directly.
+	addr := env("ADDR", "127.0.0.1:8080")
 	if key == "" {
 		log.Print("OPENAI_API_KEY is not set: the game runs, but the AI judge is off")
 	}
-	log.Printf("Sing the word on http://localhost%s (judge model %s)", addr, s.judge.Model)
+	shown := addr
+	if strings.HasPrefix(shown, ":") {
+		shown = "localhost" + shown
+	}
+	log.Printf("Sing the word on http://%s (judge model %s)", shown, s.judge.Model)
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	srv := &http.Server{Addr: addr, Handler: securityHeaders(compress(logRequests(mux))), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
@@ -264,6 +293,9 @@ type gzipWriter struct {
 
 func compressible(ct string) bool {
 	ct = strings.ToLower(ct)
+	if strings.Contains(ct, "event-stream") {
+		return false // live updates must not be buffered
+	}
 	for _, t := range []string{"text/", "javascript", "json", "xml", "svg"} {
 		if strings.Contains(ct, t) {
 			return true
@@ -297,6 +329,16 @@ func (g *gzipWriter) Write(b []byte) (int, error) {
 		return g.gz.Write(b)
 	}
 	return g.ResponseWriter.Write(b)
+}
+
+// Flush lets streamed responses (Server-Sent Events) through the compressor.
+func (g *gzipWriter) Flush() {
+	if g.gz != nil {
+		_ = g.gz.Flush()
+	}
+	if f, ok := g.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 func (g *gzipWriter) close() {
@@ -342,6 +384,24 @@ func limit(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// judgeAdapter connects the room engine to the OpenAI judge and voice.
+type judgeAdapter struct{ s *server }
+
+func (a judgeAdapter) Available() bool { return a.s.judge.APIKey != "" }
+
+func (a judgeAdapter) Judge(ctx context.Context, r judge.Request) (*judge.Verdict, error) {
+	return judge.Judge(ctx, a.s.judge, r)
+}
+
+func (a judgeAdapter) Speak(ctx context.Context, text string) ([]byte, error) {
+	audio, err := judge.Speak(ctx, a.s.tts, text)
+	if err != nil {
+		return nil, err
+	}
+	defer audio.Close()
+	return io.ReadAll(io.LimitReader(audio, 5<<20))
 }
 
 // loadDotEnv reads KEY=VALUE lines from a .env file, without overriding real env vars.
