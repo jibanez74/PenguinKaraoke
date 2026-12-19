@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sing the word</title>
+<meta name="claude:search" content="A two-player party game in the browser: draw a card with a word, then you have one minute to sing a song that contains that word. It has a flipping word card, a countdown timer with a buzzer, a scoreboard, round history with undo, and word decks in English, Spanish and Portuguese plus your own words. A song-association party game in the spirit of Sing It or Songpop-style word challenges.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#1f3fd1,#0f1d63);--deep:light-dark(#152d9f,#0a1445);--ink:#fff;--mute:light-dark(rgba(255,255,255,.78),rgba(255,255,255,.7));--card:light-dark(#ffd23f,#f5c52c);--cink:#17171a;--pink:#ff4f8b;--soft:light-dark(rgba(255,255,255,.14),rgba(255,255,255,.08));--line:rgba(255,255,255,.22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip;transition:background .4s}
+h1,h2,.word,.score,.secs{font-family:"Bowlby One",Impact,"Arial Black",sans-serif;font-weight:400;line-height:1.05;margin:0}
+button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:14px;min-height:48px;padding:0 22px;color:var(--cink);background:#fff}
+button:disabled{opacity:.4;cursor:default}
+:is(button,input,textarea,select,label):focus-visible{outline:3px solid var(--card);outline-offset:3px}
+.wrap{max-width:1040px;margin:0 auto;padding-inline:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px;padding-block:22px 14px}
+.top h1{font-size:clamp(32px,6vw,48px);color:var(--card)}
+.top p{margin:0;color:var(--mute);max-width:36ch}
+</style>
+<header class="wrap top">
+  <h1>Sing the word</h1>
+  <p>Draw a card. Sing a song with that word in it before the buzzer.</p>
+</header>
+
+<style>
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pl{background:var(--soft);border-radius:20px;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;transition:background .25s,color .25s,transform .25s}
+.pl .nm{font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .tg{grid-column:1;font-size:13px;color:var(--mute)}
+.pl .score{grid-row:1/3;grid-column:2;font-size:clamp(40px,8vw,56px)}
+.pl.on{background:var(--card);color:var(--cink);transform:translateY(-2px)}
+.pl.on .tg{color:#4a4a52}
+</style>
+<section class="wrap board" id="board" aria-label="Scoreboard"></section>
+
+<style>
+.stage{display:grid;justify-items:center;gap:18px;padding-block:22px 30px}
+.turn{font-size:19px;font-weight:700;text-align:center;min-height:1.5em}
+.cw{width:min(100%,560px);aspect-ratio:7/4.4;perspective:1400px}
+.card{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,1.3,.5,1)}
+.card.up{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:26px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 18px 0 rgba(0,0,0,.22);overflow:hidden}
+.back{background:var(--pink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23ffffff' fill-opacity='.22'%3E%3Cpath d='M14 8v22.5a6 6 0 1 0 3 5.2V15l14-3v14.5a6 6 0 1 0 3 5.2V4z'/%3E%3Cpath d='M52 40v18.5a6 6 0 1 0 3 5.2V46h8v-6z'/%3E%3C/g%3E%3C/svg%3E");display:grid;place-items:center;border:6px solid #fff;color:#fff;cursor:pointer}
+.back span{font-family:"Bowlby One",Impact,sans-serif;font-size:clamp(26px,6vw,40px);background:var(--pink);padding:6px 18px;border-radius:14px;text-align:center}
+.front{background:var(--card);color:var(--cink);transform:rotateY(180deg);display:grid;grid-template-rows:auto 1fr auto;padding:18px 22px 0}
+.fh{display:flex;justify-content:space-between;align-items:start;gap:12px;font-size:14px;font-weight:700}
+.lang{background:var(--cink);color:var(--card);border-radius:8px;padding:2px 9px}
+.secs{font-size:clamp(34px,7vw,48px);color:var(--cink);font-variant-numeric:tabular-nums}
+.word{align-self:center;justify-self:center;text-align:center;font-size:84px;white-space:nowrap;max-width:100%;padding-bottom:8px}
+.bar{height:14px;margin:0 -22px;background:rgba(0,0,0,.12)}
+.bar i{display:block;height:100%;width:100%;background:var(--cink);transform-origin:left;transition:background .3s}
+body.hurry .bar i{background:var(--pink)}
+body.hurry .secs{color:var(--pink)}
+body.hurry{background:light-dark(#2a2fb8,#1a1660)}
+.front.done .word{opacity:.35}
+.stamp{position:absolute;inset:auto 0 30%;text-align:center;font-family:"Bowlby One",Impact,sans-serif;font-size:clamp(30px,7vw,52px);color:var(--pink);transform:rotate(-6deg);display:none;text-shadow:0 3px 0 #fff}
+.front.done .stamp{display:block}
+.acts{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:min(100%,560px)}
+.acts button{flex:1 1 140px}
+#draw{background:var(--card);font-size:20px;min-height:60px;flex-basis:100%}
+#got{background:var(--card);font-size:18px;min-height:56px;flex:2 1 200px}
+#miss{background:#fff;min-height:56px}
+.ghost{background:transparent;color:#fff;box-shadow:inset 0 0 0 2px var(--line)}
+.win{display:none;width:min(100%,560px);text-align:center;background:var(--pink);border-radius:22px;padding:22px}
+.win h2{font-size:clamp(30px,6vw,44px)}
+.win p{margin:6px 0 14px}
+.win.on{display:block}
+.hint{font-size:13px;color:var(--mute);text-align:center;margin:0}
+</style>
+<main class="wrap stage" id="stage">
+  <p class="turn" id="turn" aria-live="polite"></p>
+  <div class="cw">
+    <div class="card" id="card">
+      <div class="face back" id="back" role="button" tabindex="0" aria-label="Draw a card"><span>Tap to draw</span></div>
+      <div class="face front" id="front">
+        <div class="fh"><span class="lang" id="lang"></span><span class="secs" id="secs" aria-live="off"></span></div>
+        <div class="word" id="word"></div>
+        <div class="stamp">Time's up!</div>
+        <div class="bar"><i id="bar"></i></div>
+      </div>
+    </div>
+  </div>
+  <div class="win" id="win"><h2 id="winTxt"></h2><p id="winSub"></p><button id="again">Play again</button></div>
+  <div class="acts" id="acts">
+    <button id="draw">Draw a card</button>
+    <button id="got">Sang it! +1</button>
+    <button id="miss">Missed</button>
+    <button id="skip" class="ghost">New word</button>
+    <button id="pause" class="ghost">Pause</button>
+  </div>
+  <p class="hint" id="hint">Space draws a card · the other player judges</p>
+</main>
+
+<style>
+.lower{background:var(--deep);padding-block:28px 40px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px}
+.lower h2{font-size:24px;margin-bottom:12px;color:var(--card)}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:340px;overflow:auto}
+.hist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;background:var(--soft);border-radius:12px;padding:8px 14px}
+.hist b{overflow-wrap:anywhere}
+.hist small{display:block;color:var(--mute);font-size:13px}
+.hist .ok{color:var(--card);font-weight:700}
+.hist .no{color:var(--mute);font-weight:700}
+.empty{color:var(--mute);margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.row button{min-height:44px}
+form{display:grid;gap:16px}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+legend{font-weight:700;margin-bottom:8px;padding:0}
+.names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+input[type=text],textarea,select{font:inherit;font-size:16px;width:100%;border-radius:12px;border:0;padding:10px 12px;color:var(--cink);background:#fff}
+textarea{min-height:84px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;background:var(--soft);cursor:pointer;font-weight:600}
+.chips input{width:18px;height:18px;accent-color:var(--card);margin:0}
+.chips label:has(input:checked){background:var(--card);color:var(--cink)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.two label{display:grid;gap:6px;font-weight:700}
+.note{font-size:13px;color:var(--mute);margin:0}
+</style>
+<section class="lower">
+  <div class="wrap cols">
+    <div>
+      <h2>Rounds</h2>
+      <ul class="hist" id="hist"></ul>
+      <p class="empty" id="noHist">No rounds yet. Draw the first card.</p>
+      <div class="row">
+        <button id="undo" class="ghost">Undo last round</button>
+        <button id="reset" class="ghost">New game</button>
+      </div>
+    </div>
+    <div>
+      <h2 id="setup">Game setup</h2>
+      <form id="form">
+        <fieldset>
+          <legend>Players</legend>
+          <div class="names">
+            <input type="text" id="n0" aria-label="Player 1 name" maxlength="20" autocomplete="off">
+            <input type="text" id="n1" aria-label="Player 2 name" maxlength="20" autocomplete="off">
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Word decks</legend>
+          <div class="chips" id="decks">
+            <label><input type="checkbox" value="en"> English</label>
+            <label><input type="checkbox" value="es"> Español</label>
+            <label><input type="checkbox" value="pt"> Português</label>
+          </div>
+        </fieldset>
+        <div class="two">
+          <label>Time per card
+            <select id="secsSel"><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">1 minute</option><option value="90">90 seconds</option><option value="120">2 minutes</option></select>
+          </label>
+          <label>Play to
+            <select id="target"><option value="5">5 points</option><option value="10">10 points</option><option value="15">15 points</option><option value="20">20 points</option><option value="0">No limit</option></select>
+          </label>
+        </div>
+        <fieldset>
+          <legend><label for="cw">Your own words</label></legend>
+          <textarea id="cw" placeholder="One per line or separated by commas"></textarea>
+          <p class="note">These get shuffled in with the decks you picked. Leave every deck unticked to play with only your words.</p>
+        </fieldset>
+        <div class="chips"><label><input type="checkbox" id="sound"> Sounds (ticks and buzzer)</label></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const DECKS={
+en:"love,heart,night,rain,fire,dance,baby,home,sun,moon,money,dream,sky,road,tonight,forever,crazy,kiss,party,star,ocean,summer,blue,gold,river,train,phone,car,angel,heaven,world,time,eyes,hands,light,island,freedom,coffee,whiskey,Tuesday,California,radio,guitar,rose,diamond,window,mirror,fly,run,hold,cry,smile,lonely,beautiful,yesterday,tomorrow,morning,midnight,highway,city,street,rock,thunder,storm,snow,winter,goodbye,hello,sorry,remember,wild,free,young,king,queen,boy,girl,mama,daddy,friend,lover,stranger,ghost,devil,bird,horse,dog,cat,butterfly,cherry,sugar,honey,wine,dollar,church,school,doctor,mountain,beach,boat,wave,paradise,magic,hero,secret,lie,truth,shine,burn,fall,breathe,red,yellow,purple,feeling,happy,alone,together,shadow,wings,bridge,letter,smoke,ice,sweet,bad,million,birthday,Sunday,Friday,rainbow,highway,crown,fool,believe,ride,walk,sing,music,song".split(","),
+es:"amor,corazón,noche,luna,sol,bailar,fuego,cielo,mar,playa,vida,beso,lágrimas,tiempo,mujer,ojos,boca,calle,ciudad,sueño,loco,fiesta,guitarra,canción,flor,rosa,lluvia,viento,mañana,siempre,nunca,dinero,isla,caballo,camino,estrella,verano,rey,reina,ángel,diablo,café,ron,tequila,perro,casa,niña,mamá,papá,mundo,libre,alma,piel,dolor,olvidar,recuerdo,adiós,vuelve,morena,bonita,salsa,tambor,río,montaña,primavera,rojo,azul,negro,oro,teléfono,carro,radio,cama,besos,quiero,mentira,verdad,cariño,triste,feliz,llorar,cantar,soñar,volar,palomas,corazones,veneno,tequila,botella,bandera,pueblo,tierra,coco,campo,cumbia,reggaetón,bachata,perdón,locura,despacio,caliente,frío,veinte,mil,amigo,enamorado,celos,hielo,luz,oscuridad,ventana,puerta,domingo,sábado,juntos,solo".split(","),
+pt:"amor,coração,saudade,noite,lua,sol,mar,praia,samba,carnaval,beijo,dançar,menina,morena,chuva,céu,estrela,rio,flor,cidade,vida,sonho,tempo,olhar,mulher,paixão,felicidade,tristeza,alegria,festa,violão,verão,garota,Bahia,janeiro,mãe,pai,casa,caminho,vento,fogo,terra,mundo,liberdade,dinheiro,carro,cerveja,café,cachaça,lágrima,sorriso,boca,olhos,mão,dia,amanhã,sempre,nunca,adeus,volta,preto,branco,azul,amarelo,verde,ouro,rei,rainha,anjo,gato,cachorro,passarinho,borboleta,coqueiro,balanço,swing,canção,cantar,chorar,sozinho,juntinho,barco,onda,areia,favela,sertão,forró,pandeiro,tambor,luar,madrugada,domingo,sábado,quero,beleza,bonita,meu bem,mentira,verdade,ciúme,abraço,saudades,Brasil,carinho,pele,leão,tigre,doce,mel,frio,calor,coração partido,trem,estrada,lembrança".split(",")
+};
+const LANG={en:"English",es:"Español",pt:"Português",me:"Your words"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const KEY="singword.v1";
+const fresh=()=>({names:["Player 1","Player 2"],scores:[0,0],turn:0,langs:["en"],secs:60,target:10,custom:"",sound:true,phase:"idle",word:"",wl:"",left:0,endsAt:0,skip:false,used:[],hist:[],winner:-1});
+let S=fresh(),raf=0,lastTick=-1,ac=null;
+
+/* ---------- sound ---------- */
+function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume()}catch(e){ac=null}}
+function tone(f,d,type="sine",v=.18,at=0){
+  if(!S.sound||!ac)return;
+  try{const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)}catch(e){}
+}
+const tick=()=>tone(1200,.06,"square",.08);
+const buzz=()=>{tone(150,.8,"sawtooth",.22);tone(155,.8,"sawtooth",.18)};
+const ding=()=>{tone(880,.25,"sine",.2);tone(1320,.45,"sine",.18,.12)};
+const flip=()=>tone(520,.08,"triangle",.12);
+
+/* ---------- deck ---------- */
+const customList=()=>S.custom.split(/[\n,]+/).map(w=>w.trim()).filter(Boolean).slice(0,500);
+function pool(){
+  let p=[];S.langs.forEach(l=>DECKS[l]&&DECKS[l].forEach(w=>p.push([w,l])));
+  customList().forEach(w=>p.push([w,"me"]));
+  if(!p.length)DECKS.en.forEach(w=>p.push([w,"en"]));
+  const seen=new Set();return p.filter(([w,l])=>{const k=l+":"+w.toLowerCase();return seen.has(k)?false:(seen.add(k),true)});
+}
+function pick(){
+  const p=pool();let left=p.filter(([w,l])=>!S.used.includes(l+":"+w)&&w!==S.word);
+  if(!left.length){S.used=[];left=p.filter(([w])=>w!==S.word);if(!left.length)left=p}
+  const [w,l]=left[Math.floor(Math.random()*left.length)];
+  S.used.push(l+":"+w);S.word=w;S.wl=l;
+}
+
+/* ---------- game flow ---------- */
+function draw(){
+  if(S.phase!=="idle")return;
+  audio();pick();flip();
+  S.phase="run";S.skip=false;S.endsAt=Date.now()+S.secs*1000;lastTick=-1;
+  render();loop();
+}
+function verdict(ok){
+  if(!["run","pause","up"].includes(S.phase))return;
+  cancelAnimationFrame(raf);
+  if(ok){S.scores[S.turn]++;ding()}
+  S.hist.unshift({p:S.turn,w:S.word,l:S.wl,ok});S.hist=S.hist.slice(0,200);
+  if(ok&&S.target&&S.scores[S.turn]>=S.target){S.phase="won";S.winner=S.turn}
+  else{S.turn=S.turn?0:1;S.phase="idle"}
+  render();
+}
+function skip(){
+  if(S.phase!=="run"&&S.phase!=="pause"||S.skip)return;
+  pick();S.skip=true;flip();render();
+}
+function pause(){
+  if(S.phase==="run"){S.left=Math.max(0,S.endsAt-Date.now());S.phase="pause";cancelAnimationFrame(raf)}
+  else if(S.phase==="pause"){audio();S.endsAt=Date.now()+S.left;S.phase="run";loop()}
+  render();
+}
+function timeUp(){S.phase="up";S.left=0;buzz();render()}
+function undo(){
+  const h=S.hist.shift();if(!h)return;
+  cancelAnimationFrame(raf);
+  if(h.ok)S.scores[h.p]=Math.max(0,S.scores[h.p]-1);
+  S.turn=h.p;S.phase="idle";S.winner=-1;render();
+}
+function newGame(){
+  cancelAnimationFrame(raf);
+  Object.assign(S,{scores:[0,0],turn:0,phase:"idle",word:"",wl:"",hist:[],winner:-1,used:[]});
+  render();
+}
+
+function loop(){
+  cancelAnimationFrame(raf);
+  const step=()=>{
+    if(S.phase!=="run")return;
+    const ms=S.endsAt-Date.now();
+    if(ms<=0){showTime(0);timeUp();return}
+    showTime(ms);
+    const s=Math.ceil(ms/1000);
+    if(s<=5&&s!==lastTick){lastTick=s;tick()}
+    raf=requestAnimationFrame(step);
+  };
+  raf=requestAnimationFrame(step);
+}
+function showTime(ms){
+  const s=Math.ceil(ms/1000);
+  $("secs").textContent=s>=60?Math.floor(s/60)+":"+String(s%60).padStart(2,"0"):String(s);
+  $("bar").style.transform="scaleX("+Math.max(0,ms/(S.secs*1000))+")";
+  document.body.classList.toggle("hurry",ms>0&&ms<=10000&&S.phase==="run");
+}
+
+/* ---------- view ---------- */
+function fitWord(){
+  const w=$("word"),box=w.parentElement;let size=Math.min(96,box.clientWidth/5.2);
+  w.style.fontSize=size+"px";
+  while(w.scrollWidth>box.clientWidth-44&&size>22){size-=3;w.style.fontSize=size+"px"}
+}
+function render(){
+  const P=S.phase,n=S.names.map((x,i)=>x.trim()||"Player "+(i+1)),cur=n[S.turn];
+  $("board").innerHTML=n.map((x,i)=>`<div class="pl${i===S.turn&&P!=="won"?" on":""}"><span class="nm">${esc(x)}</span><span class="tg">${i===S.turn&&P!=="won"?"Singing now":"Judging"}</span><span class="score">${S.scores[i]}</span></div>`).join("");
+  $("turn").textContent=P==="won"?"":P==="idle"?cur+", you're up. Draw a card.":P==="up"?"Buzzer! Did "+cur+" sing a line in time?":P==="pause"?"Paused":cur+", sing a song with this word";
+  const shown=P!=="idle"&&P!=="won"||P==="won"&&S.word;
+  $("card").classList.toggle("up",!!shown&&P!=="won"?true:P==="won");
+  $("word").textContent=S.word;$("lang").textContent=LANG[S.wl]||"";
+  $("front").classList.toggle("done",P==="up");
+  if(P==="idle"||P==="won"){$("secs").textContent="";$("bar").style.transform="scaleX(1)";document.body.classList.remove("hurry")}
+  if(P==="pause")showTime(S.left),document.body.classList.remove("hurry");
+  if(P==="up")showTime(0);
+  $("draw").hidden=P!=="idle";
+  $("got").hidden=$("miss").hidden=!["run","pause","up"].includes(P);
+  $("got").textContent=P==="up"?"Sang it in time +1":"Sang it! +1";
+  $("skip").hidden=$("pause").hidden=!["run","pause"].includes(P);
+  $("skip").disabled=S.skip;$("skip").textContent=S.skip?"New word used":"New word";
+  $("pause").textContent=P==="pause"?"Resume":"Pause";
+  $("hint").textContent=P==="idle"?"Space draws a card · the other player judges":P==="won"?"":"One free new word per turn · sing at least one line with the word in it";
+  $("win").classList.toggle("on",P==="won");$("acts").hidden=P==="won";
+  if(P==="won"){$("winTxt").textContent=n[S.winner]+" wins!";$("winSub").textContent=S.scores.map((s,i)=>n[i]+" "+s).join("  ·  ")}
+  $("hist").innerHTML=S.hist.map(h=>`<li><span><b>${esc(h.w)}</b><small>${esc(n[h.p])} · ${esc(LANG[h.l]||"")}</small></span><span class="${h.ok?"ok":"no"}">${h.ok?"+1":"Missed"}</span></li>`).join("");
+  $("noHist").hidden=S.hist.length>0;$("undo").disabled=!S.hist.length;
+  if(shown)requestAnimationFrame(fitWord);
+  save();
+}
+function syncForm(){
+  $("n0").value=S.names[0];$("n1").value=S.names[1];
+  document.querySelectorAll("#decks input").forEach(c=>c.checked=S.langs.includes(c.value));
+  $("secsSel").value=String(S.secs);$("target").value=String(S.target);$("cw").value=S.custom;$("sound").checked=S.sound;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({names:S.names,langs:S.langs,secs:S.secs,target:S.target,custom:S.custom,sound:S.sound}))}catch(e){}}
+
+/* ---------- events ---------- */
+$("draw").addEventListener("click",draw);
+$("back").addEventListener("click",draw);
+$("back").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();draw()}});
+$("got").addEventListener("click",()=>verdict(true));
+$("miss").addEventListener("click",()=>verdict(false));
+$("skip").addEventListener("click",skip);
+$("pause").addEventListener("click",pause);
+$("undo").addEventListener("click",undo);
+$("reset").addEventListener("click",newGame);
+$("again").addEventListener("click",newGame);
+$("form").addEventListener("submit",e=>e.preventDefault());
+[0,1].forEach(i=>$("n"+i).addEventListener("input",e=>{S.names[i]=e.target.value;render()}));
+$("decks").addEventListener("change",()=>{S.langs=[...document.querySelectorAll("#decks input:checked")].map(c=>c.value);S.used=[];save()});
+$("secsSel").addEventListener("change",e=>{S.secs=+e.target.value;save()});
+$("target").addEventListener("change",e=>{S.target=+e.target.value;save()});
+$("cw").addEventListener("input",e=>{S.custom=e.target.value;save()});
+$("sound").addEventListener("change",e=>{S.sound=e.target.checked;save()});
+addEventListener("keydown",e=>{
+  if(e.target.closest("input,textarea,select,button"))return;
+  if(e.key===" "&&S.phase==="idle"){e.preventDefault();draw()}
+});
+addEventListener("resize",()=>{if(S.word)fitWord()});
+
+/* ---------- boot ---------- */
+const snap=()=>({...S,phase:S.phase==="run"?"pause":S.phase,left:S.phase==="run"?Math.max(0,S.endsAt-Date.now()):S.left});
+function start(d){
+  try{const p=JSON.parse(localStorage.getItem(KEY)||"null");if(p)Object.assign(S,p)}catch(e){}
+  if(d&&d.state&&Array.isArray(d.state.scores))Object.assign(S,d.state);
+  syncForm();render();
+}
+window.claude?.hot?.snapshot?.(()=>({state:snap()}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
