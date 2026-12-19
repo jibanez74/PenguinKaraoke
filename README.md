@@ -1,14 +1,49 @@
 # Sing the word
 
-A two-player party game: draw a card with a word, then you have one minute to sing a song that contains it.
+A two-player party game in the spirit of Grab the Mic: draw a card with a word, then sing a song that has that word in it before the timer runs out. An AI judge listens to you sing, rules on it out loud, and keeps score.
 
-## Status
+## How a turn works
 
-`index.html` is the playable prototype (no build step, open it in a browser): word card, countdown with buzzer, scoreboard, round history with undo, English / Español / Português decks and custom words.
+1. The singer draws a card. The timer starts and the browser starts recording.
+2. The singer sings, then taps **Done, judge me** (or the buzzer goes off).
+3. The clip goes to **GPT-6.3 Astra**, which listens to the audio directly (no separate transcription step) and checks three things: did they actually sing, is the word in the lyrics, and is it a real song.
+4. The judge announces the verdict out loud, names the song if it knows it, and awards the point.
+5. If you disagree, **Overrule** flips the call. If the judge is off or unreachable, you judge each other with **Sang it / Missed**.
 
-## Planned: AI voice judge
+Other features: English, Spanish and Portuguese word decks plus your own words, one free "new word" per turn, pause, play-to-N-points, round history with undo. Scores survive a page refresh.
 
-- Browser records the sung clip (MediaRecorder).
-- Local Whisper (whisper.cpp) transcribes it.
-- GPT-6.3 Astra (OpenAI API) rules on it: did the clip contain the word, and is it a real song?
-- The judge announces the verdict out loud (text-to-speech).
+## Stack
+
+- **Go** server (standard library only): serves the app, sends clips to the OpenAI Responses API as inline `input_audio`, and proxies text-to-speech so the API key never reaches the browser.
+- **React + TypeScript + Vite** front end, recording with `MediaRecorder`.
+- **Judge:** `gpt-6.3-astra` with a strict JSON-schema verdict. **Voice:** OpenAI TTS, falling back to the browser's built-in voice.
+
+## Run it
+
+Requires Go 1.24+ and Node 20+.
+
+```sh
+cp .env.example .env      # add your OPENAI_API_KEY
+make run                  # builds everything, serves on http://localhost:8080
+```
+
+Development with hot reload: `make dev-server` in one terminal, `make dev-web` in another, then open http://localhost:5173.
+
+Tests: `make test`.
+
+## Playing on a phone or TV
+
+Browsers only allow the microphone on `localhost` or over HTTPS. To play from a phone on your network, put the server behind HTTPS, for example `tailscale serve 8080` or a Caddy reverse proxy. Without HTTPS the game still works; you just judge each other.
+
+## Cost
+
+Audio counts as roughly 1,200 input tokens per minute, so a one-minute turn costs about a cent at current GPT-6.3 Astra pricing, plus a short TTS line.
+
+## Layout
+
+```
+cmd/server/       Go HTTP server
+internal/judge/   GPT-6.3 Astra judge + TTS client (with tests)
+web/              React app
+prototype/        The original single-file version (no judge, opens in any browser)
+```
