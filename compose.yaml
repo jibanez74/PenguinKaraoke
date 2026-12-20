@@ -15,8 +15,14 @@ services:
     hostname: ${TS_HOSTNAME:-penguin-karaoke}
     environment:
       TS_AUTHKEY: ${TS_AUTHKEY:-}
+      # Use the key only to join the first time; after that the saved state
+      # (the volume below) keeps the machine signed in.
+      TS_AUTH_ONCE: "true"
       TS_HOSTNAME: ${TS_HOSTNAME:-penguin-karaoke}
       TS_STATE_DIR: /var/lib/tailscale
+      # Where the `tailscale` command looks by default, so
+      # `docker compose exec tailscale tailscale serve status` works.
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
       TS_SERVE_CONFIG: /config/serve.json
       TS_ENABLE_HEALTH_CHECK: "true"
       TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
