@@ -56,6 +56,8 @@ Put only `tailscale serve` in front of the server. Another proxy on the same mac
 Requires **Go 1.27+** and **Node 20+**.
 
 ```sh
+git clone https://github.com/jibanez74/PenguinKaraoke.git
+cd PenguinKaraoke
 cp .env.example .env      # add your OPENAI_API_KEY
 make run                  # builds everything, serves on http://localhost:8080
 ```

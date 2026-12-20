@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jibanez74/sing-the-word/internal/auth"
-	"github.com/jibanez74/sing-the-word/internal/judge"
+	"github.com/jibanez74/PenguinKaraoke/internal/auth"
+	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 )
 
 // Routes registers the multiplayer API. identify returns the signed-in user.

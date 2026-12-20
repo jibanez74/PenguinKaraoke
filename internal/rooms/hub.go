@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jibanez74/sing-the-word/internal/auth"
-	"github.com/jibanez74/sing-the-word/internal/judge"
+	"github.com/jibanez74/PenguinKaraoke/internal/auth"
+	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 )
 
 // Phases of a room.

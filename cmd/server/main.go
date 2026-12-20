@@ -17,11 +17,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jibanez74/sing-the-word/internal/auth"
-	"github.com/jibanez74/sing-the-word/internal/errorpage"
-	"github.com/jibanez74/sing-the-word/internal/judge"
-	"github.com/jibanez74/sing-the-word/internal/rooms"
-	"github.com/jibanez74/sing-the-word/web"
+	"github.com/jibanez74/PenguinKaraoke/internal/auth"
+	"github.com/jibanez74/PenguinKaraoke/internal/errorpage"
+	"github.com/jibanez74/PenguinKaraoke/internal/judge"
+	"github.com/jibanez74/PenguinKaraoke/internal/rooms"
+	"github.com/jibanez74/PenguinKaraoke/web"
 )
 
 func env(key, def string) string {

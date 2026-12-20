@@ -1,4 +1,4 @@
-module github.com/jibanez74/sing-the-word
+module github.com/jibanez74/PenguinKaraoke
 
 go 1.27.0
 

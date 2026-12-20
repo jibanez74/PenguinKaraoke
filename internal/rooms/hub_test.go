@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jibanez74/sing-the-word/internal/auth"
-	"github.com/jibanez74/sing-the-word/internal/judge"
-	"github.com/jibanez74/sing-the-word/web"
+	"github.com/jibanez74/PenguinKaraoke/internal/auth"
+	"github.com/jibanez74/PenguinKaraoke/internal/judge"
+	"github.com/jibanez74/PenguinKaraoke/web"
 )
 
 type fakeJudge struct {
