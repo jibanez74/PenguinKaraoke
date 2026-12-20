@@ -9,6 +9,7 @@ It runs on your own machine and is played over **Tailscale**. Everyone signs in 
 - [Features](#features)
 - [How to play](#how-to-play)
 - [Multiplayer rooms](#multiplayer-rooms)
+- [Signing in with Tailscale](#signing-in-with-tailscale)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [Playing on a phone or TV](#playing-on-a-phone-or-tv) (including installing it)
@@ -75,7 +76,7 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 
 ## Multiplayer rooms
 
-- **Sign-in is Tailscale.** No accounts or passwords: `tailscale serve` tells the app who each visitor is (see [Identity and security](#identity-and-security)).
+- **Sign-in is Tailscale.** There are no accounts or passwords: `tailscale serve` tells the app who each visitor is. See [Signing in with Tailscale](#signing-in-with-tailscale) to set it up.
 - **Dashboard** (`/`): every room on the server, live. Rooms waiting for players and finished rooms can be joined; rooms mid-game are locked but can be watched. Anyone can start a room.
 - **Host**: whoever creates the room. Only the host changes the rules (word decks, time per card, target score, the judge's language) and starts the game, which needs at least 2 players.
 - **Languages, for the room or per player**: the host's word decks (English, Español, Português: one or any mix) apply to everyone, and each player can pick their own for their own turns instead, for example Português for one player and Español for another. Everyone sees each player's choice in the lobby.
@@ -86,6 +87,56 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 - If no AI judge is configured (or it fails on a turn), the host decides that turn.
 
 Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. The server allows 100 rooms at a time, and each person can start up to 5. A leaderboard of past games is on the [roadmap](#roadmap).
+
+## Signing in with Tailscale
+
+The game has no accounts and no passwords. You're signed in by being on the Tailscale network (the "tailnet"): Tailscale Serve tells the game who you are, and your name and photo come from the account you use for Tailscale (Google, Apple, Microsoft, GitHub and so on). The one-device game needs none of this.
+
+### 1. Set up the server (once)
+
+On the computer that runs the game:
+
+1. Install [Tailscale](https://tailscale.com/download) and sign in with your own account.
+2. Start the game: `make run`. It listens on `127.0.0.1:8080`, so only Serve can reach it.
+3. Put it on your tailnet with HTTPS:
+
+   ```sh
+   tailscale serve --bg 8080
+   ```
+
+   The first time, if your tailnet doesn't have HTTPS certificates turned on yet, the command opens a page that turns them on for you. `--bg` keeps the game served in the background, including after a restart, until you turn it off.
+4. Run `tailscale serve status` to see the game's address. It looks like `https://<machine>.<tailnet>.ts.net`, and it's the address everyone uses.
+
+To stop serving, run `tailscale serve reset`.
+
+### 2. Let people in
+
+Each player needs a free Tailscale account and one of these:
+
+| | Invite them to your tailnet | Share only the game's computer |
+|---|---|---|
+| Best for | Family and housemates who play often | Friends who come over now and then |
+| What they can reach | Every device in your tailnet, unless your access rules limit it | Only the game's computer |
+| How | Admin console, **Users**, **Invite users** | Admin console, **Machines**, the computer's **⋯** menu, **Share**, then send them the link |
+| Note | They count as a user on your Tailscale plan | They accept the link from their own Tailscale account. Unused links expire after 30 days |
+
+Both ways sign players in. If you use [access controls](https://tailscale.com/kb/1018/acls), allow players to reach the game's computer on port 443.
+
+### 3. On each player's phone
+
+1. Install the Tailscale app, sign in with the account you invited or shared with, and turn it on.
+2. Open the `https://<machine>.<tailnet>.ts.net` address. You're signed in: the dashboard shows your name and photo.
+3. Optional: put the game on your home screen (see [Install it on your home screen](#install-it-on-your-home-screen)).
+
+Keep the Tailscale app on while you play. The game needs it to reach the server.
+
+### If it doesn't sign you in
+
+| What you see | Why | What to do |
+|---|---|---|
+| **Sign in with Tailscale** | The game was opened at another address (`localhost`, an IP address or a local hostname), so Serve didn't pass along who you are. Or the device has a [Tailscale tag](https://tailscale.com/kb/1068/tags), and tagged devices get no identity | Open the `.ts.net` address on a personal (not tagged) device |
+| **Can't reach the game server** | The Tailscale app is off on the phone, or the server isn't running | Turn Tailscale on. On the server, check `make run` and `tailscale serve status` |
+| The browser can't open the address at all | The phone isn't on your tailnet yet, or the share hasn't been accepted | Accept the invite or share link, and sign in to the Tailscale app with that same account |
 
 ### Identity and security
 
