@@ -1,4 +1,4 @@
-.PHONY: build web server run dev-server dev-web test a11y e2e lint lint-go
+.PHONY: build web server run dev-server dev-web test a11y e2e lint lint-go docker-up docker-down docker-logs
 
 build: web server
 
@@ -31,6 +31,16 @@ lint:
 
 lint-go:
 	golangci-lint run ./...
+
+# Docker Compose: the game plus a Tailscale container (see compose.yaml).
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-logs:
+	docker compose logs -f
 
 # Four simulated players play a room against a stand-in judge.
 e2e:

@@ -1,0 +1,79 @@
+# Penguin Karaoke on Docker Compose: the game plus a Tailscale container.
+#
+#   cp .env.example .env    # set TS_AUTHKEY (and OPENAI_API_KEY for the judge)
+#   docker compose up -d --build
+#
+# Then open https://penguin-karaoke.<your-tailnet>.ts.net on any device in
+# your tailnet. See "Run it with Docker Compose" in the README.
+name: penguin-karaoke
+
+services:
+  # Joins your tailnet as its own machine and serves the game over HTTPS with
+  # Tailscale Serve, which adds each visitor's identity (sign-in).
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_HOSTNAME:-penguin-karaoke}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-penguin-karaoke}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
+    configs:
+      - source: serve
+        target: /config/serve.json
+    volumes:
+      # Keeps the machine's identity: without it, each restart is a new machine.
+      - tailscale-state:/var/lib/tailscale
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9002/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    restart: unless-stopped
+
+  game:
+    build: .
+    image: penguin-karaoke
+    # Shares the Tailscale container's network, so Serve reaches the game over
+    # loopback (the only place the game trusts identity headers from) and
+    # nothing else can reach it at all: no ports are published.
+    network_mode: service:tailscale
+    depends_on:
+      tailscale:
+        condition: service_healthy
+    environment:
+      ADDR: 127.0.0.1:8080
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      JUDGE_MODEL: ${JUDGE_MODEL:-}
+      JUDGE_EFFORT: ${JUDGE_EFFORT:-}
+      TTS: ${TTS:-}
+      TTS_MODEL: ${TTS_MODEL:-}
+      TTS_VOICE: ${TTS_VOICE:-}
+    read_only: true
+    tmpfs:
+      - /tmp # large uploads spill here while being read
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+configs:
+  serve:
+    # Tailscale fills in ${TS_CERT_DOMAIN} (the machine's .ts.net name) when
+    # it starts; $$ stops Compose from trying to fill it in first.
+    content: |
+      {
+        "TCP": { "443": { "HTTPS": true } },
+        "Web": {
+          "$${TS_CERT_DOMAIN}:443": {
+            "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
+          }
+        },
+        "AllowFunnel": { "$${TS_CERT_DOMAIN}:443": false }
+      }
+
+volumes:
+  tailscale-state:

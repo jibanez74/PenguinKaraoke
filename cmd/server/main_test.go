@@ -223,3 +223,30 @@ func TestFrontEndSource(t *testing.T) {
 		t.Errorf("/.keep was served as an empty file")
 	}
 }
+
+func TestHealthcheck(t *testing.T) {
+	ok := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/health" || !ok {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("ADDR", strings.TrimPrefix(srv.URL, "http://"))
+	if got := healthcheck(); got != 0 {
+		t.Errorf("healthy server: exit %d", got)
+	}
+	ok = false
+	if got := healthcheck(); got != 1 {
+		t.Errorf("unhealthy server: exit %d", got)
+	}
+	srv.Close()
+	if got := healthcheck(); got != 1 {
+		t.Errorf("no server: exit %d", got)
+	}
+	// ":port" listens everywhere; the check calls it over loopback.
+	t.Setenv("ADDR", ":9")
+	if localURL() != "http://127.0.0.1:9" {
+		t.Errorf("localURL for :9 = %s", localURL())
+	}
+}

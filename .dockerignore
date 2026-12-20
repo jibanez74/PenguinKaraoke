@@ -1,0 +1,16 @@
+# Only what the image build needs; never secrets.
+.env
+.env.*
+!.env.example
+.git
+.claude
+bin/
+**/node_modules
+web/dist/*
+!web/dist/.keep
+web/dist-ssr
+web/test-results
+web/playwright-report
+prototype/
+*.bundle
+*.log

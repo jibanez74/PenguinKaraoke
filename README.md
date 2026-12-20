@@ -12,6 +12,7 @@ It runs on your own machine and is played over **Tailscale**. Everyone signs in 
 - [Signing in with Tailscale](#signing-in-with-tailscale)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
+- [Run it with Docker Compose](#run-it-with-docker-compose)
 - [Playing on a phone or TV](#playing-on-a-phone-or-tv) (including installing it)
 - [Development](#development)
 - [How it's built](#how-its-built)
@@ -178,6 +179,42 @@ Set in `.env` or the environment (real environment variables win).
 | `DEV_USER` | (none) | **Development only.** Identity for requests that don't come through Serve, as `login` or `login\|Name`. |
 | `DEV_USER_HEADER` | `off` | **Development and tests only.** `on` lets an `X-Dev-User: login\|Name` header pick the identity. Never on a shared network. |
 
+## Run it with Docker Compose
+
+Compose runs two containers: the game, and a Tailscale container that puts it on your tailnet at `https://penguin-karaoke.<tailnet>.ts.net`. Nothing is installed on the host apart from Docker, and no ports are opened on it.
+
+1. **Turn on HTTPS for your tailnet**, if you haven't already: in the Tailscale admin console's **DNS** page, enable **HTTPS Certificates**. Serve needs it, and inside a container there's no prompt to turn it on for you.
+2. **Get an auth key.** In the Tailscale admin console, go to **Settings**, **Keys**, **Generate auth key**. A one-off key is enough. Leave **Ephemeral** off, or the game's machine disappears from your tailnet when it stops. If your tailnet requires device approval, turn on **Pre-approved**.
+3. **Set up `.env`:**
+
+   ```sh
+   cp .env.example .env     # set TS_AUTHKEY, and OPENAI_API_KEY for the AI judge
+   ```
+
+4. **Start it:**
+
+   ```sh
+   make docker-up           # docker compose up -d --build
+   ```
+
+   The first build takes a few minutes. After that, `make docker-logs` follows the logs and `make docker-down` stops it.
+5. **Keep it signed in.** The key is only used the first time: the Tailscale container saves its login in a Docker volume (`tailscale-state`). Machines still have to sign in again every few months (180 days by default), so in the admin console go to **Machines**, open the game machine's **⋯** menu and choose **Disable key expiry**.
+6. **Let people in** and play, exactly as in [Signing in with Tailscale](#signing-in-with-tailscale): players open `https://penguin-karaoke.<tailnet>.ts.net`.
+
+To use another name, set `TS_HOSTNAME` in `.env` before the first start.
+
+**How it fits together**
+
+- **Sign-in still comes from Tailscale Serve, over loopback.** The game container shares the Tailscale container's network (`network_mode: service:tailscale`), so Serve reaches the game at `127.0.0.1:8080`, the only place the game trusts identity headers from. The Serve setup is written into `compose.yaml`, so there's nothing to run by hand.
+- **The image is just the binary.** `Dockerfile` has three steps:
+  - It builds the React app with Node, on Debian.
+  - It compiles the server with the official Debian-based Go image. Alpine isn't used, because the Go project doesn't officially support that variant.
+  - It copies the result onto [distroless static](https://github.com/GoogleContainerTools/distroless), which is about 2 MB, with no shell and no libc, and runs as a non-root user.
+
+  The server is built with `CGO_ENABLED=0`, so it's a fully static Go program, and the C library underneath makes no difference to its speed.
+- **Locked down:** the game container's filesystem is read-only, it runs with no Linux capabilities, and it publishes no ports. Both containers have health checks. The game's is `penguin-karaoke healthcheck`, since the image has no curl.
+- **Other computers:** for a Raspberry Pi, build on your laptop with `docker buildx build --platform linux/arm64 -t penguin-karaoke .`. Node and Go run natively, and Go cross-compiles.
+
 ## Playing on a phone or TV
 
 Browsers only allow the microphone on `localhost` or over HTTPS, and rooms need Tailscale identity, so run it behind Tailscale Serve:
@@ -313,6 +350,8 @@ internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
 internal/errorpage/   The server's own error pages (500, 503, 404) and panic recovery (+ tests)
 internal/httpx/       Shared HTTP helpers: JSON answers and errors, reading JSON bodies and recordings (+ tests)
 internal/strutil/     Shortening text without splitting accented letters (+ tests)
+Dockerfile            The image: Node and Go build steps, then the binary on distroless
+compose.yaml          The game plus a Tailscale container (Serve, sign-in, HTTPS)
 web/decks.go          Lets the Go server read the shared word decks
 web/dist.go           Compiles the built front end into the server binary
 web/src/data/         Word decks (shared by browser and server)
@@ -350,7 +389,6 @@ Planned but not built yet:
 - **SQLite:** a leaderboard of past games and players, and the word decks moved into a database you can edit.
 - **Cheaper judging:** local Whisper (whisper.cpp) to turn the singing into text, judged with a ChatGPT subscription instead of per-call API pricing, and Piper for the judge's voice. The current API judge stays as a backup setting.
 - **The official OpenAI Go SDK** (`github.com/openai/openai-go`) instead of raw HTTP calls.
-- **Docker Compose:** the single binary in a small image, with a Tailscale container beside it that shares its network. Serve keeps reaching the game over loopback inside that shared network, so sign-in keeps working the same way.
 
 Known limits today:
 

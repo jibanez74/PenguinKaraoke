@@ -44,8 +44,41 @@ func init() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
+// listenAddr is where the server listens: loopback by default, because
+// `tailscale serve` connects from the same machine and nobody else on the
+// network should reach the server directly.
+func listenAddr() string { return env("ADDR", "127.0.0.1:8080") }
+
+// localURL is how to reach the server from this machine: ":8080" means
+// every interface, and loopback is one of them.
+func localURL() string {
+	addr := listenAddr()
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	return "http://" + addr
+}
+
+// healthcheck is `penguin-karaoke healthcheck`, for Docker: the image has no
+// shell or curl. It exits 0 when the running server answers /api/health.
+func healthcheck() int {
+	c := http.Client{Timeout: 3 * time.Second}
+	res, err := c.Get(localURL() + "/api/health")
+	if err != nil {
+		return 1
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
 func main() {
 	loadDotEnv(".env")
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	base := env("OPENAI_BASE_URL", "https://api.openai.com/v1")
 	key := os.Getenv("OPENAI_API_KEY")
 	s := &server{
@@ -89,18 +122,11 @@ func main() {
 	mux.Handle("GET "+errorpage.Prefix, errorpage.Assets())
 	mux.Handle("/", spa(frontEnd()))
 
-	// Loopback by default: `tailscale serve` connects from this machine, and
-	// nobody else on the network can reach the server directly.
-	addr := env("ADDR", "127.0.0.1:8080")
 	if key == "" {
 		log.Print("OPENAI_API_KEY is not set: the game runs, but the AI judge is off")
 	}
-	shown := addr
-	if strings.HasPrefix(shown, ":") {
-		shown = "localhost" + shown
-	}
-	log.Printf("Sing the word on http://%s (judge model %s)", shown, s.judge.Model)
-	srv := &http.Server{Addr: addr, Handler: securityHeaders(errorpage.Recover(compress(logRequests(mux)))), ReadHeaderTimeout: 10 * time.Second}
+	log.Printf("Sing the word on %s (judge model %s)", localURL(), s.judge.Model)
+	srv := &http.Server{Addr: listenAddr(), Handler: securityHeaders(errorpage.Recover(compress(logRequests(mux)))), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
