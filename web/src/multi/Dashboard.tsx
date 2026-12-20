@@ -2,8 +2,8 @@ import { useActionState, useEffect, useEffectEvent, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Announcer } from "../components/Announcer";
 import { Avatar } from "../components/Avatar";
-import { Button } from "../components/Button";
 import { HowToPlay } from "../components/HowToPlay";
+import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { InstallPanel } from "../components/InstallPanel";
 import { SiteHeader } from "../components/SiteHeader";
@@ -97,23 +97,15 @@ export function Dashboard() {
         {user === undefined && <p className={styles.note}>Checking who you are…</p>}
 
         {user === null && unreachable && (
-          <section className={styles.panel} aria-labelledby="offline-title">
-            <h2 id="offline-title" className={styles.h2}>
-              <Icon name="players" size="s" /> {online ? "Can't reach the game server" : "You're offline"}
-            </h2>
+          <ErrorState compact word="Offline" title={online ? "Can't reach the game server" : "You're offline"} actions={[{ label: "Try again", icon: "restart", to: check }]}>
             <p>Rooms need a connection to the game server{online ? ", so check that Tailscale is on" : ""}. The one-phone game below still works.</p>
-            <Button icon="restart" className={styles.retry} onClick={check}>
-              Try again
-            </Button>
-          </section>
+          </ErrorState>
         )}
         {user === null && !unreachable && (
-          <section className={styles.panel} aria-labelledby="signin-title">
-            <h2 id="signin-title" className={styles.h2}>
-              <Icon name="players" size="s" /> Sign in with Tailscale
-            </h2>
-            <p>Rooms need to know who's playing. Open this game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet, and you'll be signed in automatically.</p>
-          </section>
+          <ErrorState compact word="Backstage" title="Sign in with Tailscale" code={401}>
+            <p>Rooms need to know who's playing. Open the game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet, and you'll be signed in automatically.</p>
+            <p>The one-phone game below works without signing in.</p>
+          </ErrorState>
         )}
 
         {user && (

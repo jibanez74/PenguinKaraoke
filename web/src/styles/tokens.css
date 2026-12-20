@@ -25,6 +25,8 @@
 
     /* Accents */
     --color-accent: #d6195f;
+    /* The card back: white music notes on the accent pink. */
+    --pattern-notes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23ffffff' fill-opacity='.2'%3E%3Cpath d='M14 8v22.5a6 6 0 1 0 3 5.2V15l14-3v14.5a6 6 0 1 0 3 5.2V4z'/%3E%3Cpath d='M52 40v18.5a6 6 0 1 0 3 5.2V46h8v-6z'/%3E%3C/g%3E%3C/svg%3E");
     --color-on-accent: #fff;
     --color-record: #c8102e;
     --color-pass: #7ee08a;

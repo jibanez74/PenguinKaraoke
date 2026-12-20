@@ -120,7 +120,7 @@ make dev-web       # Vite with hot reload on :5173 (proxies /api to :8080)
 | `make test` | Go vet and tests, then (in `web/`) TypeScript, strict ESLint and the React Compiler check |
 | `make lint` | ESLint only |
 | `make a11y` | Plays through every one-device game state in Chrome and runs axe-core (WCAG 2.2 AA) in light and dark mode |
-| `make e2e` | Four simulated players (host, two players and a late arrival) play a room in Chrome against a stand-in judge: live dashboard, joining, host-only rules, lock at start, turns, verdicts for everyone, a dropped player's miss, and accessibility on every screen. Then the installable-app test: Chrome's install checks, the install button, the iPhone steps, the one-phone game offline, the offline dashboard, and an update arriving |
+| `make e2e` | Four simulated players (host, two players and a late arrival) play a room in Chrome against a stand-in judge: live dashboard, joining, host-only rules, lock at start, turns, verdicts for everyone, a dropped player's miss, and accessibility on every screen. It also checks the error pages: not found (with a 404 status), a room that's gone, Tailscale sign-in on the dashboard and in a room, and an unknown API address. Then the installable-app test: Chrome's install checks, the install button, the iPhone steps, the one-phone game offline, the offline dashboard, and an update arriving |
 | `npm run check` (in `web/`) | Type check + lint + compiler check |
 | `node scripts/make-images.mjs` (in `web/`) | Redraws the social card and icons in `web/public/` |
 
@@ -161,6 +161,24 @@ React 19 features in use:
 - Native nesting, logical properties, `:has()`, and a container query that sizes the word to the card.
 - Fonts are self-hosted, so there are no third-party requests: Shrikhand, a retro karaoke-bar display face, for titles and the word on the card, and Atkinson Hyperlegible Next, made by the Braille Institute for low-vision readers, for everything else. Both cover Spanish and Portuguese accents.
 
+### Error pages
+
+Every error looks like part of the game: a pink card from the deck, dealt at a tilt, with a word on it. Then comes what happened, what to do next, and the error code in small print.
+
+| Screen | Card | When |
+|---|---|---|
+| We couldn't find that page (404) | Lost | Any address the game doesn't have. The server also answers it with a real 404 status. |
+| This room is gone (404) | Gone | A room link after the room has been cleaned up. |
+| Sign in with Tailscale (401) | Backstage | Opened without Tailscale identity. A full page in a room, and a panel on the dashboard, which keeps the one-phone game open. |
+| Can't reach the game server / You're offline | Offline | The server doesn't answer, for example with Tailscale off. |
+| Something went wrong (500) | Off-key | A page crashes while rendering. An error boundary catches it, moves focus to the message, and offers Reload plus the error text for a bug report. |
+| This page didn't load | Offline | Part of the app couldn't download. |
+
+The server has its own versions (`internal/errorpage`), with the same fonts, colours and card, for when the app can't load at all:
+- **500:** a handler panics. Requests are recovered rather than dropped, and a live stream that had already started just ends.
+- **503:** the front end hasn't been built.
+- **API errors:** unknown API addresses answer with JSON, like the rest of the API.
+
 ### Accessibility (WCAG 2.2 AA)
 
 - **Lighthouse accessibility: 100**, and axe-core passes on all 22 audited screens.
@@ -186,6 +204,7 @@ cmd/server/           Go HTTP server (+ tests)
 internal/auth/        Tailscale identity (+ tests)
 internal/rooms/       Multiplayer rooms: hub, turns, dealer, HTTP + live events (+ tests)
 internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
+internal/errorpage/   The server's own error pages (500, 503, 404) and panic recovery (+ tests)
 web/decks.go          Lets the Go server read the shared word decks
 web/src/data/         Word decks (shared by browser and server)
 web/src/multi/        Dashboard and room screens

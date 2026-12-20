@@ -75,10 +75,6 @@
     font-weight: 700;
   }
 
-  .retry {
-    justify-self: start;
-  }
-
   /* Holds the avatar's place while we check who you are. */
   .mePending {
     inline-size: 28px;

@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jibanez74/sing-the-word/internal/auth"
+	"github.com/jibanez74/sing-the-word/internal/errorpage"
 	"github.com/jibanez74/sing-the-word/internal/judge"
 	"github.com/jibanez74/sing-the-word/internal/rooms"
 	"github.com/jibanez74/sing-the-word/web"
@@ -78,6 +79,7 @@ func main() {
 	mux.HandleFunc("POST /api/rate", s.handleRate)
 	mux.HandleFunc("GET /robots.txt", robots)
 	mux.HandleFunc("GET /sitemap.xml", sitemap)
+	mux.Handle("GET "+errorpage.Prefix, errorpage.Assets())
 	mux.Handle("/", spa(env("STATIC_DIR", "web/dist")))
 
 	// Loopback by default: `tailscale serve` connects from this machine, and
@@ -92,7 +94,7 @@ func main() {
 	}
 	log.Printf("Sing the word on http://%s (judge model %s)", shown, s.judge.Model)
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
-	srv := &http.Server{Addr: addr, Handler: securityHeaders(compress(logRequests(mux))), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: securityHeaders(errorpage.Recover(compress(logRequests(mux)))), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
@@ -236,6 +238,9 @@ func origin(r *http.Request) string {
 // spa serves the built front end and falls back to index.html for unknown paths.
 // index.html has its absolute URLs (canonical link, Open Graph image) filled in
 // with the address the visitor used, so link previews work on any hostname.
+// The app's pages: the dashboard, the one-device game and a room (web/src/Root.tsx).
+var appPath = regexp.MustCompile(`^/(index\.html|local/?|room/[a-z0-9]{4,12}/?)?$`)
+
 func spa(dir string) http.Handler {
 	files := http.FileServer(http.Dir(dir))
 	index := filepath.Join(dir, "index.html")
@@ -258,14 +263,26 @@ func spa(dir string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		// An API address that doesn't exist answers in JSON, like the rest of the API.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			errorpage.Write(w, r, http.StatusNotFound)
+			return
+		}
 		page, err := os.ReadFile(index)
 		if err != nil {
-			http.Error(w, "Front end not built yet: run `make build` (or `npm run dev` in web/ during development).", 404)
+			errorpage.Write(w, r, http.StatusServiceUnavailable)
 			return
+		}
+		// Addresses the app doesn't have still get the app, which shows its
+		// "not found" page, but with a 404 so search engines and tools know.
+		status := http.StatusOK
+		if !appPath.MatchString(r.URL.Path) {
+			status = http.StatusNotFound
 		}
 		page = []byte(strings.ReplaceAll(string(page), "__ORIGIN__", origin(r)))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
+		w.WriteHeader(status)
 		_, _ = w.Write(page)
 	})
 }

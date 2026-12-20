@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#1f3fd1" />
+    <title>{{.Title}} · Sing the word</title>
+    <link rel="icon" href="/_error/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/_error/page.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="/"><img src="/_error/logo.svg" alt="" width="44" height="44" /><span>Sing the word</span></a>
+    </header>
+    <main>
+      <section class="state" aria-labelledby="title">
+        <div class="card" aria-hidden="true"><span class="word{{if gt (len .Word) 7}} long{{end}}">{{.Word}}</span></div>
+        <div class="text">
+          <h1 id="title">{{.Title}}</h1>
+          <p class="message">{{.Message}}</p>
+          <div class="actions">
+            {{- range $i, $a := .Actions}}
+            <a class="button {{if eq $i 0}}primary{{else}}ghost{{end}}" href="{{$a.Href}}"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{{$a.Icon}}</svg>{{$a.Label}}</a>
+            {{- end}}
+          </div>
+          <p class="code">Error {{.Status}}</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

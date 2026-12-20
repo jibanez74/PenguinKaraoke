@@ -1,0 +1,22 @@
+@layer components {
+  .main {
+    inline-size: min(100%, var(--content-max));
+    margin-inline: auto;
+    padding: var(--space-4);
+  }
+
+  .details {
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+
+    summary {
+      cursor: pointer;
+      min-block-size: var(--tap);
+      align-content: center;
+    }
+
+    code {
+      overflow-wrap: anywhere;
+    }
+  }
+}

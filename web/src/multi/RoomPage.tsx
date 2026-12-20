@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { announce } from "../announcer";
 import { Announcer } from "../components/Announcer";
 import { Avatar } from "../components/Avatar";
+import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { SiteHeader } from "../components/SiteHeader";
 import { SoundToggle } from "../components/SoundToggle";
@@ -35,6 +36,10 @@ const PHASE_LABEL: Record<RoomView["phase"], string> = {
   lobby: "Waiting to start",
   playing: "Game on, room locked",
   finished: "Game over",
+};
+
+const reload = () => {
+  location.reload();
 };
 
 export function RoomPage({ id }: { id: string }) {
@@ -90,7 +95,7 @@ export function RoomPage({ id }: { id: string }) {
         {signedIn && (
           <span className={styles.me}>
             <Avatar name={signedIn.name} picture={signedIn.picture} size="s" />
-            <span>
+            <span className={styles.meName}>
               <span className="visually-hidden">Signed in as </span>
               {signedIn.name}
             </span>
@@ -100,29 +105,43 @@ export function RoomPage({ id }: { id: string }) {
       </SiteHeader>
 
       <main className={styles.main}>
-        <a className={styles.back} {...linkTo("/")}>
-          <Icon name="undo" size="s" /> All rooms
-        </a>
+        {signedIn && !notFound && (
+          <a className={styles.back} {...linkTo("/")}>
+            <Icon name="undo" size="s" /> All rooms
+          </a>
+        )}
 
         {user === "unreachable" && (
-          <>
-            <h1 className={styles.title}>Can't reach the game server</h1>
-            <p>Rooms need a connection, so check that you're online and Tailscale is on, then reload the page.</p>
-          </>
+          <ErrorState
+            word="Offline"
+            title="Can't reach the game server"
+            actions={[
+              { label: "Reload", icon: "restart", to: reload },
+              { label: "Play on one device", icon: "cards", to: "/local" },
+            ]}
+          >
+            <p>Rooms need a connection, so check that you're online and Tailscale is on, then reload. The one-phone game works without one.</p>
+          </ErrorState>
         )}
 
         {user === null && (
-          <>
-            <h1 className={styles.title}>Sign in with Tailscale</h1>
-            <p>Open this game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet.</p>
-          </>
+          <ErrorState word="Backstage" title="Sign in with Tailscale" code={401} actions={[{ label: "Play on one device", icon: "cards", to: "/local" }]}>
+            <p>Rooms need to know who's playing. Open the game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet, and you'll be signed in automatically.</p>
+          </ErrorState>
         )}
 
         {signedIn && notFound && (
-          <>
-            <h1 className={styles.title}>This room is gone</h1>
-            <p>It may have ended a while ago, or the server restarted.</p>
-          </>
+          <ErrorState
+            word="Gone"
+            title="This room is gone"
+            code={404}
+            actions={[
+              { label: "Go to the rooms", icon: "players", to: "/" },
+              { label: "Play on one device", icon: "cards", to: "/local" },
+            ]}
+          >
+            <p>Its game may have ended a while ago, or the server restarted. Start a new room from the dashboard.</p>
+          </ErrorState>
         )}
 
         {signedIn && !notFound && !room && <p className={styles.note}>Opening the room…</p>}

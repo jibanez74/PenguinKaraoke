@@ -22,6 +22,10 @@ const options: RootOptions = {
   onRecoverableError: (error) => {
     reportError(error);
   },
+  // Errors an error boundary caught and showed as the error page.
+  onCaughtError: (error) => {
+    reportError(error);
+  },
 };
 
 startPwa();

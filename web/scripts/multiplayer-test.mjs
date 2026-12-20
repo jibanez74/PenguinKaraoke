@@ -85,6 +85,26 @@ try {
   const ana = await person("ana@tail.net", "Ana");
   const leo = (await person("leo@tail.net", "Leo")).page;
 
+  // Error screens: an address the app doesn't have, a room that's gone, and
+  // someone who isn't signed in through Tailscale.
+  const res = await jose.goto(base + "/no-such-page");
+  if (res?.status() !== 404) throw new Error(`unknown address answered ${String(res?.status())}, not 404`);
+  await expect(jose.getByRole("heading", { name: "We couldn't find that page", level: 1 })).toBeVisible();
+  await audit(jose, "not found page");
+  await jose.goto(base + "/room/zzzzzz");
+  await expect(jose.getByRole("heading", { name: "This room is gone", level: 1 })).toBeVisible();
+  await audit(jose, "room gone");
+  const stranger = await (await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" })).newPage();
+  await stranger.goto(base + "/");
+  await expect(stranger.getByRole("heading", { name: "Sign in with Tailscale", level: 2 })).toBeVisible();
+  await audit(stranger, "dashboard, not signed in");
+  await stranger.goto(base + "/room/zzzzzz");
+  await expect(stranger.getByRole("heading", { name: "Sign in with Tailscale", level: 1 })).toBeVisible();
+  await audit(stranger, "room, not signed in");
+  const api = await fetch(base + "/api/no-such-thing");
+  if (api.status !== 404 || !(api.headers.get("content-type") ?? "").includes("json")) throw new Error("unknown API address should be a JSON 404");
+  ok("error pages: not found (404), room gone, Tailscale sign-in, unknown API address");
+
   await jose.goto(base + "/");
   await raissa.goto(base + "/");
   await expect(jose.getByText("Signed in as José")).toBeVisible();

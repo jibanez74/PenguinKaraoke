@@ -45,15 +45,17 @@ func TestSPAFillsInOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := spa(dir)
-	for _, path := range []string{"/", "/index.html", "/some/route"} {
+	// The app's own pages are 200; any other address gets the app (which shows
+	// its "not found" page) with a 404.
+	for path, code := range map[string]int{"/": 200, "/index.html": 200, "/local": 200, "/room/abc234": 200, "/some/route": 404, "/room/x": 404, "/rooms": 404} {
 		r := httptest.NewRequest("GET", path, nil)
 		r.Host = "singword.tail1234.ts.net"
 		r.Header.Set("X-Forwarded-Proto", "https")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		body := w.Body.String()
-		if w.Code != http.StatusOK || strings.Contains(body, "__ORIGIN__") || !strings.Contains(body, `href="https://singword.tail1234.ts.net/"`) {
-			t.Errorf("%s: code %d body %q", path, w.Code, body)
+		if w.Code != code || strings.Contains(body, "__ORIGIN__") || !strings.Contains(body, `href="https://singword.tail1234.ts.net/"`) {
+			t.Errorf("%s: code %d (want %d) body %q", path, w.Code, code, body)
 		}
 	}
 	w := httptest.NewRecorder()
@@ -130,5 +132,24 @@ func TestServiceWorkerFiles(t *testing.T) {
 	}
 	if w := get("/local"); w.Body.String() != "page" {
 		t.Errorf("app page: %q", w.Body.String())
+	}
+}
+
+func TestErrorPages(t *testing.T) {
+	// No build yet: the server's own page says so.
+	w := httptest.NewRecorder()
+	spa(t.TempDir()).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "isn&#39;t built yet") {
+		t.Errorf("no build: %d %q", w.Code, w.Body.String())
+	}
+	// An API address that doesn't exist answers in JSON.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("page"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	spa(dir).ServeHTTP(w, httptest.NewRequest("GET", "/api/nope", nil))
+	if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "application/json" {
+		t.Errorf("unknown API: %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
 }
