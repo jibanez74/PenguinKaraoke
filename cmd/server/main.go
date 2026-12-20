@@ -433,6 +433,23 @@ func (a judgeAdapter) Speak(ctx context.Context, text string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(audio, 5<<20))
 }
 
+// dotEnvValue reads one value: `"a # b"` keeps everything inside the quotes,
+// and in `low   # a note` the note after the value is dropped.
+func dotEnvValue(v string) string {
+	v = strings.TrimSpace(v)
+	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {
+		if end := strings.IndexByte(v[1:], v[0]); end >= 0 {
+			return v[1 : end+1]
+		}
+	}
+	if i := strings.Index(v, " #"); i >= 0 {
+		v = v[:i]
+	} else if i := strings.Index(v, "\t#"); i >= 0 {
+		v = v[:i]
+	}
+	return strings.TrimSpace(v)
+}
+
 // loadDotEnv reads KEY=VALUE lines from a .env file, without overriding real env vars.
 func loadDotEnv(path string) {
 	b, err := os.ReadFile(path)
@@ -448,7 +465,7 @@ func loadDotEnv(path string) {
 		if !ok {
 			continue
 		}
-		k, v = strings.TrimSpace(k), strings.Trim(strings.TrimSpace(v), `"'`)
+		k, v = strings.TrimSpace(k), dotEnvValue(v)
 		if _, set := os.LookupEnv(k); !set {
 			os.Setenv(k, v)
 		}

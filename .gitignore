@@ -1,7 +1,34 @@
-*.log
+# Secrets: never commit these. Keys go in .env, which .env.example documents.
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+.claude/settings.local.json
+
+# Builds
 /bin/
-dist-ssr/
-web/dist-ssr/
+/server
 web/dist/
-web/node_modules/
+web/dist-ssr/
+dist-ssr/
+
+# Dependencies
+node_modules/
+
+# Test output
+web/test-results/
+web/playwright-report/
+coverage/
+*.out
+
+# Logs and local files
+*.log
+*.bundle
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

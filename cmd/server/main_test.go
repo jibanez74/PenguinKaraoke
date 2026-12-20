@@ -153,3 +153,48 @@ func TestErrorPages(t *testing.T) {
 		t.Errorf("unknown API: %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
 }
+
+func TestDotEnvValues(t *testing.T) {
+	for in, want := range map[string]string{
+		"sk-abc":                             "sk-abc",
+		" low          # low keeps it quick": "low",
+		"127.0.0.1:8080\t# loopback":         "127.0.0.1:8080",
+		`"a # b"   # note`:                   "a # b",
+		`'quoted'`:                           "quoted",
+		"pass#word":                          "pass#word",
+		"":                                   "",
+		`you@example.com|Your Name    # who`: "you@example.com|Your Name",
+	} {
+		if got := dotEnvValue(in); got != want {
+			t.Errorf("dotEnvValue(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	// The example file, with every line uncommented, loads clean values.
+	dir := t.TempDir()
+	example, err := os.ReadFile("../../.env.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, l := range strings.Split(string(example), "\n") {
+		if strings.HasPrefix(l, "# ") && strings.Contains(l, "=") && !strings.Contains(l, "cp .env") {
+			l = strings.TrimPrefix(l, "# ")
+		}
+		lines = append(lines, l)
+	}
+	path := filepath.Join(dir, ".env")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"JUDGE_EFFORT", "ADDR", "TTS", "DEV_USER"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	loadDotEnv(path)
+	for k, want := range map[string]string{"JUDGE_EFFORT": "low", "ADDR": "127.0.0.1:8080", "TTS": "on", "DEV_USER": "you@example.com|Your Name"} {
+		if got := os.Getenv(k); got != want {
+			t.Errorf("%s = %q from .env.example, want %q", k, got, want)
+		}
+	}
+}

@@ -64,6 +64,8 @@ make run                  # builds everything, serves on http://localhost:8080
 
 Without an API key the game still runs; players judge each other.
 
+The only secret is `OPENAI_API_KEY`, and it stays on the server: the browser never sees it. `.env` is in `.gitignore`, so it can't be committed by accident. `.env.example` lists every setting, with the optional ones commented out.
+
 ## Configuration
 
 Set in `.env` or the environment (real environment variables win).
@@ -227,3 +229,7 @@ prototype/            The original single-file version (no judge, opens in any b
 ## Cost
 
 Audio counts as roughly 1,200 input tokens per minute. With the instructions and the judge's short answer, a turn comes to about 3 to 4 cents at current GPT-6.3 Astra pricing, plus a fraction of a cent for the spoken verdict: under a dollar for a typical game. Rating your own words is a small text request.
+
+## License
+
+[MIT](LICENSE) © 2026 José Ibáñez
