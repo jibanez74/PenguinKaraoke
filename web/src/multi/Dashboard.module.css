@@ -12,7 +12,6 @@
     padding: var(--space-4);
   }
 
-  /* Room for the sign-in-dependent panels, so the page doesn't jump when they load. */
   /* Room for what appears once we know who you are, so nothing below jumps. */
   .live {
     display: grid;

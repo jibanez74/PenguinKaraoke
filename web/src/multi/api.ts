@@ -1,4 +1,4 @@
-// Client for the multiplayer API (internal/rooms/http.go).
+// Client for internal/rooms/http.go.
 
 export interface User {
   login: string;

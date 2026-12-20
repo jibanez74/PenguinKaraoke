@@ -31,7 +31,6 @@
     }
   }
 
-  /* Face down: pink with a pattern of music notes. */
   .back {
     display: grid;
     place-items: center;
@@ -50,7 +49,6 @@
     background: var(--color-accent);
   }
 
-  /* Face up: the word. */
   .front {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto auto;

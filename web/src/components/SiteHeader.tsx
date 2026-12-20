@@ -3,7 +3,7 @@ import logoUrl from "../assets/logo.svg";
 import { linkTo } from "../router";
 import styles from "./SiteHeader.module.css";
 
-/** Logo bar shared by the dashboard and rooms. Pages put their own <h1> below it. */
+/** Pages put their own <h1> below it. */
 export function SiteHeader({ children }: { children?: ReactNode }) {
   return (
     <header className={styles.bar}>

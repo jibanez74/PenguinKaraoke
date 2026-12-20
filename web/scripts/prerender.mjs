@@ -1,5 +1,4 @@
-// After `vite build` and the SSR build of src/entry-server.tsx: renders the app to
-// HTML and writes it into dist/index.html, so the page arrives with real content.
+// Writes the server-rendered start screen into dist/index.html.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const dist = new URL("../dist/", import.meta.url);

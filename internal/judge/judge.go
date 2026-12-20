@@ -1,7 +1,4 @@
-// Package judge asks GPT-6.3 Astra to listen to a sung clip and rule on it.
-//
-// The audio goes straight to the model through the OpenAI Responses API as an
-// inline input_audio item, so there is no separate transcription step.
+// Package judge asks GPT-6.3 Astra to rule on a sung clip, sent as inline audio (no transcription step).
 package judge
 
 import (
@@ -22,36 +19,36 @@ import (
 // Config holds what the judge needs to reach the model.
 type Config struct {
 	APIKey  string
-	BaseURL string // e.g. https://api.openai.com/v1
-	Model   string // e.g. gpt-6.3-astra
-	Effort  string // reasoning effort, e.g. "low"; empty leaves the model default
+	BaseURL string
+	Model   string
+	Effort  string // empty means the model default
 	HTTP    *http.Client
 }
 
 // Request is one round to judge.
 type Request struct {
 	Audio     []byte
-	MIME      string // content type the browser recorded, e.g. audio/webm;codecs=opus
-	Word      string // the word on the card
-	WordLang  string // language of the word: en, es, pt or "custom"
-	JudgeLang string // language the judge should answer in: en, es or pt
-	Singer    string // player name, used only to make the line personal
-	Points    int    // what the card is worth: 1, 2 or 3
+	MIME      string
+	Word      string
+	WordLang  string
+	JudgeLang string
+	Singer    string
+	Points    int
 }
 
 // Verdict is the judge's ruling.
 type Verdict struct {
-	Heard     string `json:"heard"`      // the lyrics the judge heard, as best it can tell
-	Sang      bool   `json:"sang"`       // they sang (melody), not just spoke or hummed
-	WordFound bool   `json:"word_found"` // the card's word is in what they sang
-	RealSong  bool   `json:"real_song"`  // the lyrics come from an existing song
-	Song      string `json:"song"`       // song title if recognised, else ""
-	Artist    string `json:"artist"`     // artist if recognised, else ""
-	Pass      bool   `json:"pass"`       // the point is awarded
-	Say       string `json:"say"`        // what the judge announces out loud
+	Heard     string `json:"heard"`
+	Sang      bool   `json:"sang"`
+	WordFound bool   `json:"word_found"`
+	RealSong  bool   `json:"real_song"`
+	Song      string `json:"song"`
+	Artist    string `json:"artist"`
+	Pass      bool   `json:"pass"`
+	Say       string `json:"say"`
 }
 
-// MaxAudioBytes caps one clip. A 2-minute Opus clip is well under 2 MB.
+// MaxAudioBytes caps one clip.
 const MaxAudioBytes = 20 << 20
 
 // How long one judge call, and one spoken verdict, may take.
@@ -234,7 +231,7 @@ func Rate(ctx context.Context, cfg Config, words []string) ([]Rating, error) {
 	if err := respond(ctx, cfg, body, &out); err != nil {
 		return nil, err
 	}
-	// Keep only words we asked about, with valid points.
+	// The model can return words we didn't ask about, or invalid points.
 	asked := map[string]bool{}
 	for _, w := range words {
 		asked[w] = true
@@ -248,7 +245,6 @@ func Rate(ctx context.Context, cfg Config, words []string) ([]Rating, error) {
 	return res, nil
 }
 
-// respond posts a Responses API request and decodes the structured output into dst.
 func respond(ctx context.Context, cfg Config, body map[string]any, dst any) error {
 	raw, err := post(ctx, cfg, "/responses", body)
 	if err != nil {

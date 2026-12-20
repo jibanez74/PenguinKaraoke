@@ -49,7 +49,6 @@ function CreateButton() {
 export function Dashboard() {
   // undefined: still checking; null: not signed in through Tailscale.
   const [user, setUser] = useState<User | null | undefined>(undefined);
-  // The server didn't answer: offline, or Tailscale is off.
   const [unreachable, setUnreachable] = useState(false);
   const { online } = usePwa();
   const check = () => {

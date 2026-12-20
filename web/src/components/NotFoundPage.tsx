@@ -3,7 +3,6 @@ import styles from "./ErrorPage.module.css";
 import { ErrorState } from "./ErrorState";
 import { SiteHeader } from "./SiteHeader";
 
-/** Any address the game doesn't have. The server answers these with a 404 too. */
 export function NotFoundPage() {
   return (
     <>

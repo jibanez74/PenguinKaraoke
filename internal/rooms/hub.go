@@ -1,9 +1,4 @@
-// Package rooms runs multiplayer game rooms: a lobby where the host sets the
-// rules, then turns where each player sings on their own device, the AI judge
-// rules, and everyone gets the verdict live.
-//
-// All state is in memory and guarded by one mutex; rooms disappear when the
-// server restarts. Clients follow a room over Server-Sent Events (see http.go).
+// Package rooms runs multiplayer game rooms, in memory, behind one mutex.
 package rooms
 
 import (
@@ -23,29 +18,29 @@ import (
 
 // Phases of a room.
 const (
-	Lobby    = "lobby"    // open: players join, host sets the rules
-	Playing  = "playing"  // locked: nobody can join until the game ends
-	Finished = "finished" // open again: host can play again with the same rules
+	Lobby    = "lobby"
+	Playing  = "playing"
+	Finished = "finished"
 )
 
 // Stages of a turn.
 const (
-	StageReady    = "ready"    // a few seconds to get ready; the word is hidden
-	StageSinging  = "singing"  // the singer's timer is running
-	StageSending  = "sending"  // time's up, waiting for the singer's recording to arrive
-	StageJudging  = "judging"  // the AI judge is listening
-	StageDeciding = "deciding" // no AI judge (or it failed): the host decides
-	StageVerdict  = "verdict"  // everyone sees and hears the result
+	StageReady    = "ready"
+	StageSinging  = "singing"
+	StageSending  = "sending"
+	StageJudging  = "judging"
+	StageDeciding = "deciding"
+	StageVerdict  = "verdict"
 )
 
-// Limits that keep one server's rooms, and its memory, in bounds.
+// Limits that keep memory bounded.
 const (
-	MaxPlayers      = 12  // in one room
-	MaxRooms        = 100 // on the whole server
-	MaxRoomsPerUser = 5   // hosted by one person at a time
+	MaxPlayers      = 12
+	MaxRooms        = 100
+	MaxRoomsPerUser = 5
 	maxRounds       = 100
 	maxRoomName     = 40
-	keepSpeech      = 3 // spoken verdicts kept per room (latest turns)
+	keepSpeech      = 3
 )
 
 // Judge is the AI judge as the hub needs it.
@@ -68,7 +63,6 @@ func DefaultSettings() Settings {
 	return Settings{Langs: []string{"en"}, Secs: 60, Target: 15, JudgeLang: "en"}
 }
 
-// cleanLangs keeps known deck languages, once each, in a fixed order.
 func cleanLangs(langs []string) []string {
 	var out []string
 	for _, want := range []string{"en", "es", "pt"} {
@@ -109,7 +103,7 @@ func (s Settings) validate() (Settings, error) {
 type Player struct {
 	auth.User
 	Score int `json:"score"`
-	// Langs are the decks for this player's own turns; empty means the room's.
+	// Langs are this player's own decks; empty means the room's.
 	Langs  []string `json:"langs,omitempty"`
 	online int
 }
@@ -122,7 +116,7 @@ type Round struct {
 	Lang   string `json:"lang"`
 	Points int    `json:"points"`
 	Pass   bool   `json:"pass"`
-	Missed bool   `json:"missed"` // no recording: the singer dropped off or never sent one
+	Missed bool   `json:"missed"`
 	Song   string `json:"song,omitempty"`
 	Artist string `json:"artist,omitempty"`
 }
@@ -135,8 +129,8 @@ type Turn struct {
 	Lang    string         `json:"lang"`
 	Points  int            `json:"points"`
 	Stage   string         `json:"stage"`
-	EndsAt  int64          `json:"endsAt,omitempty"` // unix ms; when the current stage ends on its own
-	Skipped bool           `json:"skipped"`          // the one free new word was used
+	EndsAt  int64          `json:"endsAt,omitempty"` // unix ms
+	Skipped bool           `json:"skipped"`
 	Verdict *judge.Verdict `json:"verdict,omitempty"`
 	Pass    bool           `json:"pass"`
 	Missed  bool           `json:"missed"`
@@ -146,14 +140,14 @@ type Turn struct {
 type room struct {
 	id, name, host string
 	created        time.Time
-	idleSince      time.Time // when the last person stopped watching (zero while someone is)
+	idleSince      time.Time // zero while someone is watching
 	phase          string
 	settings       Settings
 	players        []*Player
 	turn           *Turn
 	rounds         []Round
 	winner         string
-	next           int // index of the next singer
+	next           int
 	used           map[string]bool
 	subs           map[*Sub]bool
 	speech         map[int]*speechJob
@@ -173,13 +167,13 @@ type Hub struct {
 	deck      *Deck
 	judge     Judge
 
-	// Timings, shorter in tests.
-	ReadyFor   time.Duration // get-ready pause before the timer starts
-	GraceFor   time.Duration // how long to wait for a recording after time's up
-	VerdictFor time.Duration // how long the verdict stays up before the next turn
-	JudgeFor   time.Duration // timeout for one judge call
-	IdleFor    time.Duration // rooms nobody has looked at for this long are removed
-	Second     time.Duration // length of one second of singing time (tests speed it up)
+	// Timings, shortened in tests.
+	ReadyFor   time.Duration
+	GraceFor   time.Duration
+	VerdictFor time.Duration
+	JudgeFor   time.Duration
+	IdleFor    time.Duration
+	Second     time.Duration
 	now        func() time.Time
 }
 
@@ -211,7 +205,7 @@ var (
 )
 
 func newID() string {
-	const letters = "abcdefghjkmnpqrstuvwxyz23456789" // no look-alikes
+	const letters = "abcdefghjkmnpqrstuvwxyz23456789" // no look-alikes (0/o, 1/l/i)
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	for i := range b {
@@ -233,7 +227,7 @@ func cleanName(s string) string {
 	return strutil.Truncate(strings.Join(strings.Fields(s), " "), maxRoomName)
 }
 
-// Create makes a room hosted by u, who joins it.
+// Create makes a room hosted by u.
 func (h *Hub) Create(u auth.User, name string, s Settings) (string, error) {
 	s, err := s.validate()
 	if err != nil {
@@ -278,7 +272,7 @@ func (h *Hub) get(id string) (*room, error) {
 	return r, nil
 }
 
-// Join adds u to the room; only while it's not mid-game.
+// Join adds u to the room, unless a game is running.
 func (h *Hub) Join(id string, u auth.User) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -287,7 +281,7 @@ func (h *Hub) Join(id string, u auth.User) error {
 		return err
 	}
 	if p := r.player(u.Login); p != nil {
-		p.User = u // pick up a new name or picture
+		p.User = u
 		h.changed(r)
 		return nil
 	}
@@ -308,8 +302,7 @@ func (h *Hub) Join(id string, u auth.User) error {
 	return nil
 }
 
-// Leave removes u. Mid-game nobody leaves: a player who drops off stays in and
-// their turns count as misses.
+// Leave removes u. Not allowed mid-game: a dropped player stays in and misses their turns.
 func (h *Hub) Leave(id string, u auth.User) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -332,7 +325,7 @@ func (h *Hub) Leave(id string, u auth.User) error {
 		return nil
 	}
 	if r.host == u.Login {
-		r.host = r.players[0].Login // the longest-standing player takes over
+		r.host = r.players[0].Login
 	}
 	h.changed(r)
 	return nil
@@ -361,7 +354,6 @@ func (h *Hub) UpdateSettings(id string, u auth.User, s Settings) error {
 	return nil
 }
 
-// langsFor is the decks a player's cards come from: their own pick, or the room's.
 func (r *room) langsFor(p *Player) []string {
 	if p != nil && len(p.Langs) > 0 {
 		return p.Langs
@@ -369,8 +361,7 @@ func (r *room) langsFor(p *Player) []string {
 	return r.settings.Langs
 }
 
-// SetMyDecks picks the languages for u's own turns (empty: the room's decks).
-// Any player can change their own, between games.
+// SetMyDecks sets the decks for u's own turns, between games.
 func (h *Hub) SetMyDecks(id string, u auth.User, langs []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -390,8 +381,7 @@ func (h *Hub) SetMyDecks(id string, u auth.User, langs []string) error {
 	return nil
 }
 
-// Start begins a game with everyone in the room; host only. Also used for
-// "play again", which keeps the same rules.
+// Start begins a game (or plays again with the same rules); host only.
 func (h *Hub) Start(id string, u auth.User) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -417,7 +407,7 @@ func (h *Hub) Start(id string, u auth.User) error {
 	return nil
 }
 
-// beginTurn deals the next singer a card. Caller holds the lock.
+// Caller holds the lock.
 func (h *Hub) beginTurn(r *room) {
 	n := 1
 	if r.turn != nil {
@@ -431,7 +421,7 @@ func (h *Hub) beginTurn(r *room) {
 	h.changed(r)
 }
 
-// stage moves the turn to a stage that ends on its own after d (0 = no timer).
+// stage moves the turn on; it times out after d (0 = no timer).
 func (h *Hub) stage(r *room, stage string, d time.Duration) {
 	t := r.turn
 	t.Stage = stage
@@ -444,7 +434,7 @@ func (h *Hub) stage(r *room, stage string, d time.Duration) {
 	time.AfterFunc(d, func() { h.timeout(id, n, stage) })
 }
 
-// timeout runs when a timed stage ends, unless the turn has moved on.
+// timeout is a no-op if the turn has moved on since the timer was set.
 func (h *Hub) timeout(id string, n int, stage string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -473,14 +463,13 @@ func (h *Hub) timeout(id string, n int, stage string) {
 	h.changed(r)
 }
 
-// miss ends the turn with no points.
 func (h *Hub) miss(r *room, why string) {
 	t := r.turn
 	t.Missed, t.Pass, t.Note = true, false, why
 	h.score(r)
 }
 
-// score records the turn and shows the verdict. Caller holds the lock.
+// Caller holds the lock.
 func (h *Hub) score(r *room) {
 	t := r.turn
 	if p := r.player(t.Singer); p != nil && t.Pass {
@@ -497,7 +486,6 @@ func (h *Hub) score(r *room) {
 	h.stage(r, StageVerdict, h.VerdictFor)
 }
 
-// advance ends the game if someone reached the target, else starts the next turn.
 func (h *Hub) advance(r *room) {
 	if r.settings.Target > 0 {
 		best := (*Player)(nil)
@@ -528,7 +516,7 @@ func (h *Hub) singerTurn(id string, u auth.User, n int) (*room, error) {
 	return r, nil
 }
 
-// NewWord swaps the card once per turn; singer only.
+// NewWord swaps the card, once per turn; singer only.
 func (h *Hub) NewWord(id string, u auth.User, n int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -546,7 +534,7 @@ func (h *Hub) NewWord(id string, u auth.User, n int) error {
 	return nil
 }
 
-// Done ends the singer's turn early without a recording (no AI judge: the host decides).
+// Done ends the turn early when there's no AI judge; the host then decides.
 func (h *Hub) Done(id string, u auth.User, n int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -562,7 +550,7 @@ func (h *Hub) Done(id string, u auth.User, n int) error {
 	return nil
 }
 
-// Submit takes the singer's recording and sends it to the judge.
+// Submit sends the singer's recording to the judge.
 func (h *Hub) Submit(id string, u auth.User, n int, audio []byte, mimeType string) error {
 	h.mu.Lock()
 	r, err := h.singerTurn(id, u, n)
@@ -609,7 +597,7 @@ func (h *Hub) Submit(id string, u auth.User, n int, audio []byte, mimeType strin
 	return nil
 }
 
-// Decide is the host's call when there's no AI judge (or it failed).
+// Decide is the host's verdict when there's no AI judge, or it failed.
 func (h *Hub) Decide(id string, u auth.User, n int, pass bool) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -629,7 +617,7 @@ func (h *Hub) Decide(id string, u auth.User, n int, pass bool) error {
 	return nil
 }
 
-// Speech returns the judge's verdict as audio, generated once per turn and shared by everyone.
+// Speech is the spoken verdict, generated once per turn for everyone.
 func (h *Hub) Speech(ctx context.Context, id string, n int) ([]byte, error) {
 	h.mu.Lock()
 	r, err := h.get(id)
@@ -651,7 +639,7 @@ func (h *Hub) Speech(ctx context.Context, id string, n int) ([]byte, error) {
 		r.speech[n] = job
 		for old := range r.speech {
 			if old <= n-keepSpeech {
-				delete(r.speech, old) // only recent verdicts are ever replayed
+				delete(r.speech, old)
 			}
 		}
 		go func() {
@@ -670,13 +658,11 @@ func (h *Hub) Speech(ctx context.Context, id string, n int) ([]byte, error) {
 	}
 }
 
-/* ---------- views ---------- */
-
 // PlayerView is a player as clients see them.
 type PlayerView struct {
 	auth.User
 	Score  int      `json:"score"`
-	Langs  []string `json:"langs,omitempty"` // their own decks; empty means the room's
+	Langs  []string `json:"langs,omitempty"`
 	Online bool     `json:"online"`
 }
 
@@ -716,7 +702,7 @@ func (h *Hub) view(r *room) RoomView {
 	if r.turn != nil {
 		t := *r.turn
 		if t.Stage == StageReady {
-			t.Word, t.Lang = "", "" // revealed when the timer starts
+			t.Word, t.Lang = "", "" // hidden until the timer starts, so nobody gets a head start
 		}
 		v.Turn = &t
 	}
@@ -735,7 +721,6 @@ func (h *Hub) summaries() []Summary {
 		}
 		list = append(list, s)
 	}
-	// Open rooms first, newest first.
 	order := map[string]int{Lobby: 0, Finished: 1, Playing: 2}
 	for i := 1; i < len(list); i++ {
 		for j := i; j > 0; j-- {
@@ -749,7 +734,7 @@ func (h *Hub) summaries() []Summary {
 	return list
 }
 
-// Room returns the current view of a room.
+// Room is the current view of a room.
 func (h *Hub) Room(id string) (RoomView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -760,17 +745,14 @@ func (h *Hub) Room(id string) (RoomView, error) {
 	return h.view(r), nil
 }
 
-// Rooms lists every room for the dashboard.
+// Rooms lists every room.
 func (h *Hub) Rooms() []Summary {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.summaries()
 }
 
-/* ---------- live updates ---------- */
-
-// Sub is one open event stream. C carries the latest state as JSON; if the
-// client is slow, older states are dropped, never queued.
+// Sub is one event stream. A slow client gets the latest state; older ones are dropped, not queued.
 type Sub struct {
 	C     chan []byte
 	login string
@@ -779,7 +761,7 @@ type Sub struct {
 
 func send(s *Sub, msg []byte) {
 	select {
-	case <-s.C: // drop the stale one
+	case <-s.C:
 	default:
 	}
 	select {
@@ -788,7 +770,7 @@ func send(s *Sub, msg []byte) {
 	}
 }
 
-// changed pushes the room to its watchers and the room list to the dashboard. Caller holds the lock.
+// Caller holds the lock.
 func (h *Hub) changed(r *room) {
 	if msg, err := json.Marshal(h.view(r)); err == nil {
 		for s := range r.subs {
@@ -809,7 +791,7 @@ func (h *Hub) lobbyChanged() {
 	}
 }
 
-// WatchRooms streams the dashboard's room list.
+// WatchRooms streams the room list.
 func (h *Hub) WatchRooms() (*Sub, func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -825,7 +807,7 @@ func (h *Hub) WatchRooms() (*Sub, func()) {
 	}
 }
 
-// Watch streams a room. While it's open, the user counts as online in the room.
+// Watch streams a room; the user counts as online while it's open.
 func (h *Hub) Watch(id string, u auth.User) (*Sub, func(), error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -865,8 +847,8 @@ func (h *Hub) remove(r *room) {
 	h.lobbyChanged()
 }
 
-// Sweep removes rooms nobody has been watching for IdleFor, including games
-// everyone walked away from (their turns would otherwise time out forever).
+// Sweep removes rooms nobody has watched for IdleFor. Abandoned games need it:
+// their turns would otherwise keep timing out forever.
 func (h *Hub) Sweep() {
 	h.mu.Lock()
 	defer h.mu.Unlock()

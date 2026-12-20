@@ -1,4 +1,4 @@
-# Only what the image build needs; never secrets.
+# Never send secrets to the build.
 .env
 .env.*
 !.env.example

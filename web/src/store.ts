@@ -2,14 +2,8 @@ import { useSyncExternalStore } from "react";
 
 type Update<T> = T | ((prev: T) => T);
 
-/**
- * A value saved in localStorage that React reads with useSyncExternalStore.
- *
- * - During the build-time prerender and the first (hydrating) render the app
- *   sees `defaults`, so the HTML matches exactly; React then re-renders with the
- *   saved value. No hydration mismatches, no effects to copy storage into state.
- * - Changes made in another tab show up here too (the `storage` event).
- */
+// Reads `defaults` during prerender and hydration, so the HTML matches, then the saved
+// value. Changes from other tabs arrive through the `storage` event.
 export interface PersistentStore<T> {
   get: () => T;
   set: (update: Update<T>) => void;
@@ -69,7 +63,6 @@ export function createPersistentStore<T extends object>(key: string, defaults: T
   };
 }
 
-/** Like useState, but backed by a persistent store. */
 export function usePersistentState<T>(store: PersistentStore<T>): [T, (update: Update<T>) => void] {
   const value = useSyncExternalStore(store.subscribe, store.get, () => store.defaults);
   return [value, store.set];

@@ -12,7 +12,6 @@ interface Props {
   passed: boolean;
   overruled: boolean;
   canReplay: boolean;
-  /** The button that should take focus when the phase changes. */
   primaryRef: Ref<HTMLButtonElement>;
   onDraw: () => void;
   onDone: () => void;

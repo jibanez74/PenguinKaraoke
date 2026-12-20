@@ -1,5 +1,4 @@
-// Records the singer's turn with MediaRecorder. The mic stream stays open
-// between rounds so the browser only asks for permission once.
+// The mic stream stays open between rounds, so the browser asks for permission only once.
 
 const TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"];
 
@@ -13,7 +12,6 @@ export class Recorder {
     return typeof window !== "undefined" && "MediaRecorder" in window && "mediaDevices" in navigator;
   }
 
-  /** Opens the mic (asking for permission if needed) without recording yet. */
   async prepare(): Promise<MediaStream> {
     if (!this.stream || this.stream.getAudioTracks().every((t) => t.readyState === "ended")) {
       // Singing sounds better to the judge without voice-call processing.
@@ -60,7 +58,6 @@ export class Recorder {
     });
   }
 
-  /** Throws away any recording in progress. */
   discard() {
     const rec = this.rec;
     this.rec = null;

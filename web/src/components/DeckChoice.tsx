@@ -13,13 +13,11 @@ interface Props {
   label: string;
   /** The player's own decks, or null to use the shared ones. */
   value: readonly Lang[] | null;
-  /** The shared decks this player gets when they don't pick their own. */
   shared: readonly Lang[];
   sharedName: string;
   onChange: (langs: Lang[] | null) => void;
 }
 
-/** Which languages a player's own cards come from: the shared decks, or one language, or a mix. */
 export function DeckChoice({ id, label, value, shared, sharedName, onChange }: Props) {
   return (
     <div className={styles.choice}>

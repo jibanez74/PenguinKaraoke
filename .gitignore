@@ -1,4 +1,4 @@
-# Secrets: never commit these. Keys go in .env, which .env.example documents.
+# Secrets
 .env
 .env.*
 !.env.example
@@ -8,25 +8,21 @@
 *.crt
 .claude/settings.local.json
 
-# Builds
 /bin/
 /server
-# The built front end, except the placeholder that lets Go compile without it
+# Keep the placeholder that lets Go compile before the front end is built
 web/dist/*
 !web/dist/.keep
 web/dist-ssr/
 dist-ssr/
 
-# Dependencies
 node_modules/
 
-# Test output
 web/test-results/
 web/playwright-report/
 coverage/
 *.out
 
-# Logs and local files
 *.log
 *.bundle
 .DS_Store

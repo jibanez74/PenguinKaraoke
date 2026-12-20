@@ -1,6 +1,5 @@
-// Draws the favicon PNGs, app icons and the social preview card into public/,
-// using the game's own fonts and colours. Run after changing the design:
-//   CHROME_PATH=/path/to/chrome node scripts/make-images.mjs
+// Redraws the favicons, app icons and social card in public/ from src/assets/logo.svg.
+// Usage: CHROME_PATH=/path/to/chrome node scripts/make-images.mjs
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,14 +9,12 @@ import { chromium } from "playwright";
 const root = new URL("../", import.meta.url);
 const out = (name) => new URL(`public/${name}`, root).pathname;
 const font = (p) => pathToFileURL(new URL(`node_modules/${p}`, root).pathname).href;
-// The logo (src/assets/logo.svg) is the source for every icon.
 const logo = readFileSync(new URL("src/assets/logo.svg", root), "utf8");
 const logoInner = logo.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "").replace(/<!--[\s\S]*?-->/g, "").trim();
 const badge = (rx, scale) => {
   const shift = (128 - 128 * scale) / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="${String(rx)}" fill="#1f3fd1"/><g transform="translate(${shift.toFixed(1)} ${(shift + 1).toFixed(1)}) scale(${String(scale)})">${logoInner}</g></svg>`;
 };
-// Rounded badge for tabs and home screens; full-bleed with a safe margin for maskable icons.
 const icon = badge(28, 0.9);
 const maskable = badge(0, 0.72);
 writeFileSync(out("favicon.svg"), icon + "\n");

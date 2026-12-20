@@ -119,8 +119,6 @@ export default function App() {
   const aiOn = settings.aiJudge && server.judge && Recorder.supported() && secure;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => { setSettings((s) => ({ ...s, [k]: v })); };
 
-  /* ---------- the players' own words ---------- */
-
   const customList = customWords(settings.custom);
 
   function cyclePoints(w: string) {
@@ -144,8 +142,6 @@ export default function App() {
     setSettings((s) => ({ ...s, custom: customWords(s.custom).filter((w) => w !== word).join("\n") }));
     sfx.undo();
   }
-
-  /* ---------- turn flow ---------- */
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const drawIdRef = useRef(0); // bumps on new game so a shuffle in progress stops
@@ -189,7 +185,6 @@ export default function App() {
     setVerdict(null);
     setOverruled(false);
 
-    // Card selection: flick through a few words, slowing down, then land.
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const decoys = reduced ? [] : sampleWords(settings, 12, langsFor(settings, game.turn)).filter((w) => w !== d.word).slice(0, 10);
     setTurn({ ...NO_TURN, lang: d.lang, pts: d.pts });
@@ -303,7 +298,6 @@ export default function App() {
       }, wait);
     }
   }
-  // Called from the countdown effect; effect events always see the latest state.
   const onTimeUp = useEffectEvent(() => {
     void finish("time");
   });
@@ -312,7 +306,6 @@ export default function App() {
     if ((s === 30 && settings.secs > 30) || s === 10 || s === 5) announce(`${secsLabel(s)} left.`);
   });
 
-  // Countdown: soft ticks from 10 seconds, sharper ones in the last 5.
   useEffect(() => {
     if (phase !== "run") return;
     let raf = 0;
@@ -463,8 +456,6 @@ export default function App() {
     };
   }, []);
 
-  /* ---------- view ---------- */
-
   const faceUp = phase !== "idle" && (phase !== "won" || !!turn.word);
   const live = phase === "run" || phase === "pause";
   const left = phase === "run" ? ms : phase === "pause" ? turn.left : 0;
@@ -506,8 +497,7 @@ export default function App() {
     (phase === "won" ? winRef.current : primaryRef.current)?.focus();
   }, [phase]);
 
-  // React 19 document metadata: a <title> anywhere in the tree goes into <head>.
-  // Before a game starts it stays the descriptive title search engines see.
+  // Before a game starts, the title stays the descriptive one search engines see.
   const playing = phase !== "idle" || game.hist.length > 0;
   const moment = {
     idle: `${singer}'s turn`,

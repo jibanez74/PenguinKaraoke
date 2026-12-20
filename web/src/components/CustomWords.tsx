@@ -6,10 +6,9 @@ import { Icon } from "./Icon";
 
 interface Props {
   words: string[];
-  /** Points per word, keyed by lowercase word; missing means not rated yet (counts as 2). */
+  /** Keyed by lowercase word; a missing word isn't rated yet and counts as 2. */
   points: Record<string, Points>;
   judgeAvailable: boolean;
-  /** Saves new words, after the judge has rated them. */
   onAdd: (words: string[]) => Promise<void>;
   onCyclePoints: (word: string) => void;
   onRemove: (word: string) => void;
@@ -25,7 +24,6 @@ const split = (text: string) =>
     .map((w) => w.trim())
     .filter((w) => w && w.length <= 60);
 
-/** Submit button that knows when its form's action is running (React 19 useFormStatus). */
 function AddButton({ judgeAvailable }: { judgeAvailable: boolean }) {
   const { pending } = useFormStatus();
   return (
@@ -37,7 +35,6 @@ function AddButton({ judgeAvailable }: { judgeAvailable: boolean }) {
 }
 
 export function CustomWords({ words, points, judgeAvailable, onAdd, onCyclePoints, onRemove }: Props) {
-  // New words show up straight away, marked as being rated, until the action finishes.
   const [shown, addOptimistic] = useOptimistic(words, (current: string[], added: string[]) => [...current, ...added]);
 
   const [state, addAction] = useActionState<AddState, FormData>(async (_prev, form) => {

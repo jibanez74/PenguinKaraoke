@@ -5,10 +5,7 @@ import (
 	"io/fs"
 )
 
-// dist is the built front end (`npm run build`), compiled into the server so
-// the whole game is one binary. dist/.keep is committed so a fresh clone
-// compiles before the front end is built; the server then shows its
-// "isn't built yet" page.
+// dist/.keep is committed so a fresh clone compiles before the front end is built.
 //
 //go:embed all:dist
 var dist embed.FS

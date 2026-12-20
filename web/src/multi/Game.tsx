@@ -34,7 +34,6 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const nameOf = (login: string) => room.players.find((p) => p.login === login)?.name ?? "Someone";
   const singer = turn ? nameOf(turn.singer) : "";
 
-  /* ---------- clock ---------- */
   const [now, setNow] = useState(0);
   const lastSecondRef = useRef(-1);
   const onSecond = useEffectEvent((s: number) => {
@@ -70,7 +69,6 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   }, [endsAt, skew]);
   const msLeft = endsAt && now ? Math.max(0, endsAt - (now + skew)) : null;
 
-  /* ---------- the singer's recording ---------- */
   const recKeyRef = useRef("");
   const sentRef = useRef(0);
   const [recording, setRecording] = useState(false);
@@ -98,7 +96,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         onError("The microphone is blocked, so the judge can't hear you. Allow it in your browser's site settings.");
       });
     } else if (turn.stage === "singing" && recKeyRef.current !== key) {
-      recKeyRef.current = key; // a new turn, or a new word: fresh recording
+      recKeyRef.current = key;
       recorder.start().then(
         () => {
           setRecording(true);
@@ -108,7 +106,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         },
       );
     } else if (turn.stage === "sending" && recKeyRef.current.startsWith(`${String(turn.n)}:`)) {
-      void stopAndSend(turn.n); // time's up: send what we have
+      void stopAndSend(turn.n);
     }
   });
   const stageKey = turn ? `${String(turn.n)}:${turn.stage}:${turn.word}` : "";
@@ -123,7 +121,6 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     [recorder],
   );
 
-  /* ---------- what everyone hears and is told ---------- */
   const rollRef = useRef<(() => void) | null>(null);
   const speakTimerRef = useRef(0);
   const prevRef = useRef("");
@@ -208,7 +205,6 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
 
   if (!turn) return null;
 
-  /* ---------- view ---------- */
   const status = {
     ready: isSinger ? "You're up! Get ready…" : `${singer} is up next…`,
     singing: isSinger ? `Sing for ${ptsLabel(turn.points)}!` : `${singer} is singing for ${ptsLabel(turn.points)}`,

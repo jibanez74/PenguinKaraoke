@@ -1,31 +1,23 @@
-/*
- * Design tokens. Every colour pair used for text meets WCAG 2.2 AA
- * (4.5:1 for body text, 3:1 for large text and UI boundaries) in both themes.
- */
+/* Every text colour pair meets WCAG 2.2 AA contrast in both themes. */
 @layer tokens {
   :root {
     color-scheme: light dark;
 
-    /* Surfaces */
     --color-bg: light-dark(#1f3fd1, #0f1d63);
     --color-bg-hurry: light-dark(#2a2fb8, #1a1660);
     --color-band: light-dark(#152d9f, #0a1445);
     --color-surface: light-dark(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.08));
     --color-field: #fff;
 
-    /* Text on the blue surfaces */
     --color-ink: #fff;
     --color-ink-muted: rgb(255 255 255 / 0.85);
     --color-heading: #ffd23f;
 
-    /* The word card */
     --color-card: light-dark(#ffd23f, #f5c52c);
     --color-card-ink: #17171a;
     --color-card-ink-muted: #3d3d45;
 
-    /* Accents */
     --color-accent: #d6195f;
-    /* The card back: white music notes on the accent pink. */
     --pattern-notes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='%23ffffff' fill-opacity='.2'%3E%3Cpath d='M14 8v22.5a6 6 0 1 0 3 5.2V15l14-3v14.5a6 6 0 1 0 3 5.2V4z'/%3E%3Cpath d='M52 40v18.5a6 6 0 1 0 3 5.2V46h8v-6z'/%3E%3C/g%3E%3C/svg%3E");
     --color-on-accent: #fff;
     --color-record: #c8102e;
@@ -35,16 +27,14 @@
     --color-fail-ink: #b0102a;
     --color-line: rgb(255 255 255 / 0.5);
     --color-focus: #ffd23f;
-    --color-hurry-ink: #b8104f; /* countdown in the last 10 s, on the yellow card */
+    --color-hurry-ink: #b8104f;
 
-    /* Type */
     --font-display: "Shrikhand", "Cooper Black", Georgia, serif;
     --font-body: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
     --text-s: 0.8125rem;
     --text-m: 1rem;
     --text-l: 1.1875rem;
 
-    /* Shape and space */
     --radius-s: 8px;
     --radius-m: 14px;
     --radius-l: 22px;

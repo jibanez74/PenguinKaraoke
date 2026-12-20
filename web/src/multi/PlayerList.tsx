@@ -8,7 +8,6 @@ interface Props {
   players: PlayerView[];
   host: string;
   me: string;
-  /** The player singing now, if any. */
   singing?: string;
   showScores: boolean;
   label: string;

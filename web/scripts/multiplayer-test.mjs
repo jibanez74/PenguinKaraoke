@@ -1,8 +1,5 @@
-// End-to-end multiplayer test: four people with their own (simulated) Tailscale
-// identities play a room in Chrome. Starts the Go server with a stand-in for the
-// OpenAI API, so no key is needed.
-//
-// Usage: npm run build && npm run e2e   (CHROME_PATH=... if Playwright's Chromium isn't installed)
+// Four simulated Tailscale users play a room in Chrome, against a stand-in for the OpenAI API.
+// Usage: npm run build && npm run e2e (set CHROME_PATH if Playwright's Chromium isn't installed).
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -85,8 +82,6 @@ try {
   const ana = await person("ana@tail.net", "Ana");
   const leo = (await person("leo@tail.net", "Leo")).page;
 
-  // Error screens: an address the app doesn't have, a room that's gone, and
-  // someone who isn't signed in through Tailscale.
   const res = await jose.goto(base + "/no-such-page");
   if (res?.status() !== 404) throw new Error(`unknown address answered ${String(res?.status())}, not 404`);
   await expect(jose.getByRole("heading", { name: "We couldn't find that page", level: 1 })).toBeVisible();

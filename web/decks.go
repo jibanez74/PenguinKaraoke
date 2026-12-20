@@ -1,5 +1,4 @@
-// Package web holds the front end. This file lets the Go server use the same
-// word decks as the browser (src/data/decks.json).
+// Package web embeds the front end and the word decks for the Go server.
 package web
 
 import _ "embed"

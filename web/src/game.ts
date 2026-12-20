@@ -18,7 +18,6 @@ export interface Settings {
   customPoints: Record<string, Points>;
 }
 
-/** The two players, by seat. */
 export type Player = 0 | 1;
 export const PLAYERS: readonly Player[] = [0, 1];
 export const other = (p: Player): Player => (p === 0 ? 1 : 0);
@@ -65,7 +64,6 @@ export const settingsStore = createPersistentStore("singword.settings.v1", DEFAU
 
 export const gameStore = createPersistentStore("singword.game.v1", EMPTY_GAME, (g) => ({
   ...g,
-  // Give rounds saved before ids existed a stable id.
   hist: g.hist.map((r, i) => (r.id ? r : { ...r, id: `old-${String(g.hist.length - i)}` })),
 }));
 
@@ -79,7 +77,6 @@ function pick<T>(items: readonly T[]): T {
   return item;
 }
 
-/** The decks a player's cards come from: their own pick, or the shared decks. */
 export const langsFor = (s: Settings, p: Player): Lang[] => {
   const own = (s.playerLangs as Settings["playerLangs"] | undefined)?.[p];
   return own?.length ? own : s.langs;
@@ -116,7 +113,6 @@ function pool(s: Settings, langs: readonly Lang[] = s.langs): Card[] {
   });
 }
 
-/** A few random words from the active decks, for the card-shuffle animation. */
 export function sampleWords(s: Settings, n: number, langs?: readonly Lang[]): string[] {
   const p = pool(s, langs);
   return Array.from({ length: Math.min(n, p.length) }, () => pick(p).word);
@@ -124,11 +120,7 @@ export function sampleWords(s: Settings, n: number, langs?: readonly Lang[]): st
 
 const key = (c: Card) => `${c.lang}:${c.word}`;
 
-/**
- * Draws a card that hasn't come up yet this game: first a value (1, 2 or 3,
- * weighted so hard cards are rarer), then a word of that value.
- * Reshuffles the whole deck once every word has been used.
- */
+/** Weighted by value (hard cards are rarer); reshuffles once every word has been used. */
 export function drawWord(s: Settings, used: string[], current = "", langs?: readonly Lang[]): Card & { used: string[] } {
   const p = pool(s, langs);
   let nextUsed = used;

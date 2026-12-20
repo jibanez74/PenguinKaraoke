@@ -1,8 +1,5 @@
-// End-to-end test of the installable app: service worker, Chrome's install
-// checks, the install button, iPhone steps, offline play and updates.
-// Starts the Go server on its own port with a development sign-in.
-//
-// Usage: npm run build && npm run e2e:pwa   (CHROME_PATH=... if Playwright's Chromium isn't installed)
+// Tests the installable app in Chrome: install checks, iPhone steps, offline play and an update.
+// Usage: npm run build && npm run e2e:pwa (set CHROME_PATH if Playwright's Chromium isn't installed).
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -127,7 +124,6 @@ try {
   ok("a new version shows Update now; tapping it reloads onto it and clears the old files");
   if (errors.length) throw new Error(errors.join("\n"));
 
-  // Safari has no install prompt: the panel explains Share, Add to Home Screen.
   const iphone = await browser.newContext({
     viewport: { width: 390, height: 844 },
     userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",

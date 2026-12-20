@@ -1,5 +1,4 @@
-# Go lint setup: dead code, duplication, unchecked errors and common mistakes.
-# Run with `make lint-go` (needs golangci-lint v2 built with Go 1.27 or later).
+# make lint-go (needs golangci-lint v2 built with Go 1.27+)
 version: "2"
 linters:
   default: none

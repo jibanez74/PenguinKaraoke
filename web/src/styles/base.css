@@ -33,7 +33,6 @@
     outline-offset: 3px;
   }
 
-  /* Respect the system setting: no flips, pulses or slides. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -45,7 +44,6 @@
     }
   }
 
-  /* Windows high-contrast and other forced-colour modes. */
   @media (forced-colors: active) {
     :focus-visible {
       outline-color: Highlight;

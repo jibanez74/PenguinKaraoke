@@ -19,7 +19,7 @@ type Deck struct {
 	words map[string]map[int][]string
 }
 
-// tierWeight matches the browser: about half 1-pointers, a third 2s, 15% 3s.
+// tierWeight must match TIER_WEIGHT in web/src/words.ts.
 var tierWeight = map[int]int{1: 50, 2: 35, 3: 15}
 
 // LoadDeck parses the shared decks file (web/src/data/decks.json).
@@ -42,8 +42,7 @@ func LoadDeck(data []byte) (*Deck, error) {
 	return d, nil
 }
 
-// Draw deals a card from the given languages that hasn't come up in this room yet
-// (used is updated), weighted by points. When every word has been used, it reshuffles.
+// Draw deals a weighted card not in used (which it updates), reshuffling once all are used.
 func (d *Deck) Draw(langs []string, used map[string]bool, current string) Card {
 	pool := func(skipUsed bool) map[int][]Card {
 		out := map[int][]Card{}

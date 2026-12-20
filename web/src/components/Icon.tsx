@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 import styles from "./Icon.module.css";
 
-/*
- * The game's own icon set: 24×24 grid, rounded 2.4px strokes with filled accents,
- * drawn in currentColor so each icon takes the colour of the text beside it.
- * Icons are decorative (aria-hidden): the text next to them carries the meaning.
- */
+// Decorative (aria-hidden): the text beside each icon carries the meaning.
 const ICONS = {
   mic: (
     <>
@@ -106,7 +102,6 @@ export type IconName = keyof typeof ICONS;
 
 interface Props {
   name: IconName;
-  /** Size relative to the surrounding text; the default suits buttons. */
   size?: "s" | "m" | "l" | "xl";
   className?: string;
 }

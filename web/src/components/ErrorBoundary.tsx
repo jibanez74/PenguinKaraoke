@@ -9,11 +9,6 @@ interface State {
   error: Error | null;
 }
 
-/**
- * Catches a page that crashes while rendering and shows the error page in its
- * place, so one broken screen doesn't leave a blank app. The error still
- * reaches the browser's error reporting (main.tsx, onCaughtError).
- */
 export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   override state: State = { error: null };
 

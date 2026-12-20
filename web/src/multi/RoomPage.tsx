@@ -61,7 +61,6 @@ export function RoomPage({ id }: { id: string }) {
     [recorder],
   );
 
-  // The winner fanfare, for everyone in the room.
   const phaseRef = useRef("");
   const onPhase = useEffectEvent(() => {
     if (!room) return;

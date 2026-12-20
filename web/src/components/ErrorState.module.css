@@ -5,13 +5,11 @@
     align-items: center;
     padding-block: var(--space-5);
 
-    /* Side by side when there's room: the card, then the words. */
     @media (width >= 48rem) {
       grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
       padding-block: var(--space-6);
     }
 
-    /* Inside a page: a panel with a small card at its side, at every width. */
     &[data-compact] {
       grid-template-columns: clamp(96px, 26%, 180px) minmax(0, 1fr);
       align-items: start;
@@ -48,7 +46,6 @@
         font-size: var(--text-m);
       }
 
-      /* On a phone, the words go under the card so they have room. */
       @media (width < 30rem) {
         grid-template-columns: minmax(0, 1fr);
 
@@ -60,7 +57,6 @@
     }
   }
 
-  /* A face-down card from the deck, dealt at a slight angle. */
   .card {
     display: grid;
     place-items: center;

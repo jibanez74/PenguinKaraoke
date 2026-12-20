@@ -1,9 +1,9 @@
-// Package strutil has the one text helper several packages need.
+// Package strutil holds a text helper several packages share.
 package strutil
 
 import "unicode/utf8"
 
-// Truncate cuts s to at most n characters (runes, so accents stay whole).
+// Truncate cuts s to n runes, so accented letters stay whole.
 func Truncate(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s

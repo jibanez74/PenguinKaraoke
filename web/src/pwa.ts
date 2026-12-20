@@ -1,10 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { announce } from "./announcer";
 
-// Installing to the home screen and updating: registers the service worker
-// (production builds only), keeps the browser's install prompt for our own
-// button, and notices when a new version is ready.
-
 /** Chromium's install prompt event (not in the DOM types yet). */
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -12,7 +8,6 @@ interface InstallPromptEvent extends Event {
 }
 
 export interface PwaState {
-  /** A new version is downloaded and waiting. */
   update: boolean;
   /** "prompt": we can show the browser's install dialog; "ios": explain Share, Add to Home Screen. */
   install: "prompt" | "ios" | "none";
@@ -44,7 +39,6 @@ const standalone = () => matchMedia("(display-mode: standalone)").matches || ("s
 // iPadOS reports itself as a Mac; touch support gives it away.
 const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
 
-/** Called once from main.tsx, in the browser. */
 export function startPwa() {
   set({ online: navigator.onLine, install: !standalone() && apple() ? "ios" : "none" });
   addEventListener("online", () => {
@@ -107,14 +101,12 @@ async function register() {
   });
 }
 
-/** Switch to the waiting version and reload. */
 export function applyUpdate() {
   if (!waiting) return;
   updating = true;
   waiting.postMessage("skip-waiting");
 }
 
-/** Shows the browser's own install dialog. */
 export async function install() {
   if (!installEvent) return;
   const e = installEvent;

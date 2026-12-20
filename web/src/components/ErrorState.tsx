@@ -9,29 +9,23 @@ const NO_ACTIONS: readonly Action[] = [];
 interface Action {
   label: string;
   icon: IconName;
-  /** A page in the app, or a function (Reload, Try again). */
   to: string | (() => void);
 }
 
 interface Props {
-  /** The word on the card: decorative, the heading says what happened. */
+  /** Decorative (hidden from screen readers): the heading says what happened. */
   word: string;
   title: string;
   children: ReactNode;
-  /** HTTP-style code shown in small print, for whoever reports the problem. */
   code?: number;
   /** The first is the main one. */
   actions?: readonly Action[];
-  /** Move focus to the heading (when this replaces a page that had focus). */
+  /** For when this replaces a page that had focus. */
   focus?: boolean;
-  /** A panel inside another page: an h2, and a smaller card beside the text. */
+  /** An h2 panel inside another page, with a smaller card. */
   compact?: boolean;
 }
 
-/**
- * What every error screen looks like: a face-down card from the deck with a
- * word on it, then what happened and what to do next.
- */
 export function ErrorState({ word, title, children, code, actions = NO_ACTIONS, focus = false, compact = false }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const id = useId();

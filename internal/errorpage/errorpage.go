@@ -1,6 +1,4 @@
-// Package errorpage draws the server's own error pages, in the game's design,
-// for when the React app can't load: a crash on the server, or a front end
-// that hasn't been built. API requests get the same errors as JSON instead.
+// Package errorpage draws the server's own error pages, for when the React app can't load.
 package errorpage
 
 import (
@@ -31,7 +29,7 @@ type action struct {
 
 type content struct {
 	Status  int
-	Word    string // on the card, like the words in the deck
+	Word    string
 	Title   string
 	Message string
 	Actions []action
@@ -89,8 +87,7 @@ func Assets() http.Handler {
 	})
 }
 
-// Recover turns a panic in a handler into the 500 page instead of a dropped
-// connection. If the handler had already started its answer, it ends there.
+// Recover turns a panic into the 500 page; an answer that had already started just ends.
 func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tw := &tracker{ResponseWriter: w}
@@ -111,8 +108,7 @@ func Recover(next http.Handler) http.Handler {
 	})
 }
 
-// tracker notes whether the answer has started. It keeps Flush working
-// for the live (Server-Sent Events) streams.
+// tracker must keep Flush working for Server-Sent Events.
 type tracker struct {
 	http.ResponseWriter
 	started bool

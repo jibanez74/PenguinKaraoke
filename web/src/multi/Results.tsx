@@ -2,7 +2,6 @@ import { Icon } from "../components/Icon";
 import type { RoomView } from "./api";
 import styles from "./Room.module.css";
 
-/** The end of a game: the winner and the final standings. */
 export function Results({ room }: { room: RoomView }) {
   const standings = [...room.players].sort((a, b) => b.score - a.score);
   const winner = room.players.find((p) => p.login === room.winner);

@@ -31,7 +31,6 @@
     color: var(--color-ink-muted);
   }
 
-  /* Equaliser bars while the judge listens back. Decorative. */
   .listening {
     display: flex;
     flex-basis: 100%;

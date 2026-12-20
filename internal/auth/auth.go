@@ -1,11 +1,6 @@
-// Package auth identifies players by their Tailscale identity.
-//
-// `tailscale serve` proxies requests from tailnet users to this server and adds
-// Tailscale-User-Login / -Name / -Profile-Pic headers, removing any copies the
-// visitor sent. Those headers are only trustworthy on requests that came through
-// Serve, which connects from the same machine, so they are honoured only on
-// loopback connections. Anyone reaching the server directly over the network
-// gets no identity, whatever headers they send.
+// Package auth identifies players from Tailscale Serve's identity headers.
+// They're trusted only on loopback connections, which is where Serve connects
+// from: anyone reaching the server over the network gets no identity, whatever they send.
 package auth
 
 import (
@@ -27,18 +22,15 @@ type User struct {
 
 // Config controls where identities may come from.
 type Config struct {
-	// DevUser, when set, is the identity used for requests without Tailscale
-	// headers (local development). "login" or "login|Display Name".
+	// DevUser ("login" or "login|Name") signs in requests without Tailscale headers. Development only.
 	DevUser string
-	// AllowDevHeader lets an X-Dev-User header ("login|Name") pick the identity,
-	// so tests and developers can act as several players. Never enable in production.
+	// AllowDevHeader trusts an X-Dev-User header ("login|Name"). Tests only: anyone could send it.
 	AllowDevHeader bool
 }
 
 var decoder = new(mime.WordDecoder)
 
-// latin1 reads bytes that aren't valid UTF-8 as ISO-8859-1, the historical
-// charset of HTTP headers, so "Jos\xe9" becomes "José".
+// latin1 reads invalid UTF-8 as ISO-8859-1, HTTP headers' old charset, so "Jos\xe9" becomes "José".
 func latin1(s string) string {
 	if utf8.ValidString(s) {
 		return s

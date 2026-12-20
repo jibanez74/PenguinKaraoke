@@ -30,7 +30,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		return n
 	}
 
-	// Who am I? Answers null (not an error) when there's no Tailscale identity.
+	// null, not 401: an error status would log a console error on every signed-out visit.
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if u, ok := identify(r); ok {
@@ -152,7 +152,6 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	}))
 }
 
-// stream sends each new state as a Server-Sent Event until the client goes away.
 func stream(w http.ResponseWriter, r *http.Request, sub *Sub) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -198,5 +197,4 @@ func fail(w http.ResponseWriter, err error) {
 	}
 }
 
-// maxBody caps the small JSON requests rooms take (settings, decisions, names).
 const maxBody = 16 << 10

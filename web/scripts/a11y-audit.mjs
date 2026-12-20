@@ -1,10 +1,5 @@
-// Accessibility audit: plays through every game state in Chrome and runs axe-core
-// (the engine behind Chrome Lighthouse's accessibility audit) against WCAG 2.2 A/AA
-// plus axe best practices, in light and dark mode, on a phone-sized and a desktop screen.
-//
-// Usage:  npm run build && npm run a11y
-// Chrome: uses Playwright's Chromium, or set CHROME_PATH to an installed Chrome.
-// The API is faked in the browser, so no Go server or OpenAI key is needed.
+// Plays every one-device game state in Chrome and runs axe-core (WCAG 2.2 AA), in light and dark mode.
+// Usage: npm run build && npm run a11y. The API is faked; set CHROME_PATH if Playwright's Chromium isn't installed.
 
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -17,7 +12,6 @@ const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const DIST = new URL("../dist/", import.meta.url).pathname;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
-// Static server for the built app.
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 const server = createServer((req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
@@ -55,8 +49,6 @@ async function mockApi(page, { judge = true, judgeDelay = 1500 } = {}) {
     const { words } = r.request().postDataJSON();
     await r.fulfill({ json: { ratings: words.map((w, i) => ({ word: w, points: (i % 3) + 1 })) } });
   });
-  // Fonts come from Google; skip them so the audit runs offline.
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
 }
 
 const results = [];
@@ -100,7 +92,6 @@ for (const [scheme, viewport] of [
   await page.getByRole("button", { name: "Draw a card" }).waitFor();
   await audit(page, "Start screen");
 
-  // Your own words, rated by the (mock) judge.
   await page.getByLabel("Your own words").fill("parachute, mofongo, sol");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await audit(page, "Adding your own words (judge rating them)");
@@ -134,7 +125,6 @@ for (const [scheme, viewport] of [
   await page.getByRole("button", { name: "Next turn" }).click();
   console.log("    focus on the next turn:", await focused(page));
 
-  // Players judge: turn the AI judge off and play to a win.
   await page.getByLabel("Judge listens and rules").uncheck();
   await page.getByLabel("Play to").selectOption("10");
   for (let i = 0; i < 12 && !(await page.getByRole("button", { name: "Play again" }).isVisible()); i++) {
@@ -150,12 +140,11 @@ for (const [scheme, viewport] of [
   await ctx.close();
 }
 
-// Keyboard order on a fresh page.
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   await mockApi(page);
-  await page.goto(base + "local"); // the one-device game; rooms are covered by the multiplayer test
+  await page.goto(base + "local");
   await page.getByRole("button", { name: "Draw a card" }).waitFor();
   const order = [];
   for (let i = 0; i < 8; i++) {

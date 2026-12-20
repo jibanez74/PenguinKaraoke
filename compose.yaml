@@ -1,27 +1,16 @@
-# Penguin Karaoke on Docker Compose: the game plus a Tailscale container.
-#
-#   cp .env.example .env    # set TS_AUTHKEY (and OPENAI_API_KEY for the judge)
-#   docker compose up -d --build
-#
-# Then open https://penguin-karaoke.<your-tailnet>.ts.net on any device in
-# your tailnet. See "Run it with Docker Compose" in the README.
 name: penguin-karaoke
 
 services:
-  # Joins your tailnet as its own machine and serves the game over HTTPS with
-  # Tailscale Serve, which adds each visitor's identity (sign-in).
   tailscale:
     image: tailscale/tailscale:stable
     hostname: ${TS_HOSTNAME:-penguin-karaoke}
     environment:
       TS_AUTHKEY: ${TS_AUTHKEY:-}
-      # Use the key only to join the first time; after that the saved state
-      # (the volume below) keeps the machine signed in.
+      # The default (false) logs in again on every start, needing a valid key forever.
       TS_AUTH_ONCE: "true"
       TS_HOSTNAME: ${TS_HOSTNAME:-penguin-karaoke}
       TS_STATE_DIR: /var/lib/tailscale
-      # Where the `tailscale` command looks by default, so
-      # `docker compose exec tailscale tailscale serve status` works.
+      # The CLI's default path, so `docker compose exec tailscale tailscale ...` works.
       TS_SOCKET: /var/run/tailscale/tailscaled.sock
       TS_SERVE_CONFIG: /config/serve.json
       TS_ENABLE_HEALTH_CHECK: "true"
@@ -30,7 +19,7 @@ services:
       - source: serve
         target: /config/serve.json
     volumes:
-      # Keeps the machine's identity: without it, each restart is a new machine.
+      # Without it, every restart joins as a new machine.
       - tailscale-state:/var/lib/tailscale
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9002/healthz"]
@@ -43,9 +32,8 @@ services:
   game:
     build: .
     image: penguin-karaoke
-    # Shares the Tailscale container's network, so Serve reaches the game over
-    # loopback (the only place the game trusts identity headers from) and
-    # nothing else can reach it at all: no ports are published.
+    # Serve must reach the game over loopback, the only place it trusts identity
+    # headers from. No ports are published, so nothing else can reach it.
     network_mode: service:tailscale
     depends_on:
       tailscale:
@@ -68,8 +56,7 @@ services:
 
 configs:
   serve:
-    # Tailscale fills in ${TS_CERT_DOMAIN} (the machine's .ts.net name) when
-    # it starts; $$ stops Compose from trying to fill it in first.
+    # Tailscale fills in TS_CERT_DOMAIN at start; $$ stops Compose doing it first.
     content: |
       {
         "TCP": { "443": { "HTTPS": true } },

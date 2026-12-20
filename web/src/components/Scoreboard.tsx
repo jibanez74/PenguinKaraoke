@@ -5,9 +5,7 @@ import styles from "./Scoreboard.module.css";
 interface Props {
   names: [string, string];
   scores: [number, number];
-  /** The player singing now, or null when nobody is (game over). */
   singing: Player | null;
-  /** What the other player is doing: "Listening" with the AI judge, else "Judging". */
   otherRole: string;
 }
 

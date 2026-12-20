@@ -2,7 +2,6 @@ import { applyUpdate, usePwa } from "../pwa";
 import { Button } from "./Button";
 import styles from "./UpdateBanner.module.css";
 
-/** Shown at the top of every page when a new version has downloaded. Updating reloads the page. */
 export function UpdateBanner() {
   const { update } = usePwa();
   if (!update) return null;

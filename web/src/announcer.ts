@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// One polite live region for the whole app. Any code can announce (effects
-// included) without setting component state.
+// Lets any code announce, effects included, without setting component state.
 
 let message = "";
 let seq = 0;

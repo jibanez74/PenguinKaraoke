@@ -1,5 +1,4 @@
-// Package httpx holds the small HTTP pieces the server, the rooms and the
-// error pages share: JSON answers, JSON errors, and reading request bodies.
+// Package httpx holds the HTTP helpers the server, the rooms and the error pages share.
 package httpx
 
 import (
@@ -10,20 +9,19 @@ import (
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 )
 
-// JSON answers with v as JSON.
+// JSON writes v as the answer.
 func JSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// Error answers with {"error": msg}, the shape every API error has.
+// Error answers {"error": msg}, the shape of every API error.
 func Error(w http.ResponseWriter, status int, msg string) {
 	JSON(w, status, map[string]string{"error": msg})
 }
 
-// ReadJSON decodes a JSON body of at most maxBytes into v. On failure it has
-// already answered 400 and returns false.
+// ReadJSON decodes the body into v. On failure it has already answered 400.
 func ReadJSON(w http.ResponseWriter, r *http.Request, maxBytes int64, v any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes)).Decode(v); err != nil {
 		Error(w, http.StatusBadRequest, "bad request")
@@ -36,11 +34,10 @@ func ReadJSON(w http.ResponseWriter, r *http.Request, maxBytes int64, v any) boo
 type Recording struct {
 	Audio []byte
 	MIME  string
-	Form  func(key string) string // the upload's other fields
+	Form  func(key string) string
 }
 
-// ReadRecording reads the "audio" file of a multipart upload, up to
-// judge.MaxAudioBytes. On failure it has already answered 400 and returns false.
+// ReadRecording reads the "audio" file of an upload. On failure it has already answered 400.
 func ReadRecording(w http.ResponseWriter, r *http.Request) (Recording, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, judge.MaxAudioBytes+1<<20)
 	if err := r.ParseMultipartForm(judge.MaxAudioBytes); err != nil {

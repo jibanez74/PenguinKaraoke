@@ -1,7 +1,5 @@
 import { useSyncExternalStore } from "react";
 
-// A tiny router over the History API: paths are /, /room/<id> and /local.
-
 const listeners = new Set<() => void>();
 const notify = () => {
   listeners.forEach((l) => {
@@ -18,7 +16,7 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** The current path. The build-time prerender (and hydration) render "/". */
+/** The build-time prerender and hydration always render "/". */
 export function usePath(): string {
   return useSyncExternalStore(
     subscribe,
@@ -35,7 +33,7 @@ export function navigate(path: string, replace = false) {
   scrollTo(0, 0);
 }
 
-/** Props for an <a> that navigates without a page load (Ctrl/Cmd-click still opens a new tab). */
+/** A real <a>, so Ctrl/Cmd-click still opens a new tab. */
 export function linkTo(path: string) {
   return {
     href: path,

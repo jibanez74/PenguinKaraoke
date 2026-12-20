@@ -1,7 +1,4 @@
-// Fails if the React Compiler skips any function in src/. The compiler skips
-// silently at build time (the code still works, just unoptimised), so this makes
-// a skipped component a CI error instead of a surprise.
-//
+// Fails if the React Compiler skips any function: at build time it skips silently.
 // Usage: npm run compiler:check
 import { transformSync } from "@babel/core";
 import { readFileSync, readdirSync } from "node:fs";

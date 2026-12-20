@@ -58,7 +58,6 @@ func newTestHub(t *testing.T, j *fakeJudge) *Hub {
 	return h
 }
 
-// waitFor polls the room until cond holds.
 func waitFor(t *testing.T, h *Hub, id string, what string, cond func(RoomView) bool) RoomView {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
@@ -123,7 +122,6 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 	h := newTestHub(t, j)
 	id, _ := h.Create(jose, "", Settings{Langs: []string{"en"}, Secs: 30, Target: 10, JudgeLang: "en"})
 	_ = h.Join(id, raissa)
-	// Both are watching (online).
 	_, stop1, _ := h.Watch(id, jose)
 	defer stop1()
 	_, stop2, _ := h.Watch(id, raissa)
@@ -155,7 +153,6 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 		t.Fatalf("José should score: %+v %+v", v.Turn, v.Players)
 	}
 
-	// Everyone shares one speech file.
 	for range 3 {
 		if _, err := h.Speech(context.Background(), id, 1); err != nil {
 			t.Fatal(err)
@@ -170,7 +167,6 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 		t.Fatalf("turns alternate: %+v", v.Turn)
 	}
 
-	// Keep everyone singing well until someone wins.
 	for n := 2; n < 40; n++ {
 		v = waitFor(t, h, id, "next turn or win", func(v RoomView) bool {
 			return v.Phase == Finished || (v.Turn != nil && v.Turn.N == n && v.Turn.Stage == StageSinging)
@@ -195,7 +191,6 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 		}
 	}
 
-	// Room opens again: a newcomer can join, then the host plays again with the same rules.
 	if err := h.Join(id, ana); err != nil {
 		t.Fatalf("joining after the game: %v", err)
 	}
@@ -299,7 +294,7 @@ func TestDashboardStream(t *testing.T) {
 	h := newTestHub(t, &fakeJudge{})
 	sub, stop := h.WatchRooms()
 	defer stop()
-	<-sub.C // initial (empty) list
+	<-sub.C
 	id, _ := h.Create(jose, "Karaoke", DefaultSettings())
 	var list []Summary
 	if err := json.Unmarshal(<-sub.C, &list); err != nil {
@@ -447,7 +442,6 @@ func TestPlayersPickTheirOwnDecks(t *testing.T) {
 	if err := h.SetMyDecks(id, raissa, []string{"es"}); !errors.Is(err, ErrLocked) {
 		t.Fatalf("decks are fixed during a game, got %v", err)
 	}
-	// Turns alternate: José gets the room's English, Raissa her Portuguese.
 	for n := 1; n <= 6; n++ {
 		v = waitFor(t, h, id, "singing", func(v RoomView) bool { return v.Turn != nil && v.Turn.N == n && v.Turn.Stage == StageSinging })
 		want := "en"
@@ -467,7 +461,6 @@ func TestPlayersPickTheirOwnDecks(t *testing.T) {
 		}
 		_ = h.Submit(id, singer, n, []byte("x"), "audio/webm")
 	}
-	// Back to the room's decks.
 	if err := h.SetMyDecks(id, raissa, nil); err == nil {
 		t.Fatal("still mid-game")
 	}

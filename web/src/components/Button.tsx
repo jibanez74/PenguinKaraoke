@@ -6,11 +6,10 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "ghost";
   size?: "regular" | "big";
   ref?: Ref<HTMLButtonElement>;
-  /** Decorative icon shown before the label. */
   icon?: IconName;
 }
 
-/** The one button style used across the game. Defaults to type="button". */
+/** Defaults to type="button", so it never submits a form by accident. */
 export function Button({ variant = "secondary", size = "regular", className, type = "button", ref, icon, children, ...rest }: Props) {
   const classes = [styles.button, styles[variant], size === "big" ? styles.big : "", className ?? ""].filter(Boolean).join(" ");
   return (

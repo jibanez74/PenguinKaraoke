@@ -3,7 +3,6 @@ import { Button } from "./Button";
 import { Icon } from "./Icon";
 import styles from "./InstallPanel.module.css";
 
-/** How to put the game on the home screen: the browser's install dialog, or Safari's steps on iPhone and iPad. */
 export function InstallPanel({ className, titleClassName }: { className?: string; titleClassName?: string }) {
   const { install: how } = usePwa();
   if (how === "none") return null;

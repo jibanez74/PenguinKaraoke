@@ -1,4 +1,4 @@
-// Command server runs Sing the word: it serves the web app and the AI judge API.
+// Command server runs the game: the web app, the judge API and the rooms.
 package main
 
 import (
@@ -44,13 +44,9 @@ func init() {
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 }
 
-// listenAddr is where the server listens: loopback by default, because
-// `tailscale serve` connects from the same machine and nobody else on the
-// network should reach the server directly.
+// Loopback by default: only `tailscale serve`, on this machine, should reach the server.
 func listenAddr() string { return env("ADDR", "127.0.0.1:8080") }
 
-// localURL is how to reach the server from this machine: ":8080" means
-// every interface, and loopback is one of them.
 func localURL() string {
 	addr := listenAddr()
 	if strings.HasPrefix(addr, ":") {
@@ -59,8 +55,7 @@ func localURL() string {
 	return "http://" + addr
 }
 
-// healthcheck is `penguin-karaoke healthcheck`, for Docker: the image has no
-// shell or curl. It exits 0 when the running server answers /api/health.
+// healthcheck is for Docker, whose image has no curl: exit 0 if /api/health answers.
 func healthcheck() int {
 	c := http.Client{Timeout: 3 * time.Second}
 	res, err := c.Get(localURL() + "/api/health")
@@ -92,8 +87,6 @@ func main() {
 		s.tts.APIKey = ""
 	}
 
-	// Players are identified by Tailscale (see internal/auth). DEV_USER and
-	// DEV_USER_HEADER are for local development and tests only.
 	idCfg := auth.Config{DevUser: os.Getenv("DEV_USER"), AllowDevHeader: env("DEV_USER_HEADER", "off") == "on"}
 	if idCfg.DevUser != "" || idCfg.AllowDevHeader {
 		log.Print("development identities are ON: do not expose this server")
@@ -134,7 +127,6 @@ func (s *server) health(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"judge": s.judge.APIKey != "", "tts": s.tts.APIKey != "", "model": s.judge.Model})
 }
 
-// maxWordRunes is the longest word card the server accepts.
 const maxWordRunes = 60
 
 func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +139,7 @@ func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "missing or too long word")
 		return
 	}
-	points, _ := strconv.Atoi(strings.TrimSpace(rec.Form("points"))) // the judge checks the range
+	points, _ := strconv.Atoi(strings.TrimSpace(rec.Form("points"))) // the judge clamps it to 1-3
 	ctx, cancel := context.WithTimeout(r.Context(), judge.Timeout)
 	defer cancel()
 	v, err := judge.Judge(ctx, s.judge, judge.Request{
@@ -222,11 +214,9 @@ func (s *server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, audio)
 }
 
-// validHost matches a host[:port] we are willing to write into the page.
+// validHost guards the host name before it's written into the page.
 var validHost = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$`)
 
-// origin is the site's address as the visitor reached it, e.g. https://singword.tail1234.ts.net.
-// Behind `tailscale serve` or another proxy it uses the X-Forwarded-* headers.
 func origin(r *http.Request) string {
 	scheme := "http"
 	if r.TLS != nil {
@@ -245,13 +235,9 @@ func origin(r *http.Request) string {
 	return scheme + "://" + host
 }
 
-// appPath matches the app's pages: the dashboard, the one-device game and a
-// room (web/src/Root.tsx).
+// appPath must match the routes in web/src/Root.tsx.
 var appPath = regexp.MustCompile(`^/(index\.html|local/?|room/[a-z0-9]{4,12}/?)?$`)
 
-// frontEnd is the built React app: the copy compiled into the binary, or a
-// folder on disk when STATIC_DIR is set (to try a new build without
-// recompiling Go, and for the browser tests).
 func frontEnd() fs.FS {
 	if dir := env("STATIC_DIR", ""); dir != "" {
 		log.Printf("serving the front end from %s", dir)
@@ -260,9 +246,7 @@ func frontEnd() fs.FS {
 	return web.Dist()
 }
 
-// spa serves the built front end and falls back to index.html for unknown paths.
-// index.html has its absolute URLs (canonical link, Open Graph image) filled in
-// with the address the visitor used, so link previews work on any hostname.
+// index.html gets the visitor's own address filled in, so link previews work on any hostname.
 func spa(site fs.FS) http.Handler {
 	files := http.FileServerFS(site)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -272,19 +256,17 @@ func spa(site fs.FS) http.Handler {
 			case strings.HasPrefix(r.URL.Path, "/assets/"):
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			case r.URL.Path == "/sw.js" || r.URL.Path == "/manifest.webmanifest":
-				// Checked on every visit, so a new version reaches installed apps.
+				// so installed apps notice a new version
 				w.Header().Set("Cache-Control", "no-cache")
 			}
 			files.ServeHTTP(w, r)
 			return
 		}
-		// A build file that no longer exists (an old page asking for last
-		// release's script) is a 404, not the app page in its place.
+		// An old page asking for last release's script must get a 404, not HTML.
 		if strings.HasPrefix(r.URL.Path, "/assets/") {
 			http.NotFound(w, r)
 			return
 		}
-		// An API address that doesn't exist answers in JSON, like the rest of the API.
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			errorpage.Write(w, r, http.StatusNotFound)
 			return
@@ -294,8 +276,7 @@ func spa(site fs.FS) http.Handler {
 			errorpage.Write(w, r, http.StatusServiceUnavailable)
 			return
 		}
-		// Addresses the app doesn't have still get the app, which shows its
-		// "not found" page, but with a 404 so search engines and tools know.
+		// Unknown pages still get the app, which shows "not found", but with a 404 status.
 		status := http.StatusOK
 		if !appPath.MatchString(r.URL.Path) {
 			status = http.StatusNotFound
@@ -322,7 +303,6 @@ func sitemap(w http.ResponseWriter, r *http.Request) {
 `)
 }
 
-// compress gzips text responses (HTML, JS, CSS, JSON, SVG, XML) for browsers that accept it.
 func compress(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") || r.Method == http.MethodHead {
@@ -344,7 +324,7 @@ type gzipWriter struct {
 func compressible(ct string) bool {
 	ct = strings.ToLower(ct)
 	if strings.Contains(ct, "event-stream") {
-		return false // live updates must not be buffered
+		return false // Server-Sent Events must not be buffered
 	}
 	for _, t := range []string{"text/", "javascript", "json", "xml", "svg"} {
 		if strings.Contains(ct, t) {
@@ -381,7 +361,7 @@ func (g *gzipWriter) Write(b []byte) (int, error) {
 	return g.ResponseWriter.Write(b)
 }
 
-// Flush lets streamed responses (Server-Sent Events) through the compressor.
+// Flush lets Server-Sent Events through the compressor.
 func (g *gzipWriter) Flush() {
 	if g.gz != nil {
 		_ = g.gz.Flush()
@@ -397,7 +377,6 @@ func (g *gzipWriter) close() {
 	}
 }
 
-// securityHeaders adds the standard protective headers to every response.
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -418,7 +397,6 @@ func logRequests(h http.Handler) http.Handler {
 	})
 }
 
-// judgeAdapter connects the room engine to the OpenAI judge and voice.
 type judgeAdapter struct{ s *server }
 
 func (a judgeAdapter) Available() bool { return a.s.judge.APIKey != "" }
@@ -453,7 +431,7 @@ func dotEnvValue(v string) string {
 	return strings.TrimSpace(v)
 }
 
-// loadDotEnv reads KEY=VALUE lines from a .env file, without overriding real env vars.
+// loadDotEnv never overrides real environment variables.
 func loadDotEnv(path string) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -470,7 +448,7 @@ func loadDotEnv(path string) {
 		}
 		k, v = strings.TrimSpace(k), dotEnvValue(v)
 		if _, set := os.LookupEnv(k); !set {
-			_ = os.Setenv(k, v) // only fails on an invalid name, which is then skipped
+			_ = os.Setenv(k, v) // fails only on an invalid name, which is skipped
 		}
 	}
 }

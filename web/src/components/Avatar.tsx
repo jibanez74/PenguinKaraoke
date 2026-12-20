@@ -6,7 +6,7 @@ interface Props {
   size?: "s" | "m";
 }
 
-/** Profile picture from Tailscale, or initials. Decorative: the name is always shown beside it. */
+/** Decorative: the name is always shown beside it. */
 export function Avatar({ name, picture, size = "m" }: Props) {
   const initials = name
     .split(/\s+/)

@@ -22,7 +22,6 @@ test:
 	go vet ./cmd/... ./internal/... && go test ./cmd/... ./internal/...
 	cd web && npm run check
 
-# Plays through every game state in Chrome and runs axe-core (WCAG 2.2 AA).
 a11y:
 	cd web && npm run build && npm run a11y
 
@@ -32,7 +31,6 @@ lint:
 lint-go:
 	golangci-lint run ./...
 
-# Docker Compose: the game plus a Tailscale container (see compose.yaml).
 docker-up:
 	docker compose up -d --build
 
@@ -42,6 +40,5 @@ docker-down:
 docker-logs:
 	docker compose logs -f
 
-# Four simulated players play a room against a stand-in judge.
 e2e:
 	cd web && npm run build && npm run e2e && npm run e2e:pwa

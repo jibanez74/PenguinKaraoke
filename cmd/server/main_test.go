@@ -46,8 +46,6 @@ func TestSPAFillsInOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := spa(os.DirFS(dir))
-	// The app's own pages are 200; any other address gets the app (which shows
-	// its "not found" page) with a 404.
 	for path, code := range map[string]int{"/": 200, "/index.html": 200, "/local": 200, "/room/abc234": 200, "/some/route": 404, "/room/x": 404, "/rooms": 404} {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Host = "singword.tail1234.ts.net"
@@ -136,13 +134,11 @@ func TestServiceWorkerFiles(t *testing.T) {
 }
 
 func TestErrorPages(t *testing.T) {
-	// No build yet: the server's own page says so.
 	w := httptest.NewRecorder()
 	spa(os.DirFS(t.TempDir())).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "isn&#39;t built yet") {
 		t.Errorf("no build: %d %q", w.Code, w.Body.String())
 	}
-	// An API address that doesn't exist answers in JSON.
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("page"), 0o644); err != nil {
 		t.Fatal(err)
@@ -201,7 +197,6 @@ func TestDotEnvValues(t *testing.T) {
 }
 
 func TestFrontEndSource(t *testing.T) {
-	// The compiled-in copy is used unless STATIC_DIR points at a folder.
 	t.Setenv("STATIC_DIR", "")
 	if _, err := fs.Stat(frontEnd(), ".keep"); err != nil {
 		t.Errorf("embedded front end: %v", err)
@@ -216,7 +211,6 @@ func TestFrontEndSource(t *testing.T) {
 	if w.Body.String() != "from disk" {
 		t.Errorf("STATIC_DIR: %q", w.Body.String())
 	}
-	// The placeholder is never served as a file.
 	w = httptest.NewRecorder()
 	spa(web.Dist()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/.keep", nil))
 	if w.Body.Len() == 0 && w.Code == http.StatusOK {
@@ -244,7 +238,6 @@ func TestHealthcheck(t *testing.T) {
 	if got := healthcheck(); got != 1 {
 		t.Errorf("no server: exit %d", got)
 	}
-	// ":port" listens everywhere; the check calls it over loopback.
 	t.Setenv("ADDR", ":9")
 	if localURL() != "http://127.0.0.1:9" {
 		t.Errorf("localURL for :9 = %s", localURL())

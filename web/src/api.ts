@@ -17,8 +17,6 @@ export interface Health {
   model: string;
 }
 
-/* ---------- checking what the server sends ---------- */
-
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null;
 const isPoints = (v: unknown): v is Points => v === 1 || v === 2 || v === 3;
@@ -86,7 +84,6 @@ export async function judge(args: {
   return body;
 }
 
-/** Asks the judge how hard each of the players' own words is (1, 2 or 3 points). */
 export async function rate(words: string[]): Promise<{ word: string; points: Points }[]> {
   const res = await fetch("/api/rate", {
     method: "POST",

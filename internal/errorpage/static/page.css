@@ -1,5 +1,4 @@
-/* The server's own error pages, for when the app itself can't load.
-   Same tokens, fonts and card as the app (web/src/styles, ErrorState). */
+/* Mirrors the app's tokens and ErrorState: keep them in step. */
 @font-face {
   font-family: "Shrikhand";
   font-display: swap;

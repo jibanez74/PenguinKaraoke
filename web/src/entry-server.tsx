@@ -1,6 +1,4 @@
-// Build-time prerender (React 19 static API): renders the start screen to HTML so
-// search engines, link previews and slow phones see the real page before any JS runs.
-// The browser then hydrates it (see main.tsx).
+// Build-time prerender of the start screen; main.tsx hydrates it.
 import { StrictMode } from "react";
 import { prerender } from "react-dom/static";
 import Root from "./Root";

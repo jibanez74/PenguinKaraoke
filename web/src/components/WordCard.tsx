@@ -8,14 +8,14 @@ interface Props {
   word: string;
   lang: WordLang;
   pts: Points;
-  /** Seconds left, shown while the timer matters; null hides the clock. */
+  /** null hides the clock. */
   secondsLeft: number | null;
-  /** Fraction of the time left, 0 to 1; null hides the time bar. */
+  /** 0 to 1; null hides the time bar. */
   timeFraction: number | null;
   recording: "on" | "paused" | null;
   stamp: string;
   result: "pass" | "fail" | null;
-  /** Pointer shortcut: tapping the face-down card draws. The Draw button is the accessible control. */
+  /** Tapping the face-down card draws too; the Draw button is the accessible control. */
   onBackClick: () => void;
 }
 
@@ -23,7 +23,6 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** Visible characters, so "ñ", accented letters and emoji count as one. */
 const countGraphemes = (s: string) => Array.from(graphemes.segment(s)).length;
 
-/** Word size steps by length; the card is a size container so sizes scale with it. */
 function sizeStep(word: string): string {
   const n = countGraphemes(word);
   if (n <= 7) return "xs";
