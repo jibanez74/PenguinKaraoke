@@ -1,0 +1,28 @@
+# Go lint setup: dead code, duplication, unchecked errors and common mistakes.
+# Run with `make lint-go` (needs golangci-lint v2 built with Go 1.27 or later).
+version: "2"
+linters:
+  default: none
+  enable:
+    - copyloopvar
+    - dupl
+    - errcheck
+    - errorlint
+    - goconst
+    - gocritic
+    - govet
+    - ineffassign
+    - intrange
+    - nilerr
+    - perfsprint
+    - prealloc
+    - revive
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - wastedassign
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

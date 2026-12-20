@@ -2,6 +2,7 @@ package errorpage
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -20,7 +21,7 @@ func TestPagesAndJSON(t *testing.T) {
 		{503, "Soundcheck", "The game isn&#39;t built yet"},
 	} {
 		w := httptest.NewRecorder()
-		Write(w, httptest.NewRequest("GET", "/some/page?x=1", nil), tc.status)
+		Write(w, httptest.NewRequest(http.MethodGet, "/some/page?x=1", nil), tc.status)
 		body := w.Body.String()
 		if w.Code != tc.status || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
 			t.Errorf("%d: code %d, type %q", tc.status, w.Code, w.Header().Get("Content-Type"))
@@ -36,7 +37,7 @@ func TestPagesAndJSON(t *testing.T) {
 	}
 
 	w := httptest.NewRecorder()
-	Write(w, httptest.NewRequest("GET", "/api/nope", nil), 404)
+	Write(w, httptest.NewRequest(http.MethodGet, "/api/nope", nil), 404)
 	var j map[string]string
 	if w.Code != 404 || json.Unmarshal(w.Body.Bytes(), &j) != nil || j["error"] == "" {
 		t.Errorf("API error: %d %q", w.Code, w.Body.String())
@@ -46,7 +47,7 @@ func TestPagesAndJSON(t *testing.T) {
 func TestRecover(t *testing.T) {
 	boom := Recover(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }))
 	w := httptest.NewRecorder()
-	boom.ServeHTTP(w, httptest.NewRequest("GET", "/local", nil))
+	boom.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/local", nil))
 	if w.Code != 500 || !strings.Contains(w.Body.String(), "Off-key") {
 		t.Errorf("panic: %d %q", w.Code, w.Body.String())
 	}
@@ -58,25 +59,25 @@ func TestRecover(t *testing.T) {
 		panic("late")
 	}))
 	w = httptest.NewRecorder()
-	late.ServeHTTP(w, httptest.NewRequest("GET", "/api/rooms/events", nil))
+	late.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/rooms/events", nil))
 	if w.Body.String() != "data: 1\n\n" || !w.Flushed {
 		t.Errorf("late panic: %q flushed=%v", w.Body.String(), w.Flushed)
 	}
 
 	defer func() {
-		if recover() != http.ErrAbortHandler {
+		if err, _ := recover().(error); !errors.Is(err, http.ErrAbortHandler) {
 			t.Error("ErrAbortHandler must pass through")
 		}
 	}()
 	Recover(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })).
-		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
 }
 
 func TestAssets(t *testing.T) {
 	h := Assets()
 	for path, want := range map[string]int{"/_error/page.css": 200, "/_error/shrikhand.woff2": 200, "/_error/logo.svg": 200, "/_error/page.html": 404} {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if w.Code != want {
 			t.Errorf("%s: %d, want %d", path, w.Code, want)
 		}

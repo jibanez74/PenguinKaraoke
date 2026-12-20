@@ -9,6 +9,7 @@
 package auth
 
 import (
+	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
 	"mime"
 	"net"
 	"net/http"
@@ -43,13 +44,13 @@ func latin1(s string) string {
 		return s
 	}
 	r := make([]rune, len(s))
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		r[i] = rune(s[i])
 	}
 	return string(r)
 }
 
-func clean(s string, max int) string {
+func clean(s string, n int) string {
 	s = latin1(s)
 	if d, err := decoder.DecodeHeader(s); err == nil {
 		s = d // Tailscale encodes non-ASCII names (RFC 2047)
@@ -60,10 +61,7 @@ func clean(s string, max int) string {
 		}
 		return r
 	}, s))
-	if utf8.RuneCountInString(s) > max {
-		s = string([]rune(s)[:max])
-	}
-	return s
+	return strutil.Truncate(s, n)
 }
 
 func isLoopback(remoteAddr string) bool {

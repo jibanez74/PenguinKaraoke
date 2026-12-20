@@ -12,10 +12,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
@@ -38,8 +38,9 @@ const (
 	StageVerdict  = "verdict"  // everyone sees and hears the result
 )
 
+// Limits that keep one server's rooms, and its memory, in bounds.
 const (
-	MaxPlayers      = 12
+	MaxPlayers      = 12  // in one room
 	MaxRooms        = 100 // on the whole server
 	MaxRoomsPerUser = 5   // hosted by one person at a time
 	maxRounds       = 100
@@ -192,7 +193,7 @@ func NewHub(deck *Deck, j Judge) *Hub {
 		ReadyFor:   3 * time.Second,
 		GraceFor:   15 * time.Second,
 		VerdictFor: 10 * time.Second,
-		JudgeFor:   90 * time.Second,
+		JudgeFor:   judge.Timeout,
 		IdleFor:    30 * time.Minute,
 		Second:     time.Second,
 		now:        time.Now,
@@ -229,11 +230,7 @@ func (r *room) player(login string) *Player {
 }
 
 func cleanName(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if utf8.RuneCountInString(s) > maxRoomName {
-		s = string([]rune(s)[:maxRoomName])
-	}
-	return s
+	return strutil.Truncate(strings.Join(strings.Fields(s), " "), maxRoomName)
 }
 
 // Create makes a room hosted by u, who joins it.
@@ -658,7 +655,7 @@ func (h *Hub) Speech(ctx context.Context, id string, n int) ([]byte, error) {
 			}
 		}
 		go func() {
-			c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			c, cancel := context.WithTimeout(context.Background(), judge.SpeakTimeout)
 			defer cancel()
 			job.audio, job.err = h.judge.Speak(c, text)
 			close(job.done)

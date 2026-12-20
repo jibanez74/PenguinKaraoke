@@ -165,6 +165,7 @@ make dev-web       # Vite with hot reload on :5173 (proxies /api to :8080)
 |---|---|
 | `make test` | Go vet and tests, then (in `web/`) TypeScript, strict ESLint and the React Compiler check |
 | `make lint` | ESLint only |
+| `make lint-go` | golangci-lint with `.golangci.yml`: dead code, duplication, unchecked errors and common Go mistakes (needs golangci-lint v2 built with Go 1.27+) |
 | `make a11y` | Plays through every one-device game state in Chrome and runs axe-core (WCAG 2.2 AA) in light and dark mode |
 | `make e2e` | Four simulated players (host, two players and a late arrival) play a room in Chrome against a stand-in judge: live dashboard, joining, host-only rules, lock at start, turns, verdicts for everyone, a dropped player's miss, and accessibility on every screen. It also checks the error pages: not found (with a 404 status), a room that's gone, Tailscale sign-in on the dashboard and in a room, and an unknown API address. Then the installable-app test: Chrome's install checks, the install button, the iPhone steps, the one-phone game offline, the offline dashboard, and an update arriving |
 | `npm run check` (in `web/`) | Type check + lint + compiler check |
@@ -255,6 +256,8 @@ internal/auth/        Tailscale identity (+ tests)
 internal/rooms/       Multiplayer rooms: hub, turns, dealer, HTTP + live events (+ tests)
 internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
 internal/errorpage/   The server's own error pages (500, 503, 404) and panic recovery (+ tests)
+internal/httpx/       Shared HTTP helpers: JSON answers and errors, reading JSON bodies and recordings (+ tests)
+internal/strutil/     Shortening text without splitting accented letters (+ tests)
 web/decks.go          Lets the Go server read the shared word decks
 web/src/data/         Word decks (shared by browser and server)
 web/src/multi/        Dashboard and room screens

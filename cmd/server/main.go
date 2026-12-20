@@ -4,7 +4,6 @@ package main
 import (
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -13,14 +12,17 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
 	"github.com/jibanez74/PenguinKaraoke/internal/errorpage"
+	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 	"github.com/jibanez74/PenguinKaraoke/internal/rooms"
+	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
 	"github.com/jibanez74/PenguinKaraoke/web"
 )
 
@@ -36,8 +38,12 @@ type server struct {
 	tts   judge.SpeakConfig
 }
 
-func main() {
+func init() {
+	// Go doesn't know this type yet; browsers expect it for the app manifest.
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
+
+func main() {
 	loadDotEnv(".env")
 	base := env("OPENAI_BASE_URL", "https://api.openai.com/v1")
 	key := os.Getenv("OPENAI_API_KEY")
@@ -93,74 +99,63 @@ func main() {
 		shown = "localhost" + shown
 	}
 	log.Printf("Sing the word on http://%s (judge model %s)", shown, s.judge.Model)
-	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	srv := &http.Server{Addr: addr, Handler: securityHeaders(errorpage.Recover(compress(logRequests(mux)))), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, 200, map[string]any{"judge": s.judge.APIKey != "", "tts": s.tts.APIKey != "", "model": s.judge.Model})
+	httpx.JSON(w, http.StatusOK, map[string]any{"judge": s.judge.APIKey != "", "tts": s.tts.APIKey != "", "model": s.judge.Model})
 }
 
+// maxWordRunes is the longest word card the server accepts.
+const maxWordRunes = 60
+
 func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, judge.MaxAudioBytes+1<<20)
-	if err := r.ParseMultipartForm(judge.MaxAudioBytes); err != nil {
-		writeErr(w, 400, "could not read the recording")
+	rec, ok := httpx.ReadRecording(w, r)
+	if !ok {
 		return
 	}
-	defer func() { _ = r.MultipartForm.RemoveAll() }()
-	word := strings.TrimSpace(r.FormValue("word"))
-	if word == "" || utf8.RuneCountInString(word) > 60 {
-		writeErr(w, 400, "missing or too long word")
+	word := strings.TrimSpace(rec.Form("word"))
+	if word == "" || utf8.RuneCountInString(word) > maxWordRunes {
+		httpx.Error(w, http.StatusBadRequest, "missing or too long word")
 		return
 	}
-	f, hdr, err := r.FormFile("audio")
-	if err != nil {
-		writeErr(w, 400, "missing audio")
-		return
-	}
-	defer f.Close()
-	audio, err := io.ReadAll(io.LimitReader(f, judge.MaxAudioBytes+1))
-	if err != nil {
-		writeErr(w, 400, "could not read the recording")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	points, _ := strconv.Atoi(strings.TrimSpace(rec.Form("points"))) // the judge checks the range
+	ctx, cancel := context.WithTimeout(r.Context(), judge.Timeout)
 	defer cancel()
 	v, err := judge.Judge(ctx, s.judge, judge.Request{
-		Audio:     audio,
-		MIME:      hdr.Header.Get("Content-Type"),
+		Audio:     rec.Audio,
+		MIME:      rec.MIME,
 		Word:      word,
-		WordLang:  r.FormValue("wordLang"),
-		JudgeLang: r.FormValue("judgeLang"),
-		Singer:    limit(r.FormValue("singer"), 30),
-		Points:    atoi(r.FormValue("points")),
+		WordLang:  rec.Form("wordLang"),
+		JudgeLang: rec.Form("judgeLang"),
+		Singer:    strutil.Truncate(strings.TrimSpace(rec.Form("singer")), 30),
+		Points:    points,
 	})
 	if err != nil {
 		log.Printf("judge: %v", err)
-		status := 502
+		status := http.StatusBadGateway
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			status = 504
+			status = http.StatusGatewayTimeout
 		}
-		writeErr(w, status, err.Error())
+		httpx.Error(w, status, err.Error())
 		return
 	}
-	writeJSON(w, 200, v)
+	httpx.JSON(w, http.StatusOK, v)
 }
 
 func (s *server) handleRate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Words []string `json:"words"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
-		writeErr(w, 400, "bad request")
+	if !httpx.ReadJSON(w, r, 64<<10, &in) {
 		return
 	}
 	words := make([]string, 0, len(in.Words))
 	seen := map[string]bool{}
 	for _, w := range in.Words {
 		w = strings.TrimSpace(w)
-		if w != "" && utf8.RuneCountInString(w) <= 60 && !seen[w] && len(words) < 100 {
+		if w != "" && utf8.RuneCountInString(w) <= maxWordRunes && !seen[w] && len(words) < 100 {
 			seen[w] = true
 			words = append(words, w)
 		}
@@ -170,43 +165,31 @@ func (s *server) handleRate(w http.ResponseWriter, r *http.Request) {
 	ratings, err := judge.Rate(ctx, s.judge, words)
 	if err != nil {
 		log.Printf("rate: %v", err)
-		writeErr(w, 502, err.Error())
+		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	if ratings == nil {
 		ratings = []judge.Rating{}
 	}
-	writeJSON(w, 200, map[string]any{"ratings": ratings})
-}
-
-func atoi(s string) int {
-	n := 0
-	for _, c := range strings.TrimSpace(s) {
-		if c < '0' || c > '9' || n > 100 {
-			return 0
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n
+	httpx.JSON(w, http.StatusOK, map[string]any{"ratings": ratings})
 }
 
 func (s *server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text string `json:"text"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in); err != nil {
-		writeErr(w, 400, "bad request")
+	if !httpx.ReadJSON(w, r, 8<<10, &in) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), judge.SpeakTimeout)
 	defer cancel()
 	audio, err := judge.Speak(ctx, s.tts, in.Text)
 	if err != nil {
 		log.Printf("speak: %v", err)
-		writeErr(w, 502, err.Error())
+		httpx.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	defer audio.Close()
+	defer func() { _ = audio.Close() }()
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.Copy(w, audio)
@@ -235,12 +218,13 @@ func origin(r *http.Request) string {
 	return scheme + "://" + host
 }
 
+// appPath matches the app's pages: the dashboard, the one-device game and a
+// room (web/src/Root.tsx).
+var appPath = regexp.MustCompile(`^/(index\.html|local/?|room/[a-z0-9]{4,12}/?)?$`)
+
 // spa serves the built front end and falls back to index.html for unknown paths.
 // index.html has its absolute URLs (canonical link, Open Graph image) filled in
 // with the address the visitor used, so link previews work on any hostname.
-// The app's pages: the dashboard, the one-device game and a room (web/src/Root.tsx).
-var appPath = regexp.MustCompile(`^/(index\.html|local/?|room/[a-z0-9]{4,12}/?)?$`)
-
 func spa(dir string) http.Handler {
 	files := http.FileServer(http.Dir(dir))
 	index := filepath.Join(dir, "index.html")
@@ -397,24 +381,6 @@ func logRequests(h http.Handler) http.Handler {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeErr(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
-}
-
-func limit(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 // judgeAdapter connects the room engine to the OpenAI judge and voice.
 type judgeAdapter struct{ s *server }
 
@@ -429,7 +395,7 @@ func (a judgeAdapter) Speak(ctx context.Context, text string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer audio.Close()
+	defer func() { _ = audio.Close() }()
 	return io.ReadAll(io.LimitReader(audio, 5<<20))
 }
 
@@ -467,7 +433,7 @@ func loadDotEnv(path string) {
 		}
 		k, v = strings.TrimSpace(k), dotEnvValue(v)
 		if _, set := os.LookupEnv(k); !set {
-			os.Setenv(k, v)
+			_ = os.Setenv(k, v) // only fails on an invalid name, which is then skipped
 		}
 	}
 }

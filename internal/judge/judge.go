@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
 	"io"
 	"mime"
 	"net/http"
@@ -52,6 +53,12 @@ type Verdict struct {
 
 // MaxAudioBytes caps one clip. A 2-minute Opus clip is well under 2 MB.
 const MaxAudioBytes = 20 << 20
+
+// How long one judge call, and one spoken verdict, may take.
+const (
+	Timeout      = 90 * time.Second
+	SpeakTimeout = 30 * time.Second
+)
 
 var supported = map[string]string{
 	"audio/webm":  "audio/webm",
@@ -247,7 +254,7 @@ func respond(ctx context.Context, cfg Config, body map[string]any, dst any) erro
 	if err != nil {
 		return err
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 
 	var res struct {
 		Status string `json:"status"`
@@ -306,9 +313,7 @@ func Speak(ctx context.Context, cfg SpeakConfig, text string) (io.ReadCloser, er
 	if text == "" {
 		return nil, errors.New("nothing to say")
 	}
-	if r := []rune(text); len(r) > 400 {
-		text = string(r[:400])
-	}
+	text = strutil.Truncate(text, 400)
 	return post(ctx, cfg.Config, "/audio/speech", map[string]any{
 		"model":           cfg.Model,
 		"voice":           cfg.Voice,
@@ -331,14 +336,14 @@ func post(ctx context.Context, cfg Config, path string, body any) (io.ReadCloser
 	req.Header.Set("Content-Type", "application/json")
 	hc := cfg.HTTP
 	if hc == nil {
-		hc = &http.Client{Timeout: 90 * time.Second}
+		hc = &http.Client{Timeout: Timeout}
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		var e struct {
 			Error struct {

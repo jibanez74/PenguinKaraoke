@@ -1,4 +1,4 @@
-.PHONY: build web server run dev-server dev-web test a11y e2e lint
+.PHONY: build web server run dev-server dev-web test a11y e2e lint lint-go
 
 build: web server
 
@@ -28,6 +28,9 @@ a11y:
 
 lint:
 	cd web && npm run lint
+
+lint-go:
+	golangci-lint run ./...
 
 # Four simulated players play a room against a stand-in judge.
 e2e:

@@ -1,9 +1,9 @@
 package rooms
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
 	"io"
 	"log"
 	"net/http"
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
-	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 )
 
 // Routes registers the multiplayer API. identify returns the signed-in user.
@@ -20,7 +19,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		return func(w http.ResponseWriter, r *http.Request) {
 			u, ok := identify(r)
 			if !ok {
-				writeErr(w, http.StatusUnauthorized, "open the game through your Tailscale address to sign in")
+				httpx.Error(w, http.StatusUnauthorized, "open the game through your Tailscale address to sign in")
 				return
 			}
 			fn(w, r, u)
@@ -35,10 +34,10 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if u, ok := identify(r); ok {
-			writeJSON(w, http.StatusOK, u)
+			httpx.JSON(w, http.StatusOK, u)
 			return
 		}
-		writeJSON(w, http.StatusOK, nil)
+		httpx.JSON(w, http.StatusOK, nil)
 	})
 	mux.HandleFunc("GET /api/rooms/events", withUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		sub, stop := h.WatchRooms()
@@ -50,7 +49,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 			Name     string    `json:"name"`
 			Settings *Settings `json:"settings"`
 		}
-		if !readJSON(w, r, &in) {
+		if !httpx.ReadJSON(w, r, maxBody, &in) {
 			return
 		}
 		s := DefaultSettings()
@@ -59,10 +58,10 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		}
 		id, err := h.Create(u, in.Name, s)
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
+			httpx.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusCreated, map[string]string{"id": id})
+		httpx.JSON(w, http.StatusCreated, map[string]string{"id": id})
 	}))
 	mux.HandleFunc("GET /api/rooms/{id}/events", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 		sub, stop, err := h.Watch(r.PathValue("id"), u)
@@ -88,7 +87,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	mux.HandleFunc("POST /api/rooms/{id}/start", action(func(id string, u auth.User, _ *http.Request) error { return h.Start(id, u) }))
 	mux.HandleFunc("PUT /api/rooms/{id}/settings", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 		var s Settings
-		if !readJSON(w, r, &s) {
+		if !httpx.ReadJSON(w, r, maxBody, &s) {
 			return
 		}
 		if err := h.UpdateSettings(r.PathValue("id"), u, s); err != nil {
@@ -101,7 +100,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		var in struct {
 			Langs []string `json:"langs"`
 		}
-		if !readJSON(w, r, &in) {
+		if !httpx.ReadJSON(w, r, maxBody, &in) {
 			return
 		}
 		if err := h.SetMyDecks(r.PathValue("id"), u, in.Langs); err != nil {
@@ -116,7 +115,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		var in struct {
 			Pass bool `json:"pass"`
 		}
-		if !readJSON(w, r, &in) {
+		if !httpx.ReadJSON(w, r, maxBody, &in) {
 			return
 		}
 		if err := h.Decide(r.PathValue("id"), u, turnN(r), in.Pass); err != nil {
@@ -126,24 +125,11 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/recording", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
-		r.Body = http.MaxBytesReader(w, r.Body, judge.MaxAudioBytes+1<<20)
-		if err := r.ParseMultipartForm(judge.MaxAudioBytes); err != nil {
-			writeErr(w, http.StatusBadRequest, "could not read the recording")
+		rec, ok := httpx.ReadRecording(w, r)
+		if !ok {
 			return
 		}
-		defer func() { _ = r.MultipartForm.RemoveAll() }()
-		f, hdr, err := r.FormFile("audio")
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, "missing audio")
-			return
-		}
-		defer f.Close()
-		audio, err := io.ReadAll(io.LimitReader(f, judge.MaxAudioBytes+1))
-		if err != nil || len(audio) == 0 {
-			writeErr(w, http.StatusBadRequest, "could not read the recording")
-			return
-		}
-		if err := h.Submit(r.PathValue("id"), u, turnN(r), audio, hdr.Header.Get("Content-Type")); err != nil {
+		if err := h.Submit(r.PathValue("id"), u, turnN(r), rec.Audio, rec.MIME); err != nil {
 			fail(w, err)
 			return
 		}
@@ -157,7 +143,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 				return
 			}
 			log.Printf("speech: %v", err)
-			writeErr(w, http.StatusBadGateway, err.Error())
+			httpx.Error(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		w.Header().Set("Content-Type", "audio/mpeg")
@@ -170,7 +156,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 func stream(w http.ResponseWriter, r *http.Request, sub *Sub) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeErr(w, http.StatusInternalServerError, "streaming not supported")
+		httpx.Error(w, http.StatusInternalServerError, "streaming not supported")
 		return
 	}
 	h := w.Header()
@@ -202,30 +188,15 @@ func stream(w http.ResponseWriter, r *http.Request, sub *Sub) {
 func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
-		writeErr(w, http.StatusNotFound, err.Error())
+		httpx.Error(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrNotHost), errors.Is(err, ErrNotPlayer):
-		writeErr(w, http.StatusForbidden, err.Error())
+		httpx.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrLocked), errors.Is(err, ErrNotNow), errors.Is(err, ErrFull):
-		writeErr(w, http.StatusConflict, err.Error())
+		httpx.Error(w, http.StatusConflict, err.Error())
 	default:
-		writeErr(w, http.StatusBadRequest, err.Error())
+		httpx.Error(w, http.StatusBadRequest, err.Error())
 	}
 }
 
-func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(v); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad request")
-		return false
-	}
-	return true
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeErr(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, map[string]string{"error": msg})
-}
+// maxBody caps the small JSON requests rooms take (settings, decisions, names).
+const maxBody = 16 << 10

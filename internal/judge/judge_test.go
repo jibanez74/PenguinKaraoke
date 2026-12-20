@@ -33,7 +33,7 @@ func TestJudgeSendsAudioAndParsesVerdict(t *testing.T) {
 	var got map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/responses" || r.Header.Get("Authorization") != "Bearer test-key" {
-			http.Error(w, "bad request", 400)
+			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
 		_ = json.NewDecoder(r.Body).Decode(&got)
@@ -80,7 +80,7 @@ func TestRateKeepsOnlyAskedWordsWithValidPoints(t *testing.T) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if !strings.Contains(body["input"].(string), "parachute") {
-			http.Error(w, "missing words", 400)
+			http.Error(w, "missing words", http.StatusBadRequest)
 			return
 		}
 		ratings := `{"ratings":[{"word":"love","points":1},{"word":"parachute","points":3},{"word":"extra","points":2},{"word":"mofongo","points":7}]}`
@@ -99,8 +99,8 @@ func TestRateKeepsOnlyAskedWordsWithValidPoints(t *testing.T) {
 }
 
 func TestJudgeReportsAPIError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(429)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
 		_, _ = io.WriteString(w, `{"error":{"message":"Rate limit reached"}}`)
 	}))
 	defer srv.Close()

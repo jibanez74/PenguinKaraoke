@@ -6,7 +6,8 @@ package errorpage
 import (
 	"bytes"
 	"embed"
-	"encoding/json"
+	"errors"
+	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
 	"html/template"
 	"io/fs"
 	"log"
@@ -61,9 +62,7 @@ func Write(w http.ResponseWriter, r *http.Request, status int) {
 	h.Del("Content-Encoding")
 	h.Set("Cache-Control", "no-store")
 	if strings.HasPrefix(r.URL.Path, "/api/") {
-		h.Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": pageFor(status, r).Title})
+		httpx.Error(w, status, pageFor(status, r).Title)
 		return
 	}
 	var buf bytes.Buffer
@@ -100,8 +99,8 @@ func Recover(next http.Handler) http.Handler {
 			if v == nil {
 				return
 			}
-			if v == http.ErrAbortHandler {
-				panic(v)
+			if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+				panic(v) // net/http's own way to abort a response: let it through
 			}
 			log.Printf("panic serving %s %s: %v", r.Method, r.URL.Path, v)
 			if !tw.started {

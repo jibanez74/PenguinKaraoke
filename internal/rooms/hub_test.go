@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -350,7 +351,7 @@ func TestAbandonedGameIsCleanedUp(t *testing.T) {
 func TestRoomLimits(t *testing.T) {
 	h := newTestHub(t, &fakeJudge{})
 	for i := range MaxRoomsPerUser {
-		if _, err := h.Create(jose, fmt.Sprint(i), DefaultSettings()); err != nil {
+		if _, err := h.Create(jose, strconv.Itoa(i), DefaultSettings()); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,7 +20,7 @@ func TestOrigin(t *testing.T) {
 		{"ok.example", "javascript", "", "http://ok.example"},
 	}
 	for _, c := range cases {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.Host = c.host
 		if c.proto != "" {
 			r.Header.Set("X-Forwarded-Proto", c.proto)
@@ -48,7 +47,7 @@ func TestSPAFillsInOrigin(t *testing.T) {
 	// The app's own pages are 200; any other address gets the app (which shows
 	// its "not found" page) with a 404.
 	for path, code := range map[string]int{"/": 200, "/index.html": 200, "/local": 200, "/room/abc234": 200, "/some/route": 404, "/room/x": 404, "/rooms": 404} {
-		r := httptest.NewRequest("GET", path, nil)
+		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Host = "singword.tail1234.ts.net"
 		r.Header.Set("X-Forwarded-Proto", "https")
 		w := httptest.NewRecorder()
@@ -59,14 +58,14 @@ func TestSPAFillsInOrigin(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/og-image.png", nil))
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/og-image.png", nil))
 	if w.Body.String() != "png" {
 		t.Errorf("static file not served: %q", w.Body.String())
 	}
 }
 
 func TestRobotsAndSitemap(t *testing.T) {
-	r := httptest.NewRequest("GET", "/robots.txt", nil)
+	r := httptest.NewRequest(http.MethodGet, "/robots.txt", nil)
 	r.Host = "game.local:8080"
 	w := httptest.NewRecorder()
 	robots(w, r)
@@ -90,7 +89,7 @@ func TestCompressTextOnly(t *testing.T) {
 		_, _ = w.Write([]byte(strings.Repeat("hello ", 200)))
 	}))
 	for path, want := range map[string]string{"/": "gzip", "/img": ""} {
-		r := httptest.NewRequest("GET", path, nil)
+		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Header.Set("Accept-Encoding", "gzip, br")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -101,7 +100,6 @@ func TestCompressTextOnly(t *testing.T) {
 }
 
 func TestServiceWorkerFiles(t *testing.T) {
-	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	dir := t.TempDir()
 	for name, body := range map[string]string{"index.html": "page", "sw.js": "self", "manifest.webmanifest": "{}", "assets/app-123.js": "js"} {
 		p := filepath.Join(dir, name)
@@ -115,7 +113,7 @@ func TestServiceWorkerFiles(t *testing.T) {
 	h := spa(dir)
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		return w
 	}
 	if w := get("/sw.js"); w.Body.String() != "self" || w.Header().Get("Cache-Control") != "no-cache" || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
@@ -138,7 +136,7 @@ func TestServiceWorkerFiles(t *testing.T) {
 func TestErrorPages(t *testing.T) {
 	// No build yet: the server's own page says so.
 	w := httptest.NewRecorder()
-	spa(t.TempDir()).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	spa(t.TempDir()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "isn&#39;t built yet") {
 		t.Errorf("no build: %d %q", w.Code, w.Body.String())
 	}
@@ -148,7 +146,7 @@ func TestErrorPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = httptest.NewRecorder()
-	spa(dir).ServeHTTP(w, httptest.NewRequest("GET", "/api/nope", nil))
+	spa(dir).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
 	if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "application/json" {
 		t.Errorf("unknown API: %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
@@ -176,8 +174,9 @@ func TestDotEnvValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []string
-	for _, l := range strings.Split(string(example), "\n") {
+	src := strings.Split(string(example), "\n")
+	lines := make([]string, 0, len(src))
+	for _, l := range src {
 		if strings.HasPrefix(l, "# ") && strings.Contains(l, "=") && !strings.Contains(l, "cp .env") {
 			l = strings.TrimPrefix(l, "# ")
 		}
@@ -188,8 +187,8 @@ func TestDotEnvValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, k := range []string{"JUDGE_EFFORT", "ADDR", "TTS", "DEV_USER"} {
-		t.Setenv(k, "")
-		os.Unsetenv(k)
+		t.Setenv(k, "") // restored after the test
+		_ = os.Unsetenv(k)
 	}
 	loadDotEnv(path)
 	for k, want := range map[string]string{"JUDGE_EFFORT": "low", "ADDR": "127.0.0.1:8080", "TTS": "on", "DEV_USER": "you@example.com|Your Name"} {
