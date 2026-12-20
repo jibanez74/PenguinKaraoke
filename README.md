@@ -1,11 +1,12 @@
-# Sing the word
+# Penguin Karaoke
 
-A party game in the spirit of Grab the Mic: draw a card with a word, then sing a real song that has that word in it before the buzzer. An AI judge listens, names the song, rules on it out loud and keeps score.
+**Sing the word** is a party game in the spirit of Grab the Mic. You draw a card with a word, then sing a real song that has that word in it before the buzzer. An AI judge listens, names the song, gives its verdict out loud and keeps score.
 
-Built to run on your own machine and be played over **Tailscale**: everyone signs in with their Tailscale identity, picks a room from a live dashboard, and plays on their own phone. There's also a one-device mode for two people passing a phone around.
+It runs on your own machine and is played over **Tailscale**. Everyone signs in with their Tailscale identity, picks a room from a live dashboard and plays on their own phone. There's also a one-device mode for two people passing a phone around. It installs on a phone's home screen, and the one-device game works offline.
 
 ## Contents
 
+- [Features](#features)
 - [How to play](#how-to-play)
 - [Multiplayer rooms](#multiplayer-rooms)
 - [Quick start](#quick-start)
@@ -15,6 +16,34 @@ Built to run on your own machine and be played over **Tailscale**: everyone sign
 - [How it's built](#how-its-built)
 - [Project layout](#project-layout)
 - [Cost](#cost)
+- [Roadmap](#roadmap)
+- [License](#license)
+
+## Features
+
+**The game**
+- 476 hand-sorted words in English, Spanish and Portuguese, worth 1, 2 or 3 points by difficulty, and drawn with weighting so easy words come up most.
+- Word decks can be one language or any mix, set for everyone or per player.
+- You can add your own words, and the AI judge rates how hard each one is.
+- An AI judge (GPT-6.3 Astra) hears the recording, checks that you sang, that the word is in the lyrics and that the song is real, names the song and announces its verdict in English, Spanish or Portuguese.
+- When there's no judge, players judge each other.
+- Game-show sound effects, made in the browser with no audio files, with on/off and volume.
+- A light and a dark theme that follow your device.
+
+**Two ways to play**
+- **Rooms (multiplayer):** a live dashboard of rooms, signed in with Tailscale. The host sets the rules and starts the game, then everyone plays on their own phone and takes turns. The judge's word is final. A player who drops off gets a miss, and the host can start another game with the same rules.
+- **One device:** two players pass one phone or laptop. This mode has overrule, undo, pause, round history and a keyboard shortcut, and the score survives a refresh.
+
+**An app on your phone**
+- Installs to the home screen, with an install button on Android and step-by-step help on iPhone.
+- Opens fast from files saved on the phone, and the one-device game works offline.
+- Updates only when you tap "Update now", never in the middle of a song.
+
+**Built carefully**
+- Accessible to WCAG 2.2 AA: screen reader announcements, full keyboard play, contrast in both themes, reduced motion and high-contrast mode. Lighthouse scores 100 for accessibility.
+- Error pages (not found, sign-in, offline, crash) look like part of the game.
+- The API key stays on the server. Identity comes only from Tailscale Serve, over loopback.
+- Strict TypeScript and ESLint with the React Compiler, Go standard library only, with tests for the server, the rooms, accessibility, multiplayer and the installable app.
 
 ## How to play
 
@@ -23,11 +52,24 @@ Built to run on your own machine and be played over **Tailscale**: everyone sign
 3. **The judge decides.** The clip goes to **GPT-6.3 Astra**, which listens to the audio directly and checks three things: did you actually sing, is the word in the lyrics, and is it a real song. It names the song, awards the points and says the verdict out loud.
 4. **Take turns.** First to the target score (15 by default) wins.
 
-Disagree with the judge? **Overrule** flips the call. If the judge is off or unreachable, players judge each other with **Sang it / Missed**.
+Stuck? You get **one free new word per turn**.
+
+In the one-device game, if you disagree with the judge, **Overrule** flips the call. If the judge is off or unreachable, players judge each other with **Sang it / Missed**. In rooms, the judge's word is final.
 
 Word decks can be English, Spanish, Portuguese or any mix, for everyone or per player (each player can pick their own languages for their turns).
 
-Also: one free new word per turn, pause, round history with undo, English/Spanish/Portuguese decks plus your own words (the judge rates their difficulty), game-show sound effects with a volume control, and scores that survive a refresh and sync across tabs.
+### Settings
+
+| Setting | Rooms (the host sets it) | One device |
+|---|---|---|
+| Word decks | English, Español, Português: one or any mix, plus each player's own choice | The same, plus your own words |
+| Time per card | 30, 45 or 60 seconds, or 1.5 or 2 minutes | The same |
+| Target score | 10, 15, 20 or 30 points, or no limit | The same |
+| Judge's language | English, Spanish or Portuguese | The same, plus switches for the judge listening and the judge speaking |
+| Sound | Each player's own on/off | On/off and volume |
+| Players | Up to 12, signed in with Tailscale | Two names |
+
+In the one-device game, scores survive a refresh and stay in sync across tabs.
 
 **Card draws** are weighted so about half are 1-pointers, a third 2-pointers and 15% 3-pointers, with no repeats until the deck runs out. The 476 built-in words are sorted by hand.
 
@@ -43,7 +85,7 @@ Also: one free new word per turn, pause, round history with undo, English/Spanis
 - **Play again**: when someone reaches the target score, the room opens up again; new people can join, and the host starts a new game with the same rules.
 - If no AI judge is configured (or it fails on a turn), the host decides that turn.
 
-Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. A leaderboard of past games (with SQLite) is planned for later.
+Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. The server allows 100 rooms at a time, and each person can start up to 5. A leaderboard of past games is on the [roadmap](#roadmap).
 
 ### Identity and security
 
@@ -145,7 +187,11 @@ React 19 features in use:
 - **Document metadata**: a `<title>` rendered in the tree follows the game ("Raissa's turn", "3 points for José!") and React puts it in `<head>`.
 - **`useEffectEvent`** for the timer and keyboard shortcut, **`ref` as a prop** (no `forwardRef`), and the React 19 root error callbacks (`onUncaughtError`, `onRecoverableError`).
 - **`useSyncExternalStore`** for saved settings and scores, so prerendered HTML hydrates without mismatches and other tabs stay in sync.
+- **`lazy` and `Suspense`**: the room screens and the one-device game load only when opened, so the dashboard loads fast.
+- **`onCaughtError`** reports errors that the error boundary turned into the error page, and **`useId`** gives each error panel its own heading ID.
 - **React Compiler** memoizes every component at build time: no hand-written `useMemo`, `useCallback` or `memo`. `npm run compiler:check` fails if it skips any component, since it otherwise skips silently (it can't compile `try…finally` yet, for example).
+
+Routing is a small router of about 40 lines (`web/src/router.ts`), built on the History API and `useSyncExternalStore`. With three pages, a library wasn't worth its weight. Links stay real `<a>` elements, so opening one in a new tab works.
 
 ### Code quality
 
@@ -156,7 +202,7 @@ React 19 features in use:
 ### Logo and icons
 
 - **Logo** (`web/src/assets/logo.svg`): a penguin singing into a microphone on a word card. It's the source for the favicon, app icons and social card (`node scripts/make-images.mjs` redraws them all).
-- **Icons**: a custom SVG set made for this game (`web/src/components/Icon.tsx`), no icon library. 24 icons on one 24px grid with rounded 2.4px strokes and filled accents, drawn in `currentColor` so they take the colour of their text. They sit beside labels, never replace them, and are hidden from screen readers. Use one with `<Icon name="mic" />` or `<Button icon="mic">`.
+- **Icons**: a custom SVG set made for this game (`web/src/components/Icon.tsx`), no icon library. 25 icons on one 24px grid with rounded 2.4px strokes and filled accents, drawn in `currentColor` so they take the colour of their text. They sit beside labels, never replace them, and are hidden from screen readers. Use one with `<Icon name="mic" />` or `<Button icon="mic">`.
 
 ### CSS: plain and modern, no framework, no inline styles
 
@@ -185,14 +231,14 @@ The server has its own versions (`internal/errorpage`), with the same fonts, col
 
 ### Accessibility (WCAG 2.2 AA)
 
-- **Lighthouse accessibility: 100**, and axe-core passes on all 22 audited screens.
+- **Lighthouse accessibility: 100**. axe-core passes on all 22 one-device game screens, and on every room screen and error page in the browser tests.
 - Screen readers hear every moment through a live region: the word and its points, 30/10/5-second warnings, the verdict, overrules, whose turn it is. Spanish and Portuguese words carry `lang` so they're pronounced correctly.
 - Fully keyboard playable (Space draws a card); focus moves to the next action as the turn changes.
 - Every text colour meets contrast in both themes; reduced motion and Windows high-contrast mode are supported.
 
 ### SEO and sharing
 
-**Lighthouse: SEO 100, best practices 100, performance 98.**
+**Lighthouse: SEO 100 and best practices 100. Performance is 100 signed in and 97 to 99 signed out, with layout shift near zero.**
 
 - Prerendered HTML with a descriptive title, meta description and a "How to play" section.
 - Open Graph and X/Twitter cards with a 1200×630 preview image, so links unfurl in iMessage, WhatsApp, Slack and Discord.
@@ -212,8 +258,13 @@ internal/errorpage/   The server's own error pages (500, 503, 404) and panic rec
 web/decks.go          Lets the Go server read the shared word decks
 web/src/data/         Word decks (shared by browser and server)
 web/src/multi/        Dashboard and room screens
-web/src/Root.tsx      Routes: / dashboard, /room/<id>, /local one-device game
+web/src/Root.tsx      Routes: / dashboard, /room/<id>, /local one-device game, anything else not found
+web/src/router.ts     The small History API router
 web/src/App.tsx       The one-device game
+web/src/game.ts       One-device game rules: dealing, scoring, settings
+web/src/words.ts      Deck types, language names, point weights
+web/src/sound.ts      Sound effects, made with the Web Audio API
+web/src/recorder.ts   Microphone recording
 web/src/components/   React components, each with its CSS Module (Icon.tsx is the icon set)
 web/src/assets/       Logo
 web/src/styles/       Global CSS layers and design tokens
@@ -224,11 +275,28 @@ web/src/entry-server.tsx   Build-time prerender entry
 web/scripts/          Prerender, service worker build, accessibility audit, multiplayer and installable-app tests, compiler check, image generator
 web/public/           Icons, social card, manifest
 prototype/            The original single-file version (no judge, opens in any browser)
+.env.example          Every setting, documented; copy it to .env
+LICENSE               MIT
 ```
 
 ## Cost
 
 Audio counts as roughly 1,200 input tokens per minute. With the instructions and the judge's short answer, a turn comes to about 3 to 4 cents at current GPT-6.3 Astra pricing, plus a fraction of a cent for the spoken verdict: under a dollar for a typical game. Rating your own words is a small text request.
+
+## Roadmap
+
+Planned but not built yet:
+
+- **Logging:** request and error logs worth reading, for spotting problems on the server.
+- **SQLite:** a leaderboard of past games and players, and the word decks moved into a database you can edit.
+- **Cheaper judging:** local Whisper (whisper.cpp) to turn the singing into text, judged with a ChatGPT subscription instead of per-call API pricing, and Piper for the judge's voice. The current API judge stays as a backup setting.
+- **The official OpenAI Go SDK** (`github.com/openai/openai-go`) instead of raw HTTP calls.
+
+Known limits today:
+
+- Rooms are lost when the server restarts.
+- On iPhone, installing is manual (Share, then Add to Home Screen), because Safari has no install button for websites.
+- Tailscale devices with tags get no identity, so play from personal devices.
 
 ## License
 
