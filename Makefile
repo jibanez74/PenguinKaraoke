@@ -6,10 +6,10 @@ web:
 	cd web && npm ci && npm run build
 
 server:
-	go build -o bin/sing-the-word ./cmd/server
+	go build -trimpath -o bin/penguin-karaoke ./cmd/server
 
 run: build
-	./bin/sing-the-word
+	./bin/penguin-karaoke
 
 # Two terminals: `make dev-server` and `make dev-web`, then open http://localhost:5173
 dev-server:

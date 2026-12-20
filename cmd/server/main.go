@@ -6,11 +6,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
 	"os"
-	"path/filepath"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,7 +87,7 @@ func main() {
 	mux.HandleFunc("GET /robots.txt", robots)
 	mux.HandleFunc("GET /sitemap.xml", sitemap)
 	mux.Handle("GET "+errorpage.Prefix, errorpage.Assets())
-	mux.Handle("/", spa(env("STATIC_DIR", "web/dist")))
+	mux.Handle("/", spa(frontEnd()))
 
 	// Loopback by default: `tailscale serve` connects from this machine, and
 	// nobody else on the network can reach the server directly.
@@ -222,15 +223,25 @@ func origin(r *http.Request) string {
 // room (web/src/Root.tsx).
 var appPath = regexp.MustCompile(`^/(index\.html|local/?|room/[a-z0-9]{4,12}/?)?$`)
 
+// frontEnd is the built React app: the copy compiled into the binary, or a
+// folder on disk when STATIC_DIR is set (to try a new build without
+// recompiling Go, and for the browser tests).
+func frontEnd() fs.FS {
+	if dir := env("STATIC_DIR", ""); dir != "" {
+		log.Printf("serving the front end from %s", dir)
+		return os.DirFS(dir)
+	}
+	return web.Dist()
+}
+
 // spa serves the built front end and falls back to index.html for unknown paths.
 // index.html has its absolute URLs (canonical link, Open Graph image) filled in
 // with the address the visitor used, so link previews work on any hostname.
-func spa(dir string) http.Handler {
-	files := http.FileServer(http.Dir(dir))
-	index := filepath.Join(dir, "index.html")
+func spa(site fs.FS) http.Handler {
+	files := http.FileServerFS(site)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := filepath.Join(dir, filepath.Clean("/"+r.URL.Path))
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && p != index {
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if st, err := fs.Stat(site, name); err == nil && !st.IsDir() && name != "index.html" && name != ".keep" {
 			switch {
 			case strings.HasPrefix(r.URL.Path, "/assets/"):
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -252,7 +263,7 @@ func spa(dir string) http.Handler {
 			errorpage.Write(w, r, http.StatusNotFound)
 			return
 		}
-		page, err := os.ReadFile(index)
+		page, err := fs.ReadFile(site, "index.html")
 		if err != nil {
 			errorpage.Write(w, r, http.StatusServiceUnavailable)
 			return

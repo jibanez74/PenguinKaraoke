@@ -11,7 +11,9 @@
 # Builds
 /bin/
 /server
-web/dist/
+# The built front end, except the placeholder that lets Go compile without it
+web/dist/*
+!web/dist/.keep
 web/dist-ssr/
 dist-ssr/
 

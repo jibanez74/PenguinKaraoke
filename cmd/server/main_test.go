@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/jibanez74/PenguinKaraoke/web"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,7 +45,7 @@ func TestSPAFillsInOrigin(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "og-image.png"), []byte("png"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := spa(dir)
+	h := spa(os.DirFS(dir))
 	// The app's own pages are 200; any other address gets the app (which shows
 	// its "not found" page) with a 404.
 	for path, code := range map[string]int{"/": 200, "/index.html": 200, "/local": 200, "/room/abc234": 200, "/some/route": 404, "/room/x": 404, "/rooms": 404} {
@@ -110,7 +112,7 @@ func TestServiceWorkerFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := spa(dir)
+	h := spa(os.DirFS(dir))
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
@@ -136,7 +138,7 @@ func TestServiceWorkerFiles(t *testing.T) {
 func TestErrorPages(t *testing.T) {
 	// No build yet: the server's own page says so.
 	w := httptest.NewRecorder()
-	spa(t.TempDir()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	spa(os.DirFS(t.TempDir())).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "isn&#39;t built yet") {
 		t.Errorf("no build: %d %q", w.Code, w.Body.String())
 	}
@@ -146,7 +148,7 @@ func TestErrorPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = httptest.NewRecorder()
-	spa(dir).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
+	spa(os.DirFS(dir)).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
 	if w.Code != http.StatusNotFound || w.Header().Get("Content-Type") != "application/json" {
 		t.Errorf("unknown API: %d %q %q", w.Code, w.Header().Get("Content-Type"), w.Body.String())
 	}
@@ -195,5 +197,29 @@ func TestDotEnvValues(t *testing.T) {
 		if got := os.Getenv(k); got != want {
 			t.Errorf("%s = %q from .env.example, want %q", k, got, want)
 		}
+	}
+}
+
+func TestFrontEndSource(t *testing.T) {
+	// The compiled-in copy is used unless STATIC_DIR points at a folder.
+	t.Setenv("STATIC_DIR", "")
+	if _, err := fs.Stat(frontEnd(), ".keep"); err != nil {
+		t.Errorf("embedded front end: %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("from disk"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STATIC_DIR", dir)
+	w := httptest.NewRecorder()
+	spa(frontEnd()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Body.String() != "from disk" {
+		t.Errorf("STATIC_DIR: %q", w.Body.String())
+	}
+	// The placeholder is never served as a file.
+	w = httptest.NewRecorder()
+	spa(web.Dist()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/.keep", nil))
+	if w.Body.Len() == 0 && w.Code == http.StatusOK {
+		t.Errorf("/.keep was served as an empty file")
 	}
 }

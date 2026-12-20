@@ -21,6 +21,7 @@ const port = 19080 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${String(port)}`;
 const server = spawn("go", ["run", "./cmd/server"], {
   cwd: repo,
+  // From disk, not the compiled-in copy: the update test rewrites dist/sw.js.
   env: { ...process.env, ADDR: `127.0.0.1:${String(port)}`, DEV_USER: "jose", STATIC_DIR: "web/dist" },
   stdio: ["ignore", "ignore", "pipe"],
   // Its own process group, so stopping it also stops the server `go run` started.

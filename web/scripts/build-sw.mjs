@@ -2,7 +2,7 @@
 // use and a version hash of the whole build (so each release replaces the last).
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 const web = new URL("../", import.meta.url).pathname;
@@ -16,7 +16,7 @@ const walk = (dir) =>
 
 // index.html is saved as "/" by the worker, because the server fills in its
 // addresses; the social image is only for link previews.
-const skip = new Set(["index.html", "sw.js", "og-image.png"]);
+const skip = new Set(["index.html", "sw.js", "og-image.png", ".keep"]);
 const files = walk(dist)
   .filter((f) => !skip.has(f) && !f.endsWith(".map"))
   .sort();
@@ -37,4 +37,8 @@ await build({
   define: { __PRECACHE__: JSON.stringify(files.map((f) => `/${f}`)), __VERSION__: JSON.stringify(version) },
   logLevel: "warning",
 });
+// Vite empties dist/ on each build: put back the placeholder Go's embed needs
+// on a fresh clone (web/dist.go).
+writeFileSync(join(dist, ".keep"), "");
+
 console.log(`Service worker: version ${version}, ${files.length} files saved for offline (${Math.round(bytes / 1024)} kB)`);

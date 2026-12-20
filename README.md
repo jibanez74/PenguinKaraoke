@@ -155,6 +155,8 @@ cp .env.example .env      # add your OPENAI_API_KEY
 make run                  # builds everything, serves on http://localhost:8080
 ```
 
+`make run` builds the React app, compiles it into the Go server and starts it. The result is a single file, `bin/penguin-karaoke` (about 14 MB), with the whole game inside: the pages, scripts, fonts, icons and word decks. To run the game on another computer, copy just that file, plus a `.env` next to it if you use the AI judge. Build it for that computer's system, for example `GOOS=linux GOARCH=arm64 make server` for a Raspberry Pi.
+
 Without an API key the game still runs; players judge each other.
 
 The only secret is `OPENAI_API_KEY`, and it stays on the server: the browser never sees it. `.env` is in `.gitignore`, so it can't be committed by accident. `.env.example` lists every setting, with the optional ones commented out.
@@ -171,7 +173,7 @@ Set in `.env` or the environment (real environment variables win).
 | `TTS` | `on` | `off` uses the browser's built-in voice instead. |
 | `TTS_MODEL` / `TTS_VOICE` | `gpt-4o-mini-tts` / `coral` | The judge's speaking voice. |
 | `ADDR` | `127.0.0.1:8080` | Where the server listens. Keep it on loopback behind `tailscale serve`. |
-| `STATIC_DIR` | `web/dist` | The built front end. |
+| `STATIC_DIR` | (compiled in) | Serve the front end from this folder instead of the copy inside the binary, for example `web/dist` to try a new front-end build without recompiling Go. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | For a proxy or compatible API. |
 | `DEV_USER` | (none) | **Development only.** Identity for requests that don't come through Serve, as `login` or `login\|Name`. |
 | `DEV_USER_HEADER` | `off` | **Development and tests only.** `on` lets an `X-Dev-User: login\|Name` header pick the identity. Never on a shared network. |
@@ -212,6 +214,8 @@ DEV_USER="you@example.com|You" make dev-server    # Go API on :8080, signed in a
 make dev-web       # Vite with hot reload on :5173 (proxies /api to :8080)
 ```
 
+In development these are two processes: Vite serves the front end with instant reloads, and Go answers the API. In production it's one binary with the front end built in (see [Quick start](#quick-start)). A fresh clone compiles before the front end is built, thanks to a placeholder (`web/dist/.keep`), and the server then shows its "The game isn't built yet" page.
+
 | Command | Checks |
 |---|---|
 | `make test` | Go vet and tests, then (in `web/`) TypeScript, strict ESLint and the React Compiler check |
@@ -228,7 +232,7 @@ make dev-web       # Vite with hot reload on :5173 (proxies /api to :8080)
 
 ### Server: Go, standard library only
 
-Serves the app, the judge API and the multiplayer rooms. Rooms (`internal/rooms`) are an in-memory hub guarded by one mutex: the server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room. Clients follow the dashboard and their room over **Server-Sent Events** (works through Tailscale Serve, reconnects by itself) and act with small JSON requests. Clips go to the OpenAI Responses API as inline `input_audio` with a strict JSON-schema verdict; text-to-speech is proxied so the API key never reaches the browser. Also: gzip for text responses, standard security headers, `robots.txt` and `sitemap.xml`, and the visitor's address filled into the page on each request.
+One binary serves the app, the judge API and the multiplayer rooms. The built React app is compiled in with `go:embed` (`web/dist.go`), and so are the word decks and the server's own error pages. Rooms (`internal/rooms`) are an in-memory hub guarded by one mutex: the server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room. Clients follow the dashboard and their room over **Server-Sent Events** (works through Tailscale Serve, reconnects by itself) and act with small JSON requests. Clips go to the OpenAI Responses API as inline `input_audio` with a strict JSON-schema verdict; text-to-speech is proxied so the API key never reaches the browser. Also: gzip for text responses, standard security headers, `robots.txt` and `sitemap.xml`, and the visitor's address filled into the page on each request.
 
 ### Front end: React 19 + TypeScript + Vite
 
@@ -310,6 +314,7 @@ internal/errorpage/   The server's own error pages (500, 503, 404) and panic rec
 internal/httpx/       Shared HTTP helpers: JSON answers and errors, reading JSON bodies and recordings (+ tests)
 internal/strutil/     Shortening text without splitting accented letters (+ tests)
 web/decks.go          Lets the Go server read the shared word decks
+web/dist.go           Compiles the built front end into the server binary
 web/src/data/         Word decks (shared by browser and server)
 web/src/multi/        Dashboard and room screens
 web/src/Root.tsx      Routes: / dashboard, /room/<id>, /local one-device game, anything else not found
@@ -345,6 +350,7 @@ Planned but not built yet:
 - **SQLite:** a leaderboard of past games and players, and the word decks moved into a database you can edit.
 - **Cheaper judging:** local Whisper (whisper.cpp) to turn the singing into text, judged with a ChatGPT subscription instead of per-call API pricing, and Piper for the judge's voice. The current API judge stays as a backup setting.
 - **The official OpenAI Go SDK** (`github.com/openai/openai-go`) instead of raw HTTP calls.
+- **Docker Compose:** the single binary in a small image, with a Tailscale container beside it that shares its network. Serve keeps reaching the game over loopback inside that shared network, so sign-in keeps working the same way.
 
 Known limits today:
 
