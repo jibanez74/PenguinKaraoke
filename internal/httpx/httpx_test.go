@@ -1,14 +1,13 @@
 package httpx
 
 import (
-	"bytes"
 	"encoding/json"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"net/textproto"
 	"strings"
 	"testing"
+
+	"github.com/jibanez74/PenguinKaraoke/internal/testutil"
 )
 
 func TestErrorShape(t *testing.T) {
@@ -36,25 +35,9 @@ func TestReadJSON(t *testing.T) {
 }
 
 func upload(t *testing.T, audio []byte, fields map[string]string) *http.Request {
-	t.Helper()
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	for k, v := range fields {
-		_ = mw.WriteField(k, v)
-	}
-	if audio != nil {
-		h := textproto.MIMEHeader{}
-		h.Set("Content-Disposition", `form-data; name="audio"; filename="clip.webm"`)
-		h.Set("Content-Type", "audio/webm")
-		part, err := mw.CreatePart(h)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = part.Write(audio)
-	}
-	_ = mw.Close()
-	r := httptest.NewRequest(http.MethodPost, "/", &buf)
-	r.Header.Set("Content-Type", mw.FormDataContentType())
+	body, ct := testutil.Upload(t, audio, fields)
+	r := httptest.NewRequest(http.MethodPost, "/", body)
+	r.Header.Set("Content-Type", ct)
 	return r
 }
 

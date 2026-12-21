@@ -10,6 +10,7 @@ web/dist/*
 !web/dist/.keep
 web/dist-ssr
 web/test-results
+web/.e2e
 web/playwright-report
 prototype/
 *.bundle

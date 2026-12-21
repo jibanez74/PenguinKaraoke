@@ -7,7 +7,7 @@ import { join } from "node:path";
 const SRC = new URL("../src/", import.meta.url).pathname;
 const files = readdirSync(SRC, { recursive: true })
   .map(String)
-  .filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".d.ts"));
+  .filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".d.ts") && !/\.test\.tsx?$/.test(f) && !f.startsWith("test/"));
 
 let compiled = 0;
 const problems = [];

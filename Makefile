@@ -1,4 +1,4 @@
-.PHONY: build web server run dev-server dev-web test a11y e2e lint lint-go docker-up docker-down docker-logs
+.PHONY: build web server run dev-server dev-web test test-go test-web coverage e2e lint lint-go docker-up docker-down docker-logs
 
 build: web server
 
@@ -18,12 +18,21 @@ dev-server:
 dev-web:
 	cd web && npm run dev
 
-test:
-	go vet ./cmd/... ./internal/... && go test ./cmd/... ./internal/...
-	cd web && npm run check
+test: test-go test-web
 
-a11y:
-	cd web && npm run build && npm run a11y
+test-go:
+	go vet ./cmd/... ./internal/... && go test -race ./cmd/... ./internal/...
+
+test-web:
+	cd web && npm run check && npm test
+
+coverage:
+	go test -coverprofile=coverage.out ./cmd/... ./internal/... && go tool cover -func=coverage.out | tail -1
+	cd web && npm run test:coverage
+
+# Full games in Chrome against real Go servers and a fake OpenAI, with axe-core on every screen.
+e2e:
+	cd web && npm run build && npm run e2e
 
 lint:
 	cd web && npm run lint
@@ -39,6 +48,3 @@ docker-down:
 
 docker-logs:
 	docker compose logs -f
-
-e2e:
-	cd web && npm run build && npm run e2e && npm run e2e:pwa

@@ -67,7 +67,7 @@ export function WordCard(p: Props) {
                 <Icon name="timer" size="s" className={styles.clockIcon} />
                 <span className="visually-hidden">Time left: </span>
                 {clock(p.secondsLeft)}
-                <span className="visually-hidden"> seconds</span>
+                {p.secondsLeft < 60 && <span className="visually-hidden"> seconds</span>}
               </p>
             )}
           </div>

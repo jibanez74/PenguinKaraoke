@@ -58,6 +58,27 @@ func newTestHub(t *testing.T, j *fakeJudge) *Hub {
 	return h
 }
 
+// lobby makes a hub with a room that José hosts and Raissa has joined.
+func lobby(t *testing.T, j *fakeJudge, s Settings) (*Hub, string) {
+	t.Helper()
+	h := newTestHub(t, j)
+	id, err := h.Create(jose, "", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Join(id, raissa); err != nil {
+		t.Fatal(err)
+	}
+	return h, id
+}
+
+func singerOf(v RoomView) auth.User {
+	if v.Turn != nil && v.Turn.Singer == raissa.Login {
+		return raissa
+	}
+	return jose
+}
+
 func waitFor(t *testing.T, h *Hub, id string, what string, cond func(RoomView) bool) RoomView {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
@@ -119,9 +140,7 @@ func TestLobbyHostAndLock(t *testing.T) {
 
 func TestTurnsJudgeAndWin(t *testing.T) {
 	j := &fakeJudge{available: true, pass: true}
-	h := newTestHub(t, j)
-	id, _ := h.Create(jose, "", Settings{Langs: []string{"en"}, Secs: 30, Target: 10, JudgeLang: "en"})
-	_ = h.Join(id, raissa)
+	h, id := lobby(t, j, Settings{Langs: []string{"en"}, Secs: 30, Target: 10, JudgeLang: "en"})
 	_, stop1, _ := h.Watch(id, jose)
 	defer stop1()
 	_, stop2, _ := h.Watch(id, raissa)
@@ -174,10 +193,7 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 		if v.Phase == Finished {
 			break
 		}
-		singer := jose
-		if v.Turn.Singer == raissa.Login {
-			singer = raissa
-		}
+		singer := singerOf(v)
 		if err := h.Submit(id, singer, n, []byte("x"), "audio/webm"); err != nil {
 			t.Fatal(err)
 		}
@@ -209,9 +225,7 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 }
 
 func TestDroppedPlayerMisses(t *testing.T) {
-	h := newTestHub(t, &fakeJudge{available: true, pass: true})
-	id, _ := h.Create(jose, "", DefaultSettings())
-	_ = h.Join(id, raissa)
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
 	_, stop, _ := h.Watch(id, raissa) // only Raissa is connected; José's phone died
 	defer stop()
 	_ = h.Start(id, jose)
@@ -223,9 +237,7 @@ func TestDroppedPlayerMisses(t *testing.T) {
 }
 
 func TestOnlineButNoRecordingMisses(t *testing.T) {
-	h := newTestHub(t, &fakeJudge{available: true, pass: true})
-	id, _ := h.Create(jose, "", DefaultSettings())
-	_ = h.Join(id, raissa)
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
 	_, stop, _ := h.Watch(id, jose)
 	defer stop()
 	_ = h.Start(id, jose)
@@ -237,9 +249,7 @@ func TestOnlineButNoRecordingMisses(t *testing.T) {
 }
 
 func TestHostDecidesWithoutJudge(t *testing.T) {
-	h := newTestHub(t, &fakeJudge{available: false})
-	id, _ := h.Create(jose, "", DefaultSettings())
-	_ = h.Join(id, raissa)
+	h, id := lobby(t, &fakeJudge{available: false}, DefaultSettings())
 	_, stop, _ := h.Watch(id, jose)
 	defer stop()
 	_ = h.Start(id, jose)
@@ -261,9 +271,7 @@ func TestHostDecidesWithoutJudge(t *testing.T) {
 }
 
 func TestJudgeErrorFallsBackToHost(t *testing.T) {
-	h := newTestHub(t, &fakeJudge{available: true, err: errors.New("rate limited")})
-	id, _ := h.Create(jose, "", DefaultSettings())
-	_ = h.Join(id, raissa)
+	h, id := lobby(t, &fakeJudge{available: true, err: errors.New("rate limited")}, DefaultSettings())
 	_, stop, _ := h.Watch(id, jose)
 	defer stop()
 	_ = h.Start(id, jose)
@@ -276,9 +284,7 @@ func TestJudgeErrorFallsBackToHost(t *testing.T) {
 }
 
 func TestHostLeavesLobbyAndEmptyRoomGoes(t *testing.T) {
-	h := newTestHub(t, &fakeJudge{})
-	id, _ := h.Create(jose, "", DefaultSettings())
-	_ = h.Join(id, raissa)
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
 	_ = h.Leave(id, jose)
 	v, _ := h.Room(id)
 	if v.Host != raissa.Login {
@@ -328,10 +334,8 @@ func TestDeckWeightsAndNoRepeats(t *testing.T) {
 }
 
 func TestAbandonedGameIsCleanedUp(t *testing.T) {
-	h := newTestHub(t, &fakeJudge{available: true, pass: true})
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
 	h.IdleFor = 80 * time.Millisecond
-	id, _ := h.Create(jose, "", DefaultSettings())
-	_ = h.Join(id, raissa)
 	_, stop, _ := h.Watch(id, jose)
 	_ = h.Start(id, jose)
 	stop() // everyone closes their phones; turns keep timing out as misses
@@ -421,9 +425,7 @@ func TestConcurrentUse(t *testing.T) {
 }
 
 func TestPlayersPickTheirOwnDecks(t *testing.T) {
-	h := newTestHub(t, &fakeJudge{available: true, pass: true})
-	id, _ := h.Create(jose, "", Settings{Langs: []string{"en"}, Secs: 30, Target: 0, JudgeLang: "en"})
-	_ = h.Join(id, raissa)
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, Settings{Langs: []string{"en"}, Secs: 30, Target: 0, JudgeLang: "en"})
 	if err := h.SetMyDecks(id, ana, []string{"pt"}); !errors.Is(err, ErrNotPlayer) {
 		t.Fatalf("only players pick decks, got %v", err)
 	}
@@ -444,10 +446,9 @@ func TestPlayersPickTheirOwnDecks(t *testing.T) {
 	}
 	for n := 1; n <= 6; n++ {
 		v = waitFor(t, h, id, "singing", func(v RoomView) bool { return v.Turn != nil && v.Turn.N == n && v.Turn.Stage == StageSinging })
-		want := "en"
-		singer := jose
-		if v.Turn.Singer == raissa.Login {
-			want, singer = "pt", raissa
+		singer, want := singerOf(v), "en"
+		if singer == raissa {
+			want = "pt"
 		}
 		if v.Turn.Lang != want {
 			t.Fatalf("turn %d for %s dealt %q (%s), want %s", n, v.Turn.Singer, v.Turn.Word, v.Turn.Lang, want)

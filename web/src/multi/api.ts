@@ -1,4 +1,5 @@
 // Client for internal/rooms/http.go.
+import { errorMessage, recordingForm, type Verdict } from "../api";
 
 export interface User {
   login: string;
@@ -20,17 +21,6 @@ export interface PlayerView extends User {
   online: boolean;
 }
 
-export interface RoomVerdict {
-  heard: string;
-  sang: boolean;
-  word_found: boolean;
-  real_song: boolean;
-  song: string;
-  artist: string;
-  pass: boolean;
-  say: string;
-}
-
 export type Stage = "ready" | "singing" | "sending" | "judging" | "deciding" | "verdict";
 
 export interface TurnView {
@@ -42,7 +32,7 @@ export interface TurnView {
   stage: Stage;
   endsAt?: number;
   skipped: boolean;
-  verdict?: RoomVerdict;
+  verdict?: Verdict;
   pass: boolean;
   missed: boolean;
   note?: string;
@@ -99,16 +89,7 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
     init.headers = { "Content-Type": "application/json" };
   }
   const res = await fetch(path, init);
-  if (!res.ok) {
-    let msg = `Something went wrong (${String(res.status)})`;
-    try {
-      const j = (await res.json()) as unknown;
-      if (typeof j === "object" && j !== null && "error" in j && typeof j.error === "string") msg = j.error;
-    } catch {
-      /* not JSON */
-    }
-    throw new ApiError(res.status, msg);
-  }
+  if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
   return res;
 }
 
@@ -148,9 +129,4 @@ export const speechUrl = (id: string, n: number) => `${turn(id, n)}/speech`;
 export const roomEvents = (id: string) => `${room(id)}/events`;
 export const roomsEvents = "/api/rooms/events";
 
-export function sendRecording(id: string, n: number, audio: Blob) {
-  const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
-  const form = new FormData();
-  form.append("audio", audio, `turn.${ext}`);
-  return call("POST", `${turn(id, n)}/recording`, form);
-}
+export const sendRecording = (id: string, n: number, audio: Blob) => call("POST", `${turn(id, n)}/recording`, recordingForm(audio));

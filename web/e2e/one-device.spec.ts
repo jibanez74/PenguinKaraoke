@@ -1,0 +1,82 @@
+import { audit, expect, mockApi, test } from "./fixtures.ts";
+
+for (const { scheme, viewport } of [
+  { scheme: "light", viewport: { width: 390, height: 844 } },
+  { scheme: "dark", viewport: { width: 1280, height: 900 } },
+] as const) {
+  test.describe(`${scheme} mode, ${String(viewport.width)}px`, () => {
+    test.use({ colorScheme: scheme, viewport });
+
+    test("a whole game by keyboard, accessible at every step", async ({ page }) => {
+      test.setTimeout(90_000);
+      await mockApi(page);
+      await page.goto("/local");
+      const draw = page.getByRole("button", { name: "Draw a card" });
+      const done = page.getByRole("button", { name: "Done, judge me" });
+      const next = page.getByRole("button", { name: "Next turn" });
+
+      await test.step("setup, with your own words rated by the judge", async () => {
+        await expect(draw).toBeVisible();
+        await audit(page, "start screen");
+        await page.getByLabel("Your own words").fill("parachute, mofongo, sol");
+        await page.getByRole("button", { name: "Add", exact: true }).click();
+        await audit(page, "words being rated");
+        await expect(page.getByRole("button", { name: "Remove sol" })).toBeVisible();
+        await audit(page, "setup with your own words");
+      });
+
+      await test.step("Space draws; focus follows the turn", async () => {
+        await draw.focus();
+        await page.keyboard.press("Space");
+        await audit(page, "picking a card");
+        await expect(done).toBeFocused({ timeout: 10_000 });
+        await audit(page, "singing");
+        await page.getByRole("button", { name: "Pause" }).click();
+        await audit(page, "paused");
+        await page.getByRole("button", { name: "Resume" }).click();
+      });
+
+      await test.step("the judge rules; the players can overrule", async () => {
+        await done.focus();
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("button", { name: /Skip the judge/ })).toBeVisible();
+        await audit(page, "judge deciding");
+        await expect(next).toBeFocused({ timeout: 10_000 });
+        await expect(page.getByText("Love Is in the Air, John Paul Young")).toBeVisible();
+        await audit(page, "verdict");
+        await page.getByRole("button", { name: /Overrule/ }).click();
+        await audit(page, "verdict, overruled");
+        await next.click();
+        await expect(draw).toBeFocused();
+      });
+
+      await test.step("without the judge, the players judge, to a win", async () => {
+        await page.getByLabel("Judge listens and rules").uncheck();
+        await page.getByLabel("Play to").selectOption("10");
+        const playAgain = page.getByRole("button", { name: "Play again" });
+        for (let i = 0; i < 30; i++) {
+          await expect(draw.or(playAgain)).toBeVisible();
+          if (await playAgain.isVisible()) break;
+          await draw.click();
+          const sang = page.getByRole("button", { name: /^Sang it/ });
+          await expect(sang).toBeVisible();
+          if (i === 0) await audit(page, "players judging");
+          await sang.click();
+        }
+        await expect(playAgain).toBeFocused();
+        await audit(page, "game won");
+      });
+    });
+  });
+}
+
+test("the score survives a refresh", async ({ page }) => {
+  await mockApi(page, { judge: false });
+  await page.goto("/local");
+  await page.getByRole("button", { name: "Draw a card" }).click();
+  await page.getByRole("button", { name: /^Sang it/ }).click();
+  const scores = page.getByRole("region", { name: "Scores" });
+  const before = (await scores.textContent()) ?? "";
+  await page.reload();
+  await expect(scores).toHaveText(before);
+});

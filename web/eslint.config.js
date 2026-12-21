@@ -10,7 +10,7 @@ import tseslint from "typescript-eslint";
 const hooks = reactHooks.configs.flat["recommended-latest"];
 
 export default defineConfig(
-  { ignores: ["dist", "node_modules"] },
+  { ignores: ["dist", "dist-ssr", "node_modules", "coverage", ".e2e"] },
 
   {
     files: ["**/*.{ts,tsx}"],
@@ -56,7 +56,14 @@ export default defineConfig(
     languageOptions: { globals: globals.serviceworker },
   },
 
-  // The audit script runs code in the page (page.evaluate), hence the browser globals.
+  // Playwright fixtures call their callback `use`, which the hooks rules mistake for React's.
+  {
+    files: ["e2e/**/*.ts"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { "react-hooks/rules-of-hooks": "off", "@eslint-react/rules-of-hooks": "off" },
+  },
+
+  // Build scripts run code in the page (page.evaluate), hence the browser globals.
   {
     files: ["**/*.{js,mjs}"],
     extends: [js.configs.recommended],

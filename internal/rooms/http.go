@@ -3,7 +3,6 @@ package rooms
 import (
 	"errors"
 	"fmt"
-	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
 	"io"
 	"log"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
+	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
 )
 
 // Routes registers the multiplayer API. identify returns the signed-in user.

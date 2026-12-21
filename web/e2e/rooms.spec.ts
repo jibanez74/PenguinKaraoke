@@ -1,0 +1,94 @@
+import { audit, expect, player, test, watchErrors } from "./fixtures.ts";
+
+test.describe.configure({ mode: "serial" });
+
+test("error pages: not found, room gone, signed out, unknown API", async ({ browser, request }) => {
+  const { page } = await player(browser, "jose@tail.net", "José");
+  const res = await page.goto("/no-such-page");
+  expect(res?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "We couldn't find that page", level: 1 })).toBeVisible();
+  await audit(page, "not found");
+  await page.goto("/room/zzzzzz");
+  await expect(page.getByRole("heading", { name: "This room is gone", level: 1 })).toBeVisible();
+  await audit(page, "room gone");
+
+  const stranger = await browser.newPage();
+  watchErrors(stranger, "stranger");
+  await stranger.goto("/");
+  await expect(stranger.getByRole("heading", { name: "Sign in with Tailscale", level: 2 })).toBeVisible();
+  await audit(stranger, "dashboard, signed out");
+  await stranger.goto("/room/zzzzzz");
+  await expect(stranger.getByRole("heading", { name: "Sign in with Tailscale", level: 1 })).toBeVisible();
+  await audit(stranger, "room, signed out");
+
+  const api = await request.get("/api/no-such-thing");
+  expect(api.status()).toBe(404);
+  expect(api.headers()["content-type"]).toContain("json");
+});
+
+test("a room from dashboard to verdicts, with a dropped player", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const jose = (await player(browser, "jose@tail.net", "José")).page;
+  const raissa = (await player(browser, "raissa@tail.net", "Raissa")).page;
+  const ana = await player(browser, "ana@tail.net", "Ana");
+  const leo = (await player(browser, "leo@tail.net", "Leo")).page;
+  let roomUrl = "";
+
+  await test.step("signed in by Tailscale identity; new rooms appear live", async () => {
+    await jose.goto("/");
+    await raissa.goto("/");
+    await expect(jose.getByText("Signed in as José")).toBeAttached();
+    await audit(jose, "dashboard");
+    await jose.getByLabel("Room name").fill("Friday karaoke");
+    await jose.getByRole("button", { name: "Create room" }).click();
+    await expect(jose.getByRole("heading", { name: "Friday karaoke", level: 1 })).toBeVisible();
+    roomUrl = jose.url();
+    await expect(raissa.getByRole("heading", { name: "Friday karaoke" })).toBeVisible();
+  });
+
+  await test.step("players join from the dashboard or the link; only the host sets rules", async () => {
+    await raissa.getByRole("link", { name: "Join Friday karaoke" }).click();
+    await raissa.getByRole("button", { name: "Join this room" }).click();
+    await ana.page.goto(roomUrl);
+    await ana.page.getByRole("button", { name: "Join this room" }).click();
+    await expect(jose.getByRole("heading", { name: "Players (3)" })).toBeVisible();
+    await audit(jose, "lobby, host");
+    await audit(raissa, "lobby, guest");
+    await expect(raissa.getByLabel("Time per card")).toHaveCount(0);
+    await jose.getByLabel("Time per card").selectOption("30");
+    await expect(raissa.getByText("30 seconds")).toBeVisible();
+    await raissa.getByLabel("Words on your turns").selectOption({ label: "Português only" });
+    await expect(jose.getByText("words: Português only")).toBeVisible();
+  });
+
+  await test.step("the room locks at start: a late arrival can watch, not join", async () => {
+    await jose.getByRole("button", { name: "Start the game" }).click();
+    await expect(raissa.getByText("Game on, room locked")).toBeVisible();
+    await leo.goto(roomUrl);
+    await expect(leo.getByText("you're watching")).toBeVisible();
+    await expect(leo.getByRole("button", { name: "Join this room" })).toHaveCount(0);
+  });
+
+  await test.step("turns pass in order, each in the singer's languages; everyone hears the verdict", async () => {
+    for (const [singer, other, lang] of [
+      [jose, raissa, "English"],
+      [raissa, jose, "Português"],
+    ] as const) {
+      const doneButton = singer.getByRole("button", { name: "Done, judge me" });
+      await expect(doneButton).toBeVisible({ timeout: 15_000 });
+      await expect(other.locator("[class*=_lang_]").first()).toContainText(lang);
+      await audit(singer, "singing");
+      await singer.waitForTimeout(1200);
+      await doneButton.click();
+      await expect(other.getByRole("region", { name: "The judge's verdict" })).toBeVisible();
+    }
+    await audit(jose, "verdict");
+  });
+
+  await test.step("a player who drops off stays in and gets a miss", async () => {
+    await ana.context.close();
+    await expect(jose.getByText("Offline")).toBeVisible();
+    await expect(jose.getByText("Ana dropped off, so this turn is a miss.")).toBeVisible({ timeout: 60_000 });
+    await expect(jose.getByRole("button", { name: "Done, judge me" })).toBeVisible({ timeout: 15_000 });
+  });
+});

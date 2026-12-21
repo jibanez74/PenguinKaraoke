@@ -127,6 +127,9 @@ func Judge(ctx context.Context, cfg Config, r Request) (*Verdict, error) {
 	if cfg.APIKey == "" {
 		return nil, errors.New("OPENAI_API_KEY is not set")
 	}
+	if strings.TrimSpace(r.Word) == "" {
+		return nil, errors.New("no word to judge")
+	}
 	if len(r.Audio) == 0 {
 		return nil, errors.New("empty recording")
 	}

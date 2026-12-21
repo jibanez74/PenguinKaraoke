@@ -348,21 +348,39 @@ A fresh clone compiles before the front end is built, thanks to a committed plac
 | `make run` | Builds everything and runs `bin/penguin-karaoke` |
 | `make build` | Builds the React app (`make web`), then the server (`make server`) |
 | `make dev-server` / `make dev-web` | The two development processes above |
-| `make test` | Go vet and tests, then (in `web/`) TypeScript, strict ESLint and the React Compiler check |
+| `make test` | Every unit test and static check: `make test-go` (go vet, Go tests with the race detector) and `make test-web` (TypeScript, strict ESLint, the React Compiler check and the Vitest tests) |
+| `make coverage` | Coverage reports for Go and the front end |
 | `make lint` | ESLint only |
 | `make lint-go` | golangci-lint with `.golangci.yml`: dead code, duplication, unchecked errors and common Go mistakes. It needs golangci-lint v2 built with Go 1.27+ |
-| `make a11y` | Plays through every one-device game state in Chrome and runs axe-core (WCAG 2.2 AA) in light and dark mode |
-| `make e2e` | The browser tests, described below |
+| `make e2e` | The browser tests (see [Tests](#tests)) |
 | `make docker-up` / `make docker-down` / `make docker-logs` | Docker Compose: start (building as needed), stop, follow the logs |
 
-In `web/`, `npm run check` runs the type check, lint and compiler check, and `node scripts/make-images.mjs` redraws the social card and icons in `web/public/`.
+In `web/`, `npm run check` runs the type check, lint and compiler check, `npm test` runs the unit tests (`npm run test:watch` keeps them running), and `node scripts/make-images.mjs` redraws the social card and icons in `web/public/`.
 
-`make e2e` runs two tests in Chrome:
+### Tests
 
-- **Multiplayer:** four simulated players (a host, two players and a late arrival) play a room against a stand-in judge. It covers the live dashboard, joining, host-only rules, the lock at start, per-player word decks, turns, verdicts for everyone, a dropped player's miss and accessibility on every screen. It also checks the error pages: not found (with a 404 status), a room that's gone, Tailscale sign-in on the dashboard and in a room, and an unknown API address. It runs against the front end built into the binary.
-- **Installable app:** Chrome's install checks, the install button, the iPhone steps, the one-phone game offline, the offline dashboard and an update arriving.
+There are three layers. Each checks something the others can't, so nothing is tested twice.
 
-`make a11y`, `make e2e` and `make-images` need Chrome: set `CHROME_PATH` if Playwright's own Chromium isn't installed.
+**Go unit tests** (`make test-go`) run in-process against `httptest` servers on loopback, so real Tailscale headers work.
+
+- `internal/rooms`: the game engine (turns, timeouts, drops, the host deciding, per-player decks) and, separately, its HTTP API: status codes, who may do what, and the live event streams.
+- `cmd/server`: the whole server as players see it: sign-in, security headers, the judge, rating and speech endpoints, health and the health check, the built front end and its cache rules, compression and `.env` loading.
+- `internal/judge`: exactly what is sent to OpenAI and how replies and errors are read.
+- `internal/auth`, `internal/errorpage`, `internal/httpx`, `internal/strutil`: one small test file each.
+
+Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI API (verdicts, word ratings, speech and errors) used by the judge, server and browser tests. `internal/testutil` builds the recording uploads.
+
+**Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router, the screen-reader announcer, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup and a fetch mock.
+
+**Browser tests** (`make e2e`, Playwright) play real games in Chrome against the real Go server, with the fake OpenAI behind it, and run axe-core (WCAG 2.2 AA) on every screen. The tests start everything themselves.
+
+- `one-device.spec.ts`: a whole game by keyboard in light mode on a phone and dark mode on a laptop: your own words, the judge, overruling, players judging and a win. It also checks the score survives a refresh.
+- `rooms.spec.ts`: four players (a host, two players and a late arrival) play a room: the live dashboard, joining, host-only rules, per-player decks, the lock at start, turns, verdicts for everyone and a dropped player's miss. It also checks the error pages: not found (a real 404), a room that's gone, Tailscale sign-in and an unknown API address.
+- `installable.spec.ts`: Chrome's install checks, the install button, the iPhone steps, offline play, the offline dashboard and an update arriving.
+
+`web/e2e/fixtures.ts` holds what the browser tests share: the accessibility audit, signed-in players and the API stand-ins. A failed test leaves a trace in `web/.e2e/results/`; open it with `npx playwright show-trace`.
+
+The browser tests and `make-images` need Chrome: set `CHROME_PATH` if Playwright's own Chromium isn't installed. They also need Go, to build the server.
 
 ## How it's built
 
@@ -448,7 +466,7 @@ The server has its own versions (`internal/errorpage`), with the same fonts, col
 
 ### Accessibility (WCAG 2.2 AA)
 
-- **Lighthouse accessibility: 100.** axe-core passes on all 22 one-device game screens, and on every room screen and error page in the browser tests.
+- **Lighthouse accessibility: 100.** axe-core passes on every one-device game screen in light and dark mode, and on every room screen and error page, in the browser tests.
 - Screen readers hear every moment through a live region: the word and its points, the 30, 10 and 5-second warnings, the verdict, overrules and whose turn it is. Spanish and Portuguese words carry `lang`, so they're pronounced correctly.
 - Fully keyboard playable (Space draws a card). Focus moves to the next action as the turn changes.
 - Every text colour meets contrast in both themes. Reduced motion and Windows high-contrast mode are supported.
@@ -474,6 +492,8 @@ internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
 internal/errorpage/   The server's own error pages (500, 503, 404) and crash recovery (+ tests)
 internal/httpx/       Shared HTTP helpers: JSON answers and errors, reading JSON bodies and recordings (+ tests)
 internal/strutil/     Shortening text without splitting accented letters (+ tests)
+internal/openaitest/  A fake OpenAI API for tests; fakeopenai/ runs it for the browser tests
+internal/testutil/    Shared Go test helpers
 web/decks.go          Lets the Go server read the shared word decks
 web/dist.go           Compiles the built front end into the server binary
 web/dist/.keep        Placeholder so a fresh clone compiles before the front end is built
@@ -493,7 +513,9 @@ web/src/assets/       Logo
 web/src/styles/       Global CSS layers and design tokens
 web/src/entry-server.tsx   Build-time prerender entry
 web/sw/sw.ts          The service worker (built into dist/sw.js by scripts/build-sw.mjs)
-web/scripts/          Prerender, service worker build, accessibility audit, multiplayer and installable-app tests, compiler check, image generator
+web/scripts/          Prerender, service worker build, compiler check, image generator
+web/src/**/*.test.*   Front-end unit tests (Vitest); web/src/test/ has their shared setup
+web/e2e/              Browser tests (Playwright): specs, shared fixtures, and the servers they start
 web/public/           Icons, social card, manifest
 prototype/            The original single-file version (no judge, opens in any browser)
 Dockerfile            The image: Node and Go build stages, then the binary on distroless
@@ -501,6 +523,7 @@ compose.yaml          The game plus a Tailscale container (Serve, HTTPS, sign-in
 .dockerignore         Keeps secrets, Git history and build output out of the image
 .env.example          Every setting, documented; copy it to .env
 .golangci.yml         Go lint checks (make lint-go)
+web/vitest.config.ts  Unit test settings
 Makefile              Build, run, test, lint and Docker commands
 LICENSE               MIT
 ```

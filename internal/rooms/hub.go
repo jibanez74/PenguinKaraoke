@@ -745,13 +745,6 @@ func (h *Hub) Room(id string) (RoomView, error) {
 	return h.view(r), nil
 }
 
-// Rooms lists every room.
-func (h *Hub) Rooms() []Summary {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.summaries()
-}
-
 // Sub is one event stream. A slow client gets the latest state; older ones are dropped, not queued.
 type Sub struct {
 	C     chan []byte

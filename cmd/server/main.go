@@ -74,6 +74,30 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}
+	s := newServer()
+
+	idCfg := auth.Config{DevUser: os.Getenv("DEV_USER"), AllowDevHeader: env("DEV_USER_HEADER", "off") == "on"}
+	if idCfg.DevUser != "" || idCfg.AllowDevHeader {
+		log.Print("development identities are ON: do not expose this server")
+	}
+	identify := func(r *http.Request) (auth.User, bool) { return auth.FromRequest(r, idCfg) }
+
+	hub := s.newHub()
+	go func() {
+		for range time.Tick(time.Minute) {
+			hub.Sweep()
+		}
+	}()
+
+	if s.judge.APIKey == "" {
+		log.Print("OPENAI_API_KEY is not set: the game runs, but the AI judge is off")
+	}
+	log.Printf("Sing the word on %s (judge model %s)", localURL(), s.judge.Model)
+	srv := &http.Server{Addr: listenAddr(), Handler: s.handler(hub, identify, frontEnd()), ReadHeaderTimeout: 10 * time.Second}
+	log.Fatal(srv.ListenAndServe())
+}
+
+func newServer() *server {
 	base := env("OPENAI_BASE_URL", "https://api.openai.com/v1")
 	key := os.Getenv("OPENAI_API_KEY")
 	s := &server{
@@ -86,24 +110,18 @@ func main() {
 	if env("TTS", "on") == "off" {
 		s.tts.APIKey = ""
 	}
+	return s
+}
 
-	idCfg := auth.Config{DevUser: os.Getenv("DEV_USER"), AllowDevHeader: env("DEV_USER_HEADER", "off") == "on"}
-	if idCfg.DevUser != "" || idCfg.AllowDevHeader {
-		log.Print("development identities are ON: do not expose this server")
-	}
-	identify := func(r *http.Request) (auth.User, bool) { return auth.FromRequest(r, idCfg) }
-
+func (s *server) newHub() *rooms.Hub {
 	deck, err := rooms.LoadDeck(web.DecksJSON)
 	if err != nil {
 		log.Fatal(err)
 	}
-	hub := rooms.NewHub(deck, judgeAdapter{s})
-	go func() {
-		for range time.Tick(time.Minute) {
-			hub.Sweep()
-		}
-	}()
+	return rooms.NewHub(deck, judgeAdapter{s})
+}
 
+func (s *server) handler(hub *rooms.Hub, identify func(*http.Request) (auth.User, bool), site fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	hub.Routes(mux, identify)
 	mux.HandleFunc("GET /api/health", s.health)
@@ -113,14 +131,8 @@ func main() {
 	mux.HandleFunc("GET /robots.txt", robots)
 	mux.HandleFunc("GET /sitemap.xml", sitemap)
 	mux.Handle("GET "+errorpage.Prefix, errorpage.Assets())
-	mux.Handle("/", spa(frontEnd()))
-
-	if key == "" {
-		log.Print("OPENAI_API_KEY is not set: the game runs, but the AI judge is off")
-	}
-	log.Printf("Sing the word on %s (judge model %s)", localURL(), s.judge.Model)
-	srv := &http.Server{Addr: listenAddr(), Handler: securityHeaders(errorpage.Recover(compress(logRequests(mux)))), ReadHeaderTimeout: 10 * time.Second}
-	log.Fatal(srv.ListenAndServe())
+	mux.Handle("/", spa(site))
+	return securityHeaders(errorpage.Recover(compress(logRequests(mux))))
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {

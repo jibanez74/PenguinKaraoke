@@ -37,15 +37,27 @@ async function readJson(res: Response): Promise<unknown> {
   return (await res.json()) as unknown;
 }
 
-async function fail(res: Response): Promise<never> {
-  let msg = `Server error ${String(res.status)}`;
+/** The server's {"error": "..."} message, or a generic one. */
+export async function errorMessage(res: Response): Promise<string> {
   try {
     const body = await readJson(res);
-    if (isObject(body) && typeof body.error === "string") msg = body.error;
+    if (isObject(body) && typeof body.error === "string") return body.error;
   } catch {
     /* not JSON */
   }
-  throw new Error(msg);
+  return `Something went wrong (${String(res.status)})`;
+}
+
+async function fail(res: Response): Promise<never> {
+  throw new Error(await errorMessage(res));
+}
+
+/** A recording as an upload, named so the server can tell its format. */
+export function recordingForm(audio: Blob): FormData {
+  const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+  const form = new FormData();
+  form.append("audio", new File([audio], `turn.${ext}`, { type: audio.type }));
+  return form;
 }
 
 export async function health(): Promise<Health> {
@@ -69,9 +81,7 @@ export async function judge(args: {
   points: Points;
   signal?: AbortSignal;
 }): Promise<Verdict> {
-  const ext = args.audio.type.includes("mp4") ? "m4a" : args.audio.type.includes("ogg") ? "ogg" : "webm";
-  const form = new FormData();
-  form.append("audio", args.audio, `turn.${ext}`);
+  const form = recordingForm(args.audio);
   form.append("word", args.word);
   form.append("wordLang", args.wordLang === "me" ? "custom" : args.wordLang);
   form.append("judgeLang", args.judgeLang);
