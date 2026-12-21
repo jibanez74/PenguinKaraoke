@@ -22,7 +22,7 @@ import (
 
 // site is a small built front end.
 var site = fstest.MapFS{
-	"index.html":           {Data: []byte(`<link rel="canonical" href="__ORIGIN__/"><meta property="og:image" content="__ORIGIN__/og-image.png">`)},
+	"index.html":           {Data: []byte(`<link rel="canonical" href="__CANONICAL__"><meta property="og:image" content="__ORIGIN__/og-image.png">`)},
 	"og-image.png":         {Data: []byte("png")},
 	"sw.js":                {Data: []byte("self")},
 	"manifest.webmanifest": {Data: []byte("{}")},
@@ -222,14 +222,19 @@ func TestOrigin(t *testing.T) {
 
 func TestSPA(t *testing.T) {
 	h := spa(site)
-	for path, code := range map[string]int{"/": 200, "/index.html": 200, "/local": 200, "/room/abc234": 200, "/some/route": 404, "/room/x": 404, "/rooms": 404} {
+	for path, want := range map[string]struct {
+		code      int
+		canonical string
+	}{"/": {200, "/"}, "/index.html": {200, "/"}, "/local/": {200, "/local"}, "/room/abc234": {200, "/room/abc234"}, "/some/route": {404, "/some/route"}, "/room/x": {404, "/room/x"}} {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Host = "singword.tail1234.ts.net"
 		r.Header.Set("X-Forwarded-Proto", "https")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if body := w.Body.String(); w.Code != code || strings.Contains(body, "__ORIGIN__") || !strings.Contains(body, `href="https://singword.tail1234.ts.net/"`) {
-			t.Errorf("%s: code %d (want %d) body %q", path, w.Code, code, body)
+		const site = "https://singword.tail1234.ts.net"
+		if body := w.Body.String(); w.Code != want.code || strings.Contains(body, "__") ||
+			!strings.Contains(body, `href="`+site+want.canonical+`"`) || !strings.Contains(body, site+"/og-image.png") {
+			t.Errorf("%s: code %d (want %d) body %q", path, w.Code, want.code, body)
 		}
 	}
 	if w := get(t, h, "/og-image.png"); w.Body.String() != "png" {

@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"html"
 	"io"
 	"io/fs"
 	"log"
@@ -259,6 +260,15 @@ func frontEnd() fs.FS {
 }
 
 // index.html gets the visitor's own address filled in, so link previews work on any hostname.
+// canonical is the page's own address, so Lighthouse and search engines don't read every route as a copy of the home page.
+func canonical(r *http.Request) string {
+	p := path.Clean("/" + r.URL.Path)
+	if p == "/index.html" {
+		p = "/"
+	}
+	return origin(r) + html.EscapeString(p)
+}
+
 func spa(site fs.FS) http.Handler {
 	files := http.FileServerFS(site)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -293,7 +303,7 @@ func spa(site fs.FS) http.Handler {
 		if !appPath.MatchString(r.URL.Path) {
 			status = http.StatusNotFound
 		}
-		page = []byte(strings.ReplaceAll(string(page), "__ORIGIN__", origin(r)))
+		page = []byte(strings.NewReplacer("__CANONICAL__", canonical(r), "__ORIGIN__", origin(r)).Replace(string(page)))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(status)
