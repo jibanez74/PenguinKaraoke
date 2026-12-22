@@ -466,3 +466,137 @@ func TestPlayersPickTheirOwnDecks(t *testing.T) {
 		t.Fatal("still mid-game")
 	}
 }
+
+func TestUndecidedTurnIsAMiss(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: false}, DefaultSettings())
+	h.DecideFor, h.VerdictFor = 20*time.Millisecond, 300*time.Millisecond
+	_, stop, _ := h.Watch(id, jose)
+	_ = h.Start(id, jose)
+	waitFor(t, h, id, "singing", stage(StageSinging))
+	_ = h.Done(id, jose, 1)
+	stop() // the host's phone dies while everyone waits for their call
+	v := waitFor(t, h, id, "the turn to time out", stage(StageVerdict))
+	if !v.Turn.Missed || v.Turn.Pass || v.Turn.Note != "the host didn't decide" {
+		t.Fatalf("got %+v", v.Turn)
+	}
+	waitFor(t, h, id, "the next turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.N == 2 })
+}
+
+func TestEndGame(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, Settings{Langs: []string{"en"}, Secs: 120, Target: 0, JudgeLang: "en"})
+	h.VerdictFor = time.Minute
+	_, stopHost, _ := h.Watch(id, jose)
+	if err := h.End(id, jose); !errors.Is(err, ErrNotNow) {
+		t.Fatalf("no game to end yet, got %v", err)
+	}
+	_ = h.Start(id, jose)
+	if err := h.End(id, raissa); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("the host is here, so it's their call, got %v", err)
+	}
+	waitFor(t, h, id, "singing", stage(StageSinging))
+	_ = h.Submit(id, jose, 1, []byte("x"), "audio/webm")
+	waitFor(t, h, id, "verdict", stage(StageVerdict))
+	if err := h.End(id, jose); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := h.Room(id); v.Phase != Finished || v.Winner != jose.Login || v.Turn != nil || len(v.Rounds) != 1 {
+		t.Fatalf("the leader wins and the rounds stay: %+v", v)
+	}
+
+	h.HostGrace = 200 * time.Millisecond
+	_ = h.Start(id, jose)
+	sub, stopGuest, _ := h.Watch(id, raissa)
+	defer stopGuest()
+	stopHost()
+	if err := h.End(id, raissa); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("a refresh or a blip doesn't hand over the game, got %v", err)
+	}
+	for deadline := time.After(3 * time.Second); ; {
+		var v RoomView
+		select {
+		case msg := <-sub.C:
+			_ = json.Unmarshal(msg, &v)
+		case <-deadline:
+			t.Fatal("players are never told the host is gone")
+		}
+		if v.HostGone {
+			break
+		}
+	}
+	if err := h.End(id, ana); !errors.Is(err, ErrNotPlayer) {
+		t.Fatalf("watchers can't end it, got %v", err)
+	}
+	if err := h.End(id, raissa); err != nil {
+		t.Fatalf("any player can end it once the host is gone, got %v", err)
+	}
+	if v, _ := h.Room(id); v.Winner != "" || v.Host != raissa.Login {
+		t.Fatalf("nobody scored, so nobody wins, and Raissa hosts now: %+v", v)
+	}
+	if err := h.Start(id, raissa); err != nil {
+		t.Fatalf("the room can go on without the old host: %v", err)
+	}
+}
+
+// slowJudge answers only when told to.
+type slowJudge struct {
+	fakeJudge
+	answer, answered chan struct{}
+}
+
+func (s *slowJudge) Judge(context.Context, judge.Request) (*judge.Verdict, error) {
+	<-s.answer
+	defer close(s.answered)
+	return &judge.Verdict{Pass: true}, nil
+}
+
+func TestNothingFromAnEndedGameReachesTheNext(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	j := &slowJudge{fakeJudge{available: true}, make(chan struct{}), make(chan struct{})}
+	h.judge, h.Second = j, time.Second
+	_, stop, _ := h.Watch(id, jose)
+	defer stop()
+	_ = h.Start(id, jose)
+	old := waitFor(t, h, id, "singing", stage(StageSinging)).Turn.N
+	if err := h.Submit(id, jose, old, []byte("x"), "audio/webm"); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.End(id, jose)
+	_ = h.Start(id, jose)
+	v := waitFor(t, h, id, "singing again", stage(StageSinging))
+	if v.Turn.Singer != jose.Login || v.Turn.N == old {
+		t.Fatalf("same singer, but a turn number of its own: %+v", v.Turn)
+	}
+	h.timeout(id, old, StageSinging) // as the first game's timer would
+	if err := h.Submit(id, jose, old, []byte("late"), "audio/webm"); !errors.Is(err, ErrNotNow) {
+		t.Fatalf("a late upload must be refused, got %v", err)
+	}
+	h.mu.Lock()
+	h.stage(h.rooms[id], StageJudging, 0) // where a late verdict would do harm
+	h.mu.Unlock()
+	close(j.answer)
+	<-j.answered
+	time.Sleep(20 * time.Millisecond)
+	if v, _ := h.Room(id); v.Turn.Stage != StageJudging || len(v.Rounds) != 0 {
+		t.Fatalf("the old verdict landed in the new game: %+v", v.Turn)
+	}
+}
+
+func TestLeader(t *testing.T) {
+	for _, tc := range []struct {
+		scores [3]int
+		want   string
+	}{
+		{[3]int{0, 0, 0}, ""},
+		{[3]int{2, 5, 1}, raissa.Login},
+		{[3]int{4, 4, 1}, ""},
+		{[3]int{4, 4, 6}, ana.Login},
+	} {
+		r := &room{}
+		for i, u := range []auth.User{jose, raissa, ana} {
+			r.players = append(r.players, &Player{User: u, Score: tc.scores[i]})
+		}
+		if got := r.leader(); got != tc.want {
+			t.Errorf("leader of %v = %q, want %q", tc.scores, got, tc.want)
+		}
+	}
+}

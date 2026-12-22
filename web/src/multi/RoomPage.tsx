@@ -67,9 +67,11 @@ export function RoomPage({ id }: { id: string }) {
     const prev = phaseRef.current;
     phaseRef.current = room.phase;
     if (prev === "playing" && room.phase === "finished") {
-      sfx.victory();
       const w = room.players.find((p) => p.login === room.winner);
-      announce(w ? `${w.name} wins the game!` : "Game over.");
+      if (w) sfx.victory();
+      announce(w ? `${w.name} wins the game!` : "Game over. Nobody wins this one.");
+      // The button that ended the game is gone: don't leave keyboard users at the top of the page.
+      if (document.activeElement === document.body) document.getElementById("results-title")?.focus();
     } else if (prev && prev !== "playing" && room.phase === "playing") {
       announce("The game has started.");
     }

@@ -11,6 +11,7 @@ import * as sfx from "../sound";
 import { usePersistentState } from "../store";
 import { LANG_NAME, LANG_TAG } from "../words";
 import { decide, done, newWord, sendRecording, speechUrl, type RoomView, type User } from "./api";
+import { EndGame } from "./EndGame";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
 
@@ -31,6 +32,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const turn = room.turn;
   const isSinger = turn?.singer === user.login;
   const isHost = room.host === user.login;
+  const canEnd = isHost || (room.hostGone && room.players.some((p) => p.login === user.login));
   const nameOf = (login: string) => room.players.find((p) => p.login === login)?.name ?? "Someone";
   const singer = turn ? nameOf(turn.singer) : "";
 
@@ -43,7 +45,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   });
   // The clock only runs while there's a countdown on screen, and redraws at most
   // 4 times a second (plus on every new second): smooth enough, easy on batteries.
-  const endsAt = turn?.stage === "ready" || turn?.stage === "singing" ? turn.endsAt : undefined;
+  const endsAt = turn?.stage === "ready" || turn?.stage === "singing" || turn?.stage === "deciding" ? turn.endsAt : undefined;
   useEffect(() => {
     if (!endsAt) return;
     let raf = 0;
@@ -71,6 +73,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
 
   const recKeyRef = useRef("");
   const sentRef = useRef(0);
+  const goneRef = useRef(false); // the game ended, or the player left the page
   const [recording, setRecording] = useState(false);
 
   async function stopAndSend(n: number) {
@@ -83,7 +86,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     try {
       await sendRecording(room.id, n, blob);
     } catch (e) {
-      onError(e instanceof Error ? e.message : "Couldn't send your recording");
+      if (!goneRef.current) onError(e instanceof Error ? e.message : "Couldn't send your recording");
     }
   }
 
@@ -114,15 +117,25 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     onSingerStage();
   }, [stageKey]);
 
-  useEffect(
-    () => () => {
-      recorder.discard();
-    },
-    [recorder],
-  );
+  useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
+      recKeyRef.current = ""; // StrictMode runs effects twice: record again after the release
+      recorder.release(); // the game can end mid-song
+    };
+  }, [recorder]);
 
   const rollRef = useRef<(() => void) | null>(null);
   const speakTimerRef = useRef(0);
+  const voiceRef = useRef<HTMLAudioElement | null>(null);
+  function hushJudge() {
+    clearTimeout(speakTimerRef.current);
+    const voice = voiceRef.current;
+    voiceRef.current = null; // first, so stopping it doesn't bring in the fallback voice
+    voice?.pause();
+    stopSpeaking();
+  }
   const prevRef = useRef("");
 
   const onTransition = useEffectEvent(() => {
@@ -137,11 +150,11 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     }
     switch (turn.stage) {
       case "ready":
-        stopSpeaking();
         sfx.nextTurn();
         announce(isSinger ? "You're up! Get ready." : `${singer} is up next.`);
         break;
       case "singing":
+        hushJudge(); // a long verdict may run into the get-ready seconds, but not into the recording
         sfx.reveal(turn.points);
         sfx.go();
         announce(
@@ -159,7 +172,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         announce("The judge is listening…");
         break;
       case "deciding":
-        announce(isHost ? `You decide: did ${singer} sing a line with the word?` : "Waiting for the host to decide.");
+        announce(isHost ? `You decide: did ${singer} sing a line with the word? You have a minute.` : "Waiting for the host to decide.");
         break;
       case "verdict": {
         if (turn.pass) sfx.pass(turn.points);
@@ -169,12 +182,13 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         if (turn.verdict && settings.voice) {
           const say = turn.verdict.say;
           const url = speechUrl(room.id, turn.n);
-          clearTimeout(speakTimerRef.current);
+          hushJudge();
           speakTimerRef.current = window.setTimeout(
             () => {
-              stopSpeaking();
               const audio = new Audio(url);
+              voiceRef.current = audio;
               audio.play().catch(() => {
+                if (voiceRef.current !== audio) return;
                 try {
                   const u = new SpeechSynthesisUtterance(say);
                   u.lang = SPEECH_LANG[room.settings.judgeLang];
@@ -195,10 +209,11 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     onTransition();
   }, [room.phase, turn?.n, turn?.stage]);
 
+  const onLeave = useEffectEvent(hushJudge);
   useEffect(
     () => () => {
       rollRef.current?.();
-      clearTimeout(speakTimerRef.current);
+      onLeave();
     },
     [],
   );
@@ -248,10 +263,19 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         )}
         {turn.stage === "verdict" && turn.missed && (
           <p className={styles.notice}>
-            {turn.note === "dropped off" ? `${singer} dropped off, so this turn is a miss.` : `No recording arrived from ${singer}, so this turn is a miss.`}
+            {turn.note === "dropped off"
+              ? `${singer} dropped off, so this turn is a miss.`
+              : turn.note === "the host didn't decide"
+                ? "The host didn't decide in time, so this turn is a miss."
+                : `No recording arrived from ${singer}, so this turn is a miss.`}
           </p>
         )}
         {turn.note && turn.stage === "deciding" && <p className={styles.notice}>{turn.note}</p>}
+        {turn.stage === "deciding" && msLeft !== null && (
+          <p className={styles.note}>
+            {isHost ? "You have" : "The host has"} {Math.ceil(msLeft / 1000) === 1 ? "1 second" : `${String(Math.ceil(msLeft / 1000))} seconds`} to decide, or it counts as a miss.
+          </p>
+        )}
 
         <div className={styles.controls} role="group" aria-label="Turn actions">
           {isSinger && turn.stage === "singing" && (
@@ -355,6 +379,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
             </ol>
           </>
         )}
+        {canEnd && <EndGame roomId={room.id} hostGone={!isHost} onError={onError} />}
       </aside>
     </div>
   );

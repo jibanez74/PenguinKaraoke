@@ -109,6 +109,7 @@ func TestHTTPRoomLifecycle(t *testing.T) {
 		{"start", jose, "POST", room + "/start", nil, 204},
 		{"join mid-game", ana, "POST", room + "/join", nil, 409},
 		{"leave mid-game", raissa, "POST", room + "/leave", nil, 409},
+		{"end, not a player", ana, "POST", room + "/end", nil, 403},
 		{"stale turn", jose, "POST", room + "/turns/99/new-word", nil, 409},
 	} {
 		code, body := call(t, srv, step.user, step.method, step.path, step.body)
@@ -135,6 +136,13 @@ func TestHTTPRoomLifecycle(t *testing.T) {
 	if body != "mp3" {
 		t.Errorf("speech = %q", body)
 	}
+
+	code, body = call(t, srv, jose, "POST", room+"/end", nil)
+	expect(t, "end", code, 204, body)
+	code, body = call(t, srv, jose, "POST", room+"/end", nil)
+	expect(t, "end again", code, 409, body)
+	code, body = call(t, srv, raissa, "POST", room+"/leave", nil)
+	expect(t, "leave once it's over", code, 204, body)
 }
 
 func TestHTTPHostDecidesWithoutJudge(t *testing.T) {

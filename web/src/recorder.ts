@@ -6,25 +6,42 @@ export class Recorder {
   private stream: MediaStream | null = null;
   private rec: MediaRecorder | null = null;
   private chunks: Blob[] = [];
+  private opening: Promise<MediaStream | null> | null = null;
+  private releases = 0;
 
   static supported(): boolean {
     // mediaDevices is missing outside secure contexts, whatever the DOM types say.
     return typeof window !== "undefined" && "MediaRecorder" in window && "mediaDevices" in navigator;
   }
 
-  async prepare(): Promise<MediaStream> {
-    if (!this.stream || this.stream.getAudioTracks().every((t) => t.readyState === "ended")) {
+  /** Opens the mic. Null if release() was called before the player answered the permission prompt. */
+  prepare(): Promise<MediaStream | null> {
+    if (this.stream?.getAudioTracks().some((t) => t.readyState !== "ended")) return Promise.resolve(this.stream);
+    // Callers share one request: a second stream would never be stopped.
+    this.opening ??= this.open();
+    return this.opening;
+  }
+
+  private async open(): Promise<MediaStream | null> {
+    const releases = this.releases;
+    try {
       // Singing sounds better to the judge without voice-call processing.
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       });
+      if (releases !== this.releases) {
+        stream.getTracks().forEach((t) => { t.stop(); });
+        return null;
+      }
+      this.stream = stream;
+      return stream;
+    } finally {
+      if (releases === this.releases) this.opening = null;
     }
-    return this.stream;
   }
 
   async start(): Promise<void> {
-    await this.prepare();
-    if (!this.stream) return;
+    if (!(await this.prepare()) || !this.stream) return;
     this.discard();
     const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
     this.chunks = [];
@@ -70,6 +87,8 @@ export class Recorder {
   }
 
   release() {
+    this.releases++;
+    this.opening = null;
     this.discard();
     this.stream?.getTracks().forEach((t) => { t.stop(); });
     this.stream = null;

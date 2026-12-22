@@ -8,8 +8,8 @@ export function Results({ room }: { room: RoomView }) {
   return (
     <section className={styles.results} aria-labelledby="results-title">
       <Icon name="trophy" size="xl" className={styles.trophy} />
-      <h2 id="results-title" className={styles.resultsTitle}>
-        {winner ? `${winner.name} wins!` : "Game over"}
+      <h2 id="results-title" tabIndex={-1} className={styles.resultsTitle}>
+        {winner ? `${winner.name} wins!` : "Game over, no winner"}
       </h2>
       <ol className={styles.standings} aria-label="Final scores">
         {standings.map((p) => (

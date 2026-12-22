@@ -91,4 +91,13 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
     await expect(jose.getByText("Ana dropped off, so this turn is a miss.")).toBeVisible({ timeout: 60_000 });
     await expect(jose.getByRole("button", { name: "Done, judge me" })).toBeVisible({ timeout: 15_000 });
   });
+
+  await test.step("the host can end the game early, which unlocks the room", async () => {
+    await expect(raissa.getByRole("button", { name: "End game" })).toHaveCount(0);
+    await jose.getByRole("button", { name: "End game" }).click();
+    await audit(jose, "ending the game");
+    await jose.getByRole("button", { name: "End it for everyone" }).click();
+    await expect(jose.getByRole("button", { name: "Play again" })).toBeVisible();
+    await expect(raissa.getByRole("button", { name: "Leave room" })).toBeVisible();
+  });
 });

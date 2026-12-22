@@ -85,6 +85,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	mux.HandleFunc("POST /api/rooms/{id}/join", action(func(id string, u auth.User, _ *http.Request) error { return h.Join(id, u) }))
 	mux.HandleFunc("POST /api/rooms/{id}/leave", action(func(id string, u auth.User, _ *http.Request) error { return h.Leave(id, u) }))
 	mux.HandleFunc("POST /api/rooms/{id}/start", action(func(id string, u auth.User, _ *http.Request) error { return h.Start(id, u) }))
+	mux.HandleFunc("POST /api/rooms/{id}/end", action(func(id string, u auth.User, _ *http.Request) error { return h.End(id, u) }))
 	mux.HandleFunc("PUT /api/rooms/{id}/settings", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 		var s Settings
 		if !httpx.ReadJSON(w, r, maxBody, &s) {

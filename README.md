@@ -89,11 +89,12 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 - **Dashboard** (`/`): every room on the server, live. Rooms waiting for players and finished rooms can be joined. Rooms in the middle of a game are locked but can be watched. Anyone can start a room.
 - **Host:** whoever creates the room. Only the host changes the rules (word decks, time per card, target score, the judge's language) and starts the game, which needs at least 2 players.
 - **Languages, for the room or per player:** the host's word decks (English, Español, Português: one or any mix) apply to everyone. Each player can pick their own for their own turns instead, for example Português for one player and Español for another. Everyone sees each player's choice in the lobby. Choices can change before or between games, not during one.
-- **Locked while playing:** once the game starts, nobody else can join or leave until it's over.
+- **Locked while playing:** once the game starts, nobody else can join or leave until it's over, or until it's ended early (see **End game** below).
 - **Turns:** everyone plays on their own phone. On your turn you get a few seconds to get ready, then your word and timer. Your phone records you and sends the clip to the judge. Everyone else sees the card and timer, and **only hears the judge's verdict**, which is final (no overrules).
 - **Dropped connection:** a player whose phone dies or loses signal stays in the game. Their turn runs out and counts as a miss (no points).
 - **Play again:** when someone reaches the target score, the room opens up again. New people can join, and the host starts a new game with the same rules.
-- If no AI judge is set up, or it fails on a turn, the host decides that turn.
+- If no AI judge is set up, or it fails on a turn, the host decides that turn. They have a minute; after that it counts as a miss.
+- **End game:** the host can end a game at any point, which is how a game with no point limit finishes. Whoever is ahead wins (nobody does on a tie, or if no one has scored), and a turn that hasn't been judged yet doesn't count. If the host has been offline for 20 seconds, any player can end it, and whoever does becomes the host.
 
 Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. The server allows 100 rooms at a time, and each person can host up to 5. A leaderboard of past games is on the [roadmap](#roadmap).
 

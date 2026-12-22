@@ -106,6 +106,8 @@ type Player struct {
 	// Langs are this player's own decks; empty means the room's.
 	Langs  []string `json:"langs,omitempty"`
 	online int
+	// offlineSince is when their last stream closed; zero if they never opened one.
+	offlineSince time.Time
 }
 
 // Round is a finished turn.
@@ -145,6 +147,7 @@ type room struct {
 	settings       Settings
 	players        []*Player
 	turn           *Turn
+	turns          int // never restarts, so late requests and timers from an ended game can't match a new turn
 	rounds         []Round
 	winner         string
 	next           int
@@ -172,6 +175,8 @@ type Hub struct {
 	GraceFor   time.Duration
 	VerdictFor time.Duration
 	JudgeFor   time.Duration
+	DecideFor  time.Duration
+	HostGrace  time.Duration
 	IdleFor    time.Duration
 	Second     time.Duration
 	now        func() time.Time
@@ -188,6 +193,8 @@ func NewHub(deck *Deck, j Judge) *Hub {
 		GraceFor:   15 * time.Second,
 		VerdictFor: 10 * time.Second,
 		JudgeFor:   judge.Timeout,
+		DecideFor:  time.Minute,
+		HostGrace:  20 * time.Second,
 		IdleFor:    30 * time.Minute,
 		Second:     time.Second,
 		now:        time.Now,
@@ -407,16 +414,57 @@ func (h *Hub) Start(id string, u auth.User) error {
 	return nil
 }
 
+// hostGone is whether the host has been offline too long for a refresh or a signal blip.
+func (h *Hub) hostGone(r *room) bool {
+	p := r.player(r.host)
+	return p == nil || (p.online == 0 && h.now().Sub(p.offlineSince) >= h.HostGrace)
+}
+
+// End stops the game early; a turn without a verdict doesn't count. It's the host's call.
+// Once the host is gone it's any player's, who becomes the host so the room can go on.
+func (h *Hub) End(id string, u auth.User) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, err := h.get(id)
+	if err != nil {
+		return err
+	}
+	if r.player(u.Login) == nil {
+		return ErrNotPlayer
+	}
+	if r.host != u.Login && !h.hostGone(r) {
+		return ErrNotHost
+	}
+	if r.phase != Playing {
+		return ErrNotNow
+	}
+	r.host = u.Login
+	r.phase, r.winner, r.turn = Finished, r.leader(), nil
+	h.changed(r)
+	return nil
+}
+
+// leader is the login with the highest score, or "" if it's a tie or nobody has scored.
+func (r *room) leader() string {
+	best, login := 0, ""
+	for _, p := range r.players {
+		switch {
+		case p.Score > best:
+			best, login = p.Score, p.Login
+		case p.Score == best:
+			login = ""
+		}
+	}
+	return login
+}
+
 // Caller holds the lock.
 func (h *Hub) beginTurn(r *room) {
-	n := 1
-	if r.turn != nil {
-		n = r.turn.N + 1
-	}
+	r.turns++
 	singer := r.players[r.next%len(r.players)]
 	r.next = (r.next + 1) % len(r.players)
 	c := h.deck.Draw(r.langsFor(singer), r.used, "")
-	r.turn = &Turn{N: n, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady}
+	r.turn = &Turn{N: r.turns, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady}
 	h.stage(r, StageReady, h.ReadyFor)
 	h.changed(r)
 }
@@ -451,12 +499,14 @@ func (h *Hub) timeout(id string, n int, stage string) {
 		case singer == nil || singer.online == 0:
 			h.miss(r, "dropped off")
 		case !h.judge.Available():
-			h.stage(r, StageDeciding, 0)
+			h.stage(r, StageDeciding, h.DecideFor)
 		default:
 			h.stage(r, StageSending, h.GraceFor)
 		}
 	case StageSending:
 		h.miss(r, "no recording arrived")
+	case StageDeciding:
+		h.miss(r, "the host didn't decide")
 	case StageVerdict:
 		h.advance(r)
 	}
@@ -545,7 +595,7 @@ func (h *Hub) Done(id string, u auth.User, n int) error {
 	if r.turn.Stage != StageSinging || h.judge.Available() {
 		return ErrNotNow
 	}
-	h.stage(r, StageDeciding, 0)
+	h.stage(r, StageDeciding, h.DecideFor)
 	h.changed(r)
 	return nil
 }
@@ -564,7 +614,7 @@ func (h *Hub) Submit(id string, u auth.User, n int, audio []byte, mimeType strin
 		return ErrNotNow
 	}
 	if !h.judge.Available() {
-		h.stage(r, StageDeciding, 0)
+		h.stage(r, StageDeciding, h.DecideFor)
 		h.changed(r)
 		h.mu.Unlock()
 		return nil
@@ -587,7 +637,7 @@ func (h *Hub) Submit(id string, u auth.User, n int, audio []byte, mimeType strin
 		}
 		if err != nil {
 			r.turn.Note = "The judge couldn't rule (" + err.Error() + "). The host decides this one."
-			h.stage(r, StageDeciding, 0)
+			h.stage(r, StageDeciding, h.DecideFor)
 		} else {
 			r.turn.Verdict, r.turn.Pass = v, v.Pass
 			h.score(r)
@@ -671,6 +721,7 @@ type RoomView struct {
 	ID        string       `json:"id"`
 	Name      string       `json:"name"`
 	Host      string       `json:"host"`
+	HostGone  bool         `json:"hostGone"`
 	Phase     string       `json:"phase"`
 	Settings  Settings     `json:"settings"`
 	Players   []PlayerView `json:"players"`
@@ -692,7 +743,7 @@ type Summary struct {
 }
 
 func (h *Hub) view(r *room) RoomView {
-	v := RoomView{ID: r.id, Name: r.name, Host: r.host, Phase: r.phase, Settings: r.settings, Rounds: r.rounds, Winner: r.winner, Judge: h.judge.Available(), ServerNow: h.now().UnixMilli()}
+	v := RoomView{ID: r.id, Name: r.name, Host: r.host, HostGone: h.hostGone(r), Phase: r.phase, Settings: r.settings, Rounds: r.rounds, Winner: r.winner, Judge: h.judge.Available(), ServerNow: h.now().UnixMilli()}
 	if v.Rounds == nil {
 		v.Rounds = []Round{}
 	}
@@ -773,6 +824,14 @@ func (h *Hub) changed(r *room) {
 	h.lobbyChanged()
 }
 
+func (h *Hub) refresh(r *room) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.rooms[r.id] == r && r.phase == Playing {
+		h.changed(r)
+	}
+}
+
 func (h *Hub) lobbyChanged() {
 	if len(h.lobbySubs) == 0 {
 		return
@@ -824,6 +883,10 @@ func (h *Hub) Watch(id string, u auth.User) (*Sub, func(), error) {
 		}
 		if p := r.player(u.Login); p != nil && p.online > 0 {
 			p.online--
+			if p.online == 0 {
+				p.offlineSince = h.now()
+				time.AfterFunc(h.HostGrace, func() { h.refresh(r) }) // hostGone may have changed
+			}
 		}
 		if h.rooms[r.id] == r {
 			h.changed(r)
