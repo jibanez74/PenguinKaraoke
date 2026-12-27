@@ -18,6 +18,7 @@ const ICONS = {
   ),
   play: <path d="M7.5 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8a1 1 0 0 0-1.5.86z" fill="currentColor" stroke="none" />,
   next: <path d="M4 12h15M13 6l6 6-6 6" />,
+  home: <path d="M3.5 11 12 4l8.5 7M6 9v10.5h4.5V15h3v4.5H18V9" />,
   gavel: (
     <>
       <rect x="10.3" y="0.8" width="7.4" height="13" rx="1.8" fill="currentColor" stroke="none" transform="rotate(45 14 7.3)" />

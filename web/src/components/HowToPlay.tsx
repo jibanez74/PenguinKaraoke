@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Icon } from "./Icon";
 import styles from "./HowToPlay.module.css";
 
@@ -15,22 +16,23 @@ const ROOM_STEPS = [
   ["The judge's word is final", "The AI judge listens and everyone hears the verdict. The turn passes around the room until someone reaches the target score."],
 ] as const;
 
-export function HowToPlay({ mode = "local" }: { mode?: "local" | "rooms" }) {
+export function HowToPlay({ mode = "local", title = "How to play" }: { mode?: "local" | "rooms"; title?: string }) {
   const steps = mode === "rooms" ? ROOM_STEPS : LOCAL_STEPS;
+  const id = useId();
   return (
-    <section className={styles.how} aria-labelledby="how-title">
-      <h2 id="how-title" className={styles.title}>
-        <Icon name="help" size="s" />
-        How to play
+    <section className={styles.how} aria-labelledby={id}>
+      <h2 id={id} className={styles.title}>
+        <Icon name={mode === "rooms" ? "players" : "help"} size="s" />
+        {title}
       </h2>
       <ol className={styles.steps} role="list">
-        {steps.map(([title, text], i) => (
-          <li key={title} className={styles.step}>
+        {steps.map(([step, text], i) => (
+          <li key={step} className={styles.step}>
             <span className={styles.number} aria-hidden="true">
               {i + 1}
             </span>
             <span>
-              <b className={styles.stepTitle}>{title}</b>
+              <b className={styles.stepTitle}>{step}</b>
               <span className={styles.text}>{text}</span>
             </span>
           </li>

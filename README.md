@@ -2,7 +2,7 @@
 
 **Sing the word** is a party game in the spirit of Grab the Mic. You draw a card with a word, then sing a real song that has that word in it before the buzzer. An AI judge listens, names the song, gives its verdict out loud and keeps score.
 
-It runs on your own computer or home server and is played over **Tailscale**, at a private HTTPS address like `https://penguin-karaoke.<your-tailnet>.ts.net`, with no port to type. Everyone signs in with their Tailscale identity, picks a room from a live dashboard and plays on their own phone. There's also a one-device mode for two people passing a phone around. It installs on a phone's home screen, and the one-device game works offline.
+It runs on your own computer or home server and is played over **Tailscale**, at a private HTTPS address like `https://penguin-karaoke.<your-tailnet>.ts.net`, with no port to type. Everyone signs in with their Tailscale identity, picks a room from the live Rooms page and plays on their own phone. There's also a one-device mode for two people passing a phone around. It installs on a phone's home screen, and the one-device game works offline.
 
 ## Contents
 
@@ -39,8 +39,15 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 - A light and a dark theme that follow your device.
 
 **Two ways to play**
-- **Rooms (multiplayer):** a live dashboard of rooms, signed in with Tailscale. The host sets the rules and starts the game, then everyone plays on their own phone and takes turns. The judge's word is final. A player who drops off gets a miss, and the host can start another game with the same rules.
+- **Rooms (multiplayer):** a live list of rooms, signed in with Tailscale. The host sets the rules and starts the game, then everyone plays on their own phone and takes turns. The judge's word is final. A player who drops off gets a miss, and the host can start another game with the same rules.
 - **One device:** two players pass one phone or laptop. This mode has overrule, undo, pause, round history and a keyboard shortcut, and the score survives a refresh.
+
+**Four pages, easy to get around**
+- **Home** (`/`): what the game is, with one button for each way to play.
+- **Rooms** (`/rooms`): start a room or join one, live.
+- **Leaderboard** (`/leaderboard`): a podium, standings, highlights and recent games, for this month or all time. It shows sample numbers until finished games are saved (see the [roadmap](#roadmap)).
+- **About** (`/about`): the rules for both ways to play, points, the judge, the host's settings and signing in.
+- A menu along the top on wider screens becomes a tab bar along the bottom on phones, in reach of a thumb. The game screens leave it out, so nothing covers the controls.
 
 **An app on your phone**
 - Installs to the home screen, with an install button on Android and step-by-step help on iPhone.
@@ -86,7 +93,7 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 ## Multiplayer rooms
 
 - **Sign-in is Tailscale.** There are no accounts or passwords: Tailscale Serve tells the game who each visitor is. See [Let players in](#let-players-in).
-- **Dashboard** (`/`): every room on the server, live. Rooms waiting for players and finished rooms can be joined. Rooms in the middle of a game are locked but can be watched. Anyone can start a room.
+- **Rooms page** (`/rooms`): every room on the server, live. Rooms waiting for players and finished rooms can be joined. Rooms in the middle of a game are locked but can be watched. Anyone can start a room.
 - **Host:** whoever creates the room. Only the host changes the rules (word decks, time per card, target score, the judge's language) and starts the game, which needs at least 2 players.
 - **Languages, for the room or per player:** the host's word decks (English, Español, Português: one or any mix) apply to everyone. Each player can pick their own for their own turns instead, for example Português for one player and Español for another. Everyone sees each player's choice in the lobby. Choices can change before or between games, not during one.
 - **Locked while playing:** once the game starts, nobody else can join or leave until it's over, or until it's ended early (see **End game** below).
@@ -96,7 +103,7 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 - If no AI judge is set up, or it fails on a turn, the host decides that turn. They have a minute; after that it counts as a miss.
 - **End game:** the host can end a game at any point, which is how a game with no point limit finishes. Whoever is ahead wins (nobody does on a tie, or if no one has scored), and a turn that hasn't been judged yet doesn't count. If the host has been offline for 20 seconds, any player can end it, and whoever does becomes the host.
 
-Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. The server allows 100 rooms at a time, and each person can host up to 5. A leaderboard of past games is on the [roadmap](#roadmap).
+Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. The server allows 100 rooms at a time, and each person can host up to 5. The Leaderboard page shows sample numbers until finished games are saved, which is on the [roadmap](#roadmap).
 
 ## Get it running
 
@@ -227,7 +234,7 @@ Both ways sign players in. With Docker Compose, the game's machine is the `pengu
 **On each player's phone:**
 
 1. Install the Tailscale app, sign in with the account you invited or shared with, and turn it on.
-2. Open the game's `https://…ts.net` address. They're signed in: the dashboard shows their name and photo, taken from the account they use for Tailscale (Google, Apple, Microsoft, GitHub and so on).
+2. Open the game's `https://…ts.net` address. They're signed in: the header shows their name and photo, taken from the account they use for Tailscale (Google, Apple, Microsoft, GitHub and so on).
 3. Optional: put the game on the home screen (see [Install it on your phone](#install-it-on-your-phone)).
 
 Keep the Tailscale app on while playing: the game needs it to reach the server. The one-device game needs none of this, and works offline once it's been opened.
@@ -315,15 +322,15 @@ Rooms in progress are lost on a restart, so update between games. Players' phone
 
 It installs like an app, with its own icon and a full-screen window:
 
-- **Android (Chrome, Edge, Samsung Internet) and desktop Chrome or Edge:** the dashboard shows an **Install the app** button.
-- **iPhone and iPad:** in Safari, tap Share, then **Add to Home Screen**. The dashboard explains this on Apple devices.
+- **Android (Chrome, Edge, Samsung Internet) and desktop Chrome or Edge:** the home page and About page show an **Install the app** button.
+- **iPhone and iPad:** in Safari, tap Share, then **Add to Home Screen**. The home page explains this on Apple devices.
 
 Installing needs HTTPS, which Tailscale Serve provides. On Android, a long press on the icon offers shortcuts straight to the one-phone game or the rooms.
 
 What the service worker (`web/sw/sw.ts`) does:
 
 - **Opens fast:** every built file (scripts, styles, fonts, icons, about 550 kB) is saved on the device, so the app starts without waiting for the network.
-- **Works offline:** the one-phone game plays without a connection, with you two judging. Rooms need the server, so offline the dashboard says so and offers **Try again**. It also says when the server can't be reached, for example with Tailscale off, rather than asking you to sign in.
+- **Works offline:** the one-phone game plays without a connection, with you two judging. Rooms need the server, so offline the Rooms page says so and offers **Try again**. It also says when the server can't be reached, for example with Tailscale off, rather than asking you to sign in.
 - **Never caches live data:** sign-in, room updates, recordings and the judge always go straight to the server.
 - **Pages come from the server first:** they fall back to the saved copy after 5 seconds without an answer.
 - **Updates when you choose:** when a new version has downloaded, a bar at the top says so, with an **Update now** button. Installed apps check for a new version each time they come back to the screen.
@@ -371,13 +378,14 @@ There are three layers. Each checks something the others can't, so nothing is te
 
 Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI API (verdicts, word ratings, speech and errors) used by the judge, server and browser tests. `internal/testutil` builds the recording uploads.
 
-**Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router, the screen-reader announcer, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup and a fetch mock.
+**Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router and which page each address shows, the shared sign-in check, the leaderboard ranking, the screen-reader announcer, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup and a fetch mock.
 
 **Browser tests** (`make e2e`, Playwright) play real games in Chrome against the real Go server, with the fake OpenAI behind it, and run axe-core (WCAG 2.2 AA) on every screen. The tests start everything themselves.
 
 - `one-device.spec.ts`: a whole game by keyboard in light mode on a phone and dark mode on a laptop: your own words, the judge, overruling, players judging and a win. It also checks the score survives a refresh.
-- `rooms.spec.ts`: four players (a host, two players and a late arrival) play a room: the live dashboard, joining, host-only rules, per-player decks, the lock at start, turns, verdicts for everyone and a dropped player's miss. It also checks the error pages: not found (a real 404), a room that's gone, Tailscale sign-in and an unknown API address.
-- `installable.spec.ts`: Chrome's install checks, the install button, the iPhone steps, offline play, the offline dashboard and an update arriving.
+- `rooms.spec.ts`: four players (a host, two players and a late arrival) play a room: the live room list, joining, host-only rules, per-player decks, the lock at start, turns, verdicts for everyone and a dropped player's miss. It also checks the error pages: not found (a real 404), a room that's gone, Tailscale sign-in and an unknown API address.
+- `pages.spec.ts`: the menu reaches every page on a phone (as a bottom tab bar) and a laptop, in light and dark mode, and the home page's two buttons lead to the two ways to play.
+- `installable.spec.ts`: Chrome's install checks, the install button, the iPhone steps, offline play, the offline Rooms page and an update arriving.
 
 `web/e2e/fixtures.ts` holds what the browser tests share: the accessibility audit, signed-in players and the API stand-ins. A failed test leaves a trace in `web/.e2e/results/`; open it with `npx playwright show-trace`.
 
@@ -390,7 +398,7 @@ The browser tests and `make-images` need Chrome: set `CHROME_PATH` if Playwright
 One binary serves the app, the judge API and the multiplayer rooms. The built React app is compiled in with `go:embed` (`web/dist.go`), and so are the word decks and the server's own error pages. `STATIC_DIR` can point it at a folder instead.
 
 - **Rooms** (`internal/rooms`) are an in-memory hub guarded by one mutex. The server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room.
-- **Live updates:** clients follow the dashboard and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect by themselves, and act with small JSON requests.
+- **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect by themselves, and act with small JSON requests.
 - **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. Text-to-speech goes through the server, so the API key never reaches the browser.
 - **Shared helpers:** `internal/httpx` holds the JSON answers and errors and reads request bodies and recordings for every handler. `internal/strutil` shortens text without splitting accented letters.
 - **Also:** gzip for text responses, standard security headers, recovery from crashes in handlers, `robots.txt` and `sitemap.xml`, the visitor's address filled into the page on each request, and a `healthcheck` command for Docker.
@@ -421,7 +429,7 @@ React 19 features in use:
 - **Document metadata:** a `<title>` rendered in the tree follows the game ("Raissa's turn", "3 points for José!"), and React puts it in `<head>`.
 - **`useEffectEvent`** for the timer and keyboard shortcut, **`ref` as a prop** (no `forwardRef`), and the root error callbacks: `onUncaughtError`, `onRecoverableError`, and `onCaughtError` for errors the error boundary turned into the error page.
 - **`useSyncExternalStore`** for saved settings and scores, so prerendered HTML hydrates without mismatches and other tabs stay in sync.
-- **`lazy` and `Suspense`:** the room screens and the one-device game load only when opened, so the dashboard loads fast.
+- **`lazy` and `Suspense`:** the room screens, the one-device game and the leaderboard load only when opened, so the first page loads fast.
 - **`useId`** gives each error panel its own heading ID.
 - **React Compiler** memoizes every component at build time, with no hand-written `useMemo`, `useCallback` or `memo`. `npm run compiler:check` fails if it skips any component, since it otherwise skips them silently (it can't compile `try…finally` yet, for example).
 
@@ -454,7 +462,7 @@ Every error looks like part of the game: a pink card from the deck, dealt at a t
 |---|---|---|
 | We couldn't find that page (404) | Lost | Any address the game doesn't have. The server also answers it with a real 404 status. |
 | This room is gone (404) | Gone | A room link after the room has been cleaned up. |
-| Sign in with Tailscale (401) | Backstage | Opened without Tailscale identity. It's a full page in a room, and a panel on the dashboard, which keeps the one-phone game open. |
+| Sign in with Tailscale (401) | Backstage | Opened without Tailscale identity. It's a full page in a room, and a panel on the Rooms page, which keeps the one-phone game open. |
 | Can't reach the game server / You're offline | Offline | The server doesn't answer, for example with Tailscale off. |
 | Something went wrong (500) | Off-key | A page crashes while rendering. An error boundary catches it, moves focus to the message, and offers Reload plus the error text for a bug report. |
 | This page didn't load | Offline | Part of the app couldn't download. |
@@ -499,8 +507,10 @@ web/decks.go          Lets the Go server read the shared word decks
 web/dist.go           Compiles the built front end into the server binary
 web/dist/.keep        Placeholder so a fresh clone compiles before the front end is built
 web/src/data/         Word decks (shared by browser and server)
-web/src/multi/        Dashboard and room screens
-web/src/Root.tsx      Routes: / dashboard, /room/<id>, /local one-device game, anything else not found
+web/src/pages/        Home, About and Leaderboard pages; leaderboard-data.ts holds the sample numbers
+web/src/multi/        Rooms page and room screens
+web/src/components/Page.tsx  The layout every page shares: header, menu, title, panels
+web/src/Root.tsx      Routes: / home, /rooms, /leaderboard, /about, /room/<id>, /local one-device game, anything else not found
 web/src/router.ts     The small History API router
 web/src/App.tsx       The one-device game
 web/src/game.ts       One-device game rules: dealing, scoring, settings
@@ -538,7 +548,7 @@ Audio counts as roughly 1,200 input tokens per minute. With the instructions and
 Planned but not built yet:
 
 - **Logging:** request and error logs worth reading, for spotting problems on the server.
-- **SQLite:** a leaderboard of past games and players, and the word decks moved into a database you can edit.
+- **SQLite:** real numbers for the Leaderboard page (today it shows sample numbers from `web/src/pages/leaderboard-data.ts`), and the word decks moved into a database you can edit.
 - **Cheaper judging:** local Whisper (whisper.cpp) to turn the singing into text, judged with a ChatGPT subscription instead of per-call API pricing, and Piper for the judge's voice. The current API judge stays as a backup setting.
 - **The official OpenAI Go SDK** (`github.com/openai/openai-go`) instead of raw HTTP calls.
 

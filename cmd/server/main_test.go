@@ -225,7 +225,7 @@ func TestSPA(t *testing.T) {
 	for path, want := range map[string]struct {
 		code      int
 		canonical string
-	}{"/": {200, "/"}, "/index.html": {200, "/"}, "/local/": {200, "/local"}, "/room/abc234": {200, "/room/abc234"}, "/some/route": {404, "/some/route"}, "/room/x": {404, "/room/x"}} {
+	}{"/": {200, "/"}, "/index.html": {200, "/"}, "/local/": {200, "/local"}, "/room/abc234": {200, "/room/abc234"}, "/rooms": {200, "/rooms"}, "/about/": {200, "/about"}, "/leaderboard": {200, "/leaderboard"}, "/some/route": {404, "/some/route"}, "/room/x": {404, "/room/x"}} {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.Host = "singword.tail1234.ts.net"
 		r.Header.Set("X-Forwarded-Proto", "https")
@@ -291,7 +291,7 @@ func TestRobotsAndSitemap(t *testing.T) {
 	}
 	w = httptest.NewRecorder()
 	sitemap(w, r)
-	if !strings.Contains(w.Body.String(), "<loc>http://game.local:8080/</loc>") {
+	if body := w.Body.String(); !strings.Contains(body, "<loc>http://game.local:8080/</loc>") || !strings.Contains(body, "<loc>http://game.local:8080/about</loc>") {
 		t.Errorf("sitemap = %q", w.Body.String())
 	}
 }

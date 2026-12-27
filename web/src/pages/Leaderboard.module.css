@@ -1,0 +1,244 @@
+@layer components {
+  .period {
+    display: inline-flex;
+    justify-self: start;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-band);
+
+    @media (forced-colors: active) {
+      border: 2px solid CanvasText;
+    }
+  }
+
+  .option {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--tap);
+    padding-inline: 18px;
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+    cursor: pointer;
+
+    /* The radio covers its label: invisible, but still the thing that's clicked and focused. */
+    input {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    &:has(:checked) {
+      color: var(--color-card-ink);
+      background: var(--color-card);
+    }
+
+    &:has(:focus-visible) {
+      outline: 3px solid var(--color-focus);
+      outline-offset: 3px;
+    }
+
+    @media (forced-colors: active) {
+      &:has(:checked) {
+        outline: 2px solid Highlight;
+      }
+    }
+  }
+
+  /* Winner in the middle, standing tallest; the list itself stays in order 1, 2, 3. */
+  .podium {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: "second first third";
+    align-items: end;
+    gap: var(--space-3);
+    max-inline-size: 640px;
+    inline-size: 100%;
+    margin-inline: auto;
+  }
+
+  .spot {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-1);
+    text-align: center;
+
+    &[data-place="1"] {
+      grid-area: first;
+    }
+
+    &[data-place="2"] {
+      grid-area: second;
+    }
+
+    &[data-place="3"] {
+      grid-area: third;
+    }
+  }
+
+  .spotName {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    color: var(--color-heading);
+    overflow-wrap: anywhere;
+  }
+
+  .spotStats {
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+
+  .step {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 72px;
+    margin-block-start: var(--space-2);
+    border-radius: var(--radius-m) var(--radius-m) 0 0;
+    font-family: var(--font-display);
+    font-size: 2rem;
+    background: var(--color-surface);
+
+    .spot[data-place="1"] & {
+      block-size: 120px;
+      font-size: 2.75rem;
+      color: var(--color-card-ink);
+      background: var(--color-card);
+    }
+
+    .spot[data-place="2"] & {
+      block-size: 92px;
+    }
+
+    @media (forced-colors: active) {
+      border: 2px solid CanvasText;
+    }
+  }
+
+  .table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+
+    th,
+    td {
+      padding: 10px 8px;
+      text-align: end;
+    }
+
+    th:nth-child(2) {
+      text-align: start;
+    }
+
+    thead th {
+      font-size: var(--text-s);
+      color: var(--color-ink-muted);
+      border-block-end: 1px solid var(--color-line);
+    }
+
+    tbody tr:not(:last-child) > * {
+      border-block-end: 1px solid var(--color-surface);
+    }
+
+    tbody th {
+      font-weight: 700;
+    }
+
+    @media (forced-colors: active) {
+      tbody tr > * {
+        border-block-end: 1px solid CanvasText;
+      }
+    }
+  }
+
+  .place {
+    font-family: var(--font-display);
+    color: var(--color-heading);
+    text-align: start;
+  }
+
+  .table td.place,
+  .table th:first-child {
+    inline-size: 2.5em;
+    text-align: start;
+  }
+
+  .player {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Phones keep the columns that matter most. */
+  .wide {
+    @media (width < 30rem) {
+      display: none;
+    }
+  }
+
+  .highlights {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    gap: var(--space-4);
+  }
+
+  .highlight {
+    gap: var(--space-1);
+  }
+
+  .highlightLabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-body);
+    font-size: var(--text-m);
+    font-weight: 700;
+  }
+
+  .highlightValue {
+    font-family: var(--font-display);
+    font-size: clamp(1.25rem, 4.5vw, 1.625rem);
+    line-height: 1.2;
+    color: var(--color-heading);
+    overflow-wrap: anywhere;
+  }
+
+  .recent {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .game {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--space-3);
+    padding: var(--space-3) 14px;
+    border-radius: var(--radius-m);
+    background: var(--color-surface);
+
+    @media (forced-colors: active) {
+      border: 1px solid CanvasText;
+    }
+  }
+
+  .gameRoom {
+    font-weight: 700;
+  }
+
+  .gameDate {
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+
+  .gameResult {
+    grid-column: 1 / -1;
+    font-size: var(--text-s);
+    color: var(--color-ink-muted);
+  }
+}

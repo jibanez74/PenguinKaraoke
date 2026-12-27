@@ -13,7 +13,7 @@ test("installs, works offline and updates only when asked", async ({ baseURL, la
 
   try {
     await test.step("the service worker takes over and saves the app", async () => {
-      await page.goto("/");
+      await page.goto("/rooms");
       await page.evaluate(() => navigator.serviceWorker.ready);
       await page.reload();
       await expect(page.getByRole("heading", { name: "Start a room" })).toBeVisible();
@@ -25,6 +25,9 @@ test("installs, works offline and updates only when asked", async ({ baseURL, la
       const cdp = await context.newCDPSession(page);
       expect((await cdp.send("Page.getInstallabilityErrors")).installabilityErrors).toEqual([]);
       expect((await cdp.send("Page.getAppManifest")).errors).toEqual([]);
+      // Through the menu, not a reload: a reload lets Chrome replace the stand-in prompt below with its own.
+      await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Sing the word" })).toBeVisible();
       // Headless Chrome never fires its install prompt by itself, so stand one in.
       await page.evaluate(() => {
         const e = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
@@ -38,21 +41,21 @@ test("installs, works offline and updates only when asked", async ({ baseURL, la
       });
       const install = page.getByRole("button", { name: "Install the app" });
       await expect(install).toBeVisible();
-      await audit(page, "dashboard with the install button");
+      await audit(page, "welcome page with the install button");
       await install.click();
       await expect(install).toBeHidden();
       expect(await page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted)).toBe(true);
     });
 
-    await test.step("offline: the one-phone game plays; the dashboard says rooms need a connection", async () => {
+    await test.step("offline: the one-phone game plays; the Rooms page says rooms need a connection", async () => {
       await context.setOffline(true);
       await page.goto("/local");
       await page.getByRole("button", { name: "Draw a card" }).click();
       await page.getByRole("button", { name: "Missed" }).click();
-      await page.goto("/");
+      await page.goto("/rooms");
       await expect(page.getByRole("heading", { name: /You're offline|Can't reach the game server/ })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Sign in with Tailscale" })).toHaveCount(0);
-      await audit(page, "dashboard offline");
+      await audit(page, "rooms offline");
       await context.setOffline(false);
       await page.getByRole("button", { name: "Try again" }).click();
       await expect(page.getByRole("heading", { name: "Start a room" })).toBeVisible();

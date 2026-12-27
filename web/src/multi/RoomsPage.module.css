@@ -1,17 +1,4 @@
 @layer components {
-  .page {
-    min-block-size: 100dvh;
-    padding-block-end: var(--space-6);
-  }
-
-  .main {
-    display: grid;
-    gap: var(--space-5);
-    inline-size: min(100%, var(--content-max));
-    margin-inline: auto;
-    padding: var(--space-4);
-  }
-
   /* Room for what appears once we know who you are, so nothing below jumps. */
   .live {
     display: grid;
@@ -20,75 +7,6 @@
 
     @media (width < 48rem) {
       min-block-size: 400px;
-    }
-  }
-
-  .title {
-    font-size: clamp(2.25rem, 7vw, 3.5rem);
-    color: var(--color-heading);
-
-    &:focus {
-      outline: none;
-    }
-  }
-
-  .tagline {
-    max-inline-size: 48ch;
-    margin-block-start: var(--space-2);
-    font-size: var(--text-l);
-    color: var(--color-ink-muted);
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-    gap: var(--space-5);
-    align-items: start;
-  }
-
-  .panel {
-    display: grid;
-    align-content: start;
-    gap: var(--space-3);
-    padding: 20px;
-    border-radius: var(--radius-l);
-    background: var(--color-band);
-
-    @media (forced-colors: active) {
-      border: 2px solid CanvasText;
-    }
-  }
-
-  .h2 {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 1.5rem;
-    color: var(--color-heading);
-  }
-
-  .me {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-weight: 700;
-  }
-
-  /* Holds the avatar's place while we check who you are. */
-  .mePending {
-    inline-size: 28px;
-    block-size: 28px;
-  }
-
-  /* On phones the avatar stands for you; screen readers still hear the name. */
-  .meName {
-    @media (width < 30rem) {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
     }
   }
 
@@ -123,8 +41,7 @@
   }
 
   .create,
-  .go,
-  .local {
+  .go {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -146,19 +63,6 @@
 
   .create[aria-disabled="true"] {
     cursor: progress;
-  }
-
-  .local {
-    justify-self: start;
-    color: var(--color-ink);
-    background: transparent;
-    box-shadow: inset 0 0 0 2px var(--color-line);
-  }
-
-  .hint,
-  .note {
-    font-size: var(--text-s);
-    color: var(--color-ink-muted);
   }
 
   .error {

@@ -26,10 +26,127 @@
     }
   }
 
+  .links {
+    display: flex;
+    gap: var(--space-1);
+  }
+
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--tap);
+    padding-inline: 14px;
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+    color: var(--color-ink);
+    text-decoration: none;
+
+    &:hover {
+      background: var(--color-surface);
+    }
+
+    &[aria-current="page"] {
+      color: var(--color-card-ink);
+      background: var(--color-card);
+    }
+
+    @media (forced-colors: active) {
+      &[aria-current="page"] {
+        outline: 2px solid LinkText;
+      }
+    }
+  }
+
+  .linkIcon {
+    display: inline-flex;
+  }
+
+  /* Phones: the menu becomes a tab bar along the bottom, in reach of a thumb. */
+  @media (width < 48rem) {
+    .nav {
+      position: fixed;
+      inset-inline: 0;
+      inset-block-end: 0;
+      z-index: 10;
+      padding-block-end: env(safe-area-inset-bottom);
+      border-block-start: 1px solid var(--color-line);
+      background: var(--color-band);
+
+      @media (forced-colors: active) {
+        border-block-start: 2px solid CanvasText;
+      }
+    }
+
+    .links {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+    }
+
+    .link {
+      flex-direction: column;
+      gap: 2px;
+      inline-size: 100%;
+      min-block-size: 60px;
+      padding: 6px 2px;
+      border-radius: 0;
+      font-size: var(--text-s);
+
+      &:hover {
+        background: transparent;
+      }
+
+      &[aria-current="page"] {
+        color: var(--color-heading);
+        background: transparent;
+      }
+    }
+
+    .linkIcon {
+      padding: 3px 14px;
+      border-radius: var(--radius-pill);
+    }
+
+    .link[aria-current="page"] .linkIcon {
+      color: var(--color-card-ink);
+      background: var(--color-card);
+    }
+
+    :global(body):has(.nav) {
+      padding-block-end: calc(64px + env(safe-area-inset-bottom));
+    }
+  }
+
   .extras {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .me {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 700;
+  }
+
+  /* Holds the avatar's place while we check who you are, so the header doesn't jump. */
+  .mePending {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  /* On phones the avatar stands for you; screen readers still hear the name. */
+  .meName {
+    @media (width < 30rem) {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 }

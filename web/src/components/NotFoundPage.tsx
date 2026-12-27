@@ -15,7 +15,7 @@ export function NotFoundPage() {
           title="We couldn't find that page"
           code={404}
           actions={[
-            { label: "Go to the rooms", icon: "players", to: "/" },
+            { label: "Go to the rooms", icon: "players", to: "/rooms" },
             { label: "Play on one device", icon: "cards", to: "/local" },
           ]}
         >
