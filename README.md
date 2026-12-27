@@ -379,7 +379,7 @@ There are three layers. Each checks something the others can't, so nothing is te
 
 Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI API (verdicts, word ratings, speech and errors) used by the judge, server and browser tests. `internal/testutil` builds the recording uploads.
 
-**Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router and which page each address shows, the shared sign-in check, the leaderboard ranking, the screen-reader announcer, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup and a fetch mock.
+**Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router and which page each address shows, the shared sign-in check, the leaderboard ranking, the screen-reader announcer, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup, a fetch mock, a fake live-update stream and shared room data.
 
 **Browser tests** (`make e2e`, Playwright) play real games in Chrome against the real Go server, with the fake OpenAI behind it, and run axe-core (WCAG 2.2 AA) on every screen. The tests start everything themselves.
 

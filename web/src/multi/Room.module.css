@@ -348,6 +348,10 @@
     font-weight: 700;
     color: var(--color-card-ink);
     background: #fff;
+
+    @media (forced-colors: active) {
+      border: 1px solid CanvasText;
+    }
   }
 
   .state {

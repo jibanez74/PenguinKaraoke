@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { useAnnouncement } from "../announcer";
 import { Recorder } from "../recorder";
 import { json, mockFetch } from "../test/fetch";
 import { ana, jose, raissa, roomView } from "../test/rooms";
@@ -36,7 +37,16 @@ describe("the next step", () => {
     expect(start.hasAttribute("disabled")).toBe(false);
     expect(start.getAttribute("aria-describedby")).toBe("next-detail");
     expect(status().textContent).toContain("You need at least one more player");
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    const { result } = renderHook(() => useAnnouncement());
     await userEvent.click(start);
+    act(() => {
+      frames.forEach((cb) => {
+        cb(0);
+      });
+    });
+    expect(result.current).toBe("You need at least one more player to start.");
     expect(calls).toHaveLength(0);
   });
 
