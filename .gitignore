@@ -34,3 +34,6 @@ Thumbs.db
 # Browser test builds and results
 web/.e2e/
 coverage.out
+
+# TypeScript build cache
+*.tsbuildinfo
