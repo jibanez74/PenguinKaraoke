@@ -15,12 +15,17 @@
     background: #fff;
     transition: transform 0.1s, background-color 0.2s;
 
-    &:active:not(:disabled) {
+    &:active:not(:disabled, [aria-disabled="true"]) {
       transform: translateY(1px);
     }
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
       opacity: 0.45;
+    }
+
+    &[aria-disabled="true"] {
+      cursor: not-allowed;
     }
 
     @media (forced-colors: active) {

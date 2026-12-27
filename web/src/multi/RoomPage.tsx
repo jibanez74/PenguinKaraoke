@@ -127,7 +127,7 @@ export function RoomPage({ id }: { id: string }) {
               { label: "Play on one device", icon: "cards", to: "/local" },
             ]}
           >
-            <p>Its game may have ended a while ago, or the server restarted. Start a new room from the dashboard.</p>
+            <p>Its game may have ended a while ago, or the server restarted. Start a new room from the Rooms page.</p>
           </ErrorState>
         )}
 
@@ -137,9 +137,11 @@ export function RoomPage({ id }: { id: string }) {
           <>
             <div className={styles.heading}>
               <h1 className={styles.title}>{room.name}</h1>
-              <p className={styles.phase} data-phase={room.phase}>
-                {PHASE_LABEL[room.phase]}
-              </p>
+              {room.phase !== "lobby" && (
+                <p className={styles.phase} data-phase={room.phase}>
+                  {PHASE_LABEL[room.phase]}
+                </p>
+              )}
               {status === "reconnecting" && <p className={styles.note}>Connection lost. Reconnecting…</p>}
             </div>
 

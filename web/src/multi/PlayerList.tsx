@@ -10,7 +10,8 @@ interface Props {
   me: string;
   singing?: string;
   showScores: boolean;
-  label: string;
+  /** Leave it out when a heading right above already names the list. */
+  label?: string;
 }
 
 export function PlayerList({ players, host, me, singing, showScores, label }: Props) {
@@ -24,10 +25,19 @@ export function PlayerList({ players, host, me, singing, showScores, label }: Pr
             <span className={styles.who}>
               <span className={styles.name}>
                 {p.name}
-                {p.login === me && <span className={styles.tag}>you</span>}
-                {p.login === host && <span className={styles.tag}>host</span>}
+                {p.login === me && (
+                  <span className={styles.tag}>
+                    <span className="visually-hidden">, </span>you
+                  </span>
+                )}
+                {p.login === host && (
+                  <span className={styles.tag}>
+                    <span className="visually-hidden">, </span>host
+                  </span>
+                )}
               </span>
               <span className={styles.state}>
+                <span className="visually-hidden">. </span>
                 {on ? (
                   <>
                     <Icon name="mic" size="s" /> Singing now

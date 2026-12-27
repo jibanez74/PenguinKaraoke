@@ -1,0 +1,56 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { Recorder } from "../recorder";
+import { json, mockFetch } from "../test/fetch";
+import { ana, jose, raissa, roomView } from "../test/rooms";
+import type { RoomView, User } from "./api";
+import { Lobby } from "./Lobby";
+
+const lobby = (room: RoomView, user: User) => render(<Lobby room={room} user={user} recorder={new Recorder()} onError={vi.fn()} onLeft={vi.fn()} />);
+const status = () => screen.getByRole("status");
+
+describe("the next step", () => {
+  it.each([
+    ["a visitor", roomView(), ana, "Join to play", "José starts the game when everyone's in."],
+    ["a guest", roomView(), raissa, "You're in", "Waiting for José to start the game."],
+    ["a guest after a game", roomView({ phase: "finished" }), raissa, "You're in", "Waiting for José to start a new game."],
+    ["the host with enough players", roomView(), jose, "Ready when you are", "2 players are in. Once the game starts, nobody else can join until it's over."],
+  ])("tells %s what happens next", (_, room, user, title, text) => {
+    lobby(room, user);
+    expect(status().textContent).toBe(title + text);
+  });
+
+  it("gives each person only their own action", () => {
+    lobby(roomView(), ana);
+    expect(screen.getByRole("button", { name: "Join this room" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Start the game" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your settings" })).toBeNull();
+  });
+
+  it("keeps Start reachable but unavailable until a second player joins, and says why", async () => {
+    const calls = mockFetch(() => json({}));
+    lobby(roomView({}, [jose]), jose);
+    const start = screen.getByRole("button", { name: "Start the game" });
+    expect(start.getAttribute("aria-disabled")).toBe("true");
+    expect(start.hasAttribute("disabled")).toBe(false);
+    expect(start.getAttribute("aria-describedby")).toBe("next-detail");
+    expect(status().textContent).toContain("You need at least one more player");
+    await userEvent.click(start);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("starts the game when the host can", async () => {
+    const calls = mockFetch(() => new Response(null, { status: 204 }));
+    lobby(roomView({ phase: "finished" }), jose);
+    await userEvent.click(screen.getByRole("button", { name: "Play again" }));
+    expect(calls[0]?.url).toBe("/api/rooms/abcd23/start");
+  });
+});
+
+it("names the player list once and reads each player's tags as a phrase", () => {
+  lobby(roomView(), jose);
+  const list = screen.getByRole("list");
+  expect(list.hasAttribute("aria-label")).toBe(false);
+  expect(list.children[0]?.textContent).toBe("JJosé, you, host. Here");
+});
