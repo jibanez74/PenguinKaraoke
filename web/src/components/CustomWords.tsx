@@ -35,7 +35,8 @@ function AddButton({ judgeAvailable }: { judgeAvailable: boolean }) {
 }
 
 export function CustomWords({ words, points, judgeAvailable, onAdd, onCyclePoints, onRemove }: Props) {
-  const [shown, addOptimistic] = useOptimistic(words, (current: string[], added: string[]) => [...current, ...added]);
+  // The saved list can update before the action ends, so a word may already be in `current`.
+  const [shown, addOptimistic] = useOptimistic(words, (current: string[], added: string[]) => [...current, ...added.filter((w) => !current.includes(w))]);
 
   const [state, addAction] = useActionState<AddState, FormData>(async (_prev, form) => {
     const entry = form.get("words");
