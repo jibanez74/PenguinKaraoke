@@ -42,7 +42,7 @@ function CrashPage({ error }: { error: Error }) {
           code={load ? undefined : 500}
           actions={[
             { label: "Reload", icon: "restart", to: reload },
-            { label: "Go to the rooms", icon: "players", to: "/" },
+            { label: "Go to the rooms", icon: "players", to: "/rooms" },
           ]}
         >
           {load ? (

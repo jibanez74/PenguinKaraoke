@@ -249,7 +249,7 @@ func origin(r *http.Request) string {
 }
 
 // appPath must match the routes in web/src/Root.tsx.
-var appPath = regexp.MustCompile(`^/(index\.html|local/?|room/[a-z0-9]{4,12}/?)?$`)
+var appPath = regexp.MustCompile(`^/(index\.html|(local|rooms|about|leaderboard)/?|room/[a-z0-9]{4,12}/?)?$`)
 
 func frontEnd() fs.FS {
 	if dir := env("STATIC_DIR", ""); dir != "" {
@@ -321,6 +321,7 @@ func sitemap(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>`+origin(r)+`/</loc><changefreq>monthly</changefreq></url>
+  <url><loc>`+origin(r)+`/about</loc><changefreq>monthly</changefreq></url>
 </urlset>
 `)
 }

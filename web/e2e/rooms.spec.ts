@@ -14,9 +14,9 @@ test("error pages: not found, room gone, signed out, unknown API", async ({ brow
 
   const stranger = await browser.newPage();
   watchErrors(stranger, "stranger");
-  await stranger.goto("/");
+  await stranger.goto("/rooms");
   await expect(stranger.getByRole("heading", { name: "Sign in with Tailscale", level: 2 })).toBeVisible();
-  await audit(stranger, "dashboard, signed out");
+  await audit(stranger, "rooms, signed out");
   await stranger.goto("/room/zzzzzz");
   await expect(stranger.getByRole("heading", { name: "Sign in with Tailscale", level: 1 })).toBeVisible();
   await audit(stranger, "room, signed out");
@@ -34,11 +34,11 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
   const leo = (await player(browser, "leo@tail.net", "Leo")).page;
   let roomUrl = "";
 
-  await test.step("signed in by Tailscale identity; new rooms appear live", async () => {
-    await jose.goto("/");
-    await raissa.goto("/");
+  await test.step("signed in by Tailscale identity; new rooms appear live on the Rooms page", async () => {
+    await jose.goto("/rooms");
+    await raissa.goto("/rooms");
     await expect(jose.getByText("Signed in as José")).toBeAttached();
-    await audit(jose, "dashboard");
+    await audit(jose, "rooms");
     await jose.getByLabel("Room name").fill("Friday karaoke");
     await jose.getByRole("button", { name: "Create room" }).click();
     await expect(jose.getByRole("heading", { name: "Friday karaoke", level: 1 })).toBeVisible();

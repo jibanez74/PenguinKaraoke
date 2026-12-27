@@ -1,17 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { announce } from "../announcer";
 import { Announcer } from "../components/Announcer";
-import { Avatar } from "../components/Avatar";
 import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { SiteHeader } from "../components/SiteHeader";
-import { SoundToggle } from "../components/SoundToggle";
 import { Recorder } from "../recorder";
 import { linkTo, navigate } from "../router";
 import * as sfx from "../sound";
-import { me, roomEvents, type RoomView, type User } from "./api";
+import { roomEvents, type RoomView, type User } from "./api";
 import { Game } from "./Game";
 import { Lobby } from "./Lobby";
+import { useMe } from "./me";
 import { Results } from "./Results";
 import styles from "./Room.module.css";
 import { useStream } from "./useStream";
@@ -43,11 +42,9 @@ const reload = () => {
 };
 
 export function RoomPage({ id }: { id: string }) {
+  const me = useMe();
   // undefined: still checking; null: not signed in; "unreachable": no answer from the server.
-  const [user, setUser] = useState<User | null | "unreachable" | undefined>(undefined);
-  useEffect(() => {
-    void me().then(setUser);
-  }, []);
+  const user: User | null | "unreachable" | undefined = me.unreachable ? "unreachable" : me.user;
   const signedIn = typeof user === "object" && user !== null ? user : null;
   const { data, status } = useStream(signedIn ? roomEvents(id) : null, parseRoom);
   const room = data?.room ?? null;
@@ -92,22 +89,11 @@ export function RoomPage({ id }: { id: string }) {
   return (
     <div className={styles.page}>
       <title>{title}</title>
-      <SiteHeader>
-        {signedIn && (
-          <span className={styles.me}>
-            <Avatar name={signedIn.name} picture={signedIn.picture} size="s" />
-            <span className={styles.meName}>
-              <span className="visually-hidden">Signed in as </span>
-              {signedIn.name}
-            </span>
-          </span>
-        )}
-        <SoundToggle />
-      </SiteHeader>
+      <SiteHeader nav={false} />
 
       <main className={styles.main}>
         {signedIn && !notFound && (
-          <a className={styles.back} {...linkTo("/")}>
+          <a className={styles.back} {...linkTo("/rooms")}>
             <Icon name="undo" size="s" /> All rooms
           </a>
         )}
@@ -137,7 +123,7 @@ export function RoomPage({ id }: { id: string }) {
             title="This room is gone"
             code={404}
             actions={[
-              { label: "Go to the rooms", icon: "players", to: "/" },
+              { label: "Go to the rooms", icon: "players", to: "/rooms" },
               { label: "Play on one device", icon: "cards", to: "/local" },
             ]}
           >
@@ -186,7 +172,7 @@ export function RoomPage({ id }: { id: string }) {
                   recorder={recorder}
                   onError={showError}
                   onLeft={() => {
-                    navigate("/");
+                    navigate("/rooms");
                   }}
                 />
               </>

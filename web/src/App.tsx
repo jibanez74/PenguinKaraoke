@@ -520,7 +520,7 @@ export default function App() {
           <h1 className={styles.title}>Sing the word</h1>
         </div>
         <a className={styles.rooms} {...linkTo("/")}>
-          <Icon name="players" size="s" /> Rooms
+          <Icon name="home" size="s" /> Home
         </a>
         <p className={styles.tagline}>Draw a card. Sing a song with that word in it before the buzzer.</p>
       </header>
