@@ -35,6 +35,7 @@ import { VerdictPanel } from "./components/VerdictPanel";
 import { WinBanner } from "./components/WinBanner";
 import { WordCard } from "./components/WordCard";
 import { Icon } from "./components/Icon";
+import { useWakeLock } from "./wakeLock";
 
 interface Turn {
   word: string;
@@ -458,6 +459,7 @@ export default function App() {
 
   const faceUp = phase !== "idle" && (phase !== "won" || !!turn.word);
   const live = phase === "run" || phase === "pause";
+  useWakeLock(phase !== "idle" && phase !== "won");
   const left = phase === "run" ? ms : phase === "pause" ? turn.left : 0;
   const hurry = phase === "run" && ms > 0 && ms <= 10000;
   const passed = verdict ? verdict.pass !== overruled : false;

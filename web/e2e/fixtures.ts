@@ -44,6 +44,31 @@ export async function player(browser: Browser, login: string, name: string): Pro
   return { page, context };
 }
 
+/** Swaps in a screen lock the test can see: whether the page is holding the screen on right now. */
+export async function trackScreenLock(page: Page) {
+  await page.addInitScript(() => {
+    const state = { held: false };
+    Object.assign(window, { screenLock: state });
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        request: () => {
+          state.held = true;
+          const lock = {
+            released: false,
+            release: () => {
+              lock.released = true;
+              state.held = false;
+              return Promise.resolve();
+            },
+          };
+          return Promise.resolve(lock);
+        },
+      },
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { screenLock: { held: boolean } }).screenLock.held);
+}
+
 export const verdict = {
   heard: "Love is in the air, everywhere I look around",
   sang: true,

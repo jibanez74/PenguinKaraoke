@@ -53,6 +53,7 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 - Installs to the home screen, with an install button on Android and step-by-step help on iPhone.
 - Opens fast from files saved on the phone, and the one-device game works offline.
 - Updates only when you tap "Update now", never in the middle of a song.
+- Keeps the screen on while you play, so a phone doesn't lock in the middle of a song: during each turn on one phone, and for the whole game for players in a room. Menus and watching can still sleep.
 
 **Easy to run**
 - One file: the Go server has the whole React app built in.
