@@ -84,3 +84,19 @@ test("the score survives a refresh", async ({ page }) => {
   await page.reload();
   await expect(scores).toHaveText(before);
 });
+
+test("when the judge is busy, the players decide that turn", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/judge", (r) =>
+    r.fulfill({ status: 429, headers: { "Retry-After": "8" }, json: { error: "too many judging requests from you just now, so try again in 8 seconds" } }),
+  );
+  await page.goto("/local");
+  await page.getByRole("button", { name: "Draw a card" }).click();
+  const done = page.getByRole("button", { name: "Done, judge me" });
+  await expect(done).toBeVisible();
+  await page.waitForTimeout(1200);
+  await done.click();
+  await expect(page.getByText("The judge couldn't rule: too many judging requests from you just now, so try again in 8 seconds. You two decide this one.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Sang it/ })).toBeVisible();
+  await audit(page, "judge busy, players decide");
+});

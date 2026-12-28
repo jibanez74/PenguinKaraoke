@@ -5,10 +5,12 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"io/fs"
 	"log"
+	"math"
 	"mime"
 	"net/http"
 	"os"
@@ -23,6 +25,7 @@ import (
 	"github.com/jibanez74/PenguinKaraoke/internal/errorpage"
 	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
+	"github.com/jibanez74/PenguinKaraoke/internal/ratelimit"
 	"github.com/jibanez74/PenguinKaraoke/internal/rooms"
 	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
 	"github.com/jibanez74/PenguinKaraoke/web"
@@ -126,14 +129,44 @@ func (s *server) handler(hub *rooms.Hub, identify func(*http.Request) (auth.User
 	mux := http.NewServeMux()
 	hub.Routes(mux, identify)
 	mux.HandleFunc("GET /api/health", s.health)
-	mux.HandleFunc("POST /api/judge", s.handleJudge)
-	mux.HandleFunc("POST /api/speak", s.handleSpeak)
-	mux.HandleFunc("POST /api/rate", s.handleRate)
+	paid := newPaidLimits()
+	mux.HandleFunc("POST /api/judge", limited(paid.judge, identify, "judging", s.handleJudge))
+	mux.HandleFunc("POST /api/speak", limited(paid.speak, identify, "spoken verdict", s.handleSpeak))
+	mux.HandleFunc("POST /api/rate", limited(paid.rate, identify, "word rating", s.handleRate))
 	mux.HandleFunc("GET /robots.txt", robots)
 	mux.HandleFunc("GET /sitemap.xml", sitemap)
 	mux.Handle("GET "+errorpage.Prefix, errorpage.Assets())
 	mux.Handle("/", spa(site))
 	return securityHeaders(errorpage.Recover(compress(logRequests(mux))))
+}
+
+// paidLimits cap each player's calls that cost OpenAI credits. A real game needs about one
+// judging and one spoken verdict per turn, and a turn lasts at least 30 seconds.
+// Room turns go through the hub, which allows one recording per turn, so they need no limit here.
+type paidLimits struct{ judge, rate, speak *ratelimit.Limiter }
+
+func newPaidLimits() paidLimits {
+	return paidLimits{
+		judge: ratelimit.New(6, 10*time.Second),
+		rate:  ratelimit.New(5, 20*time.Second),
+		speak: ratelimit.New(12, 5*time.Second),
+	}
+}
+
+func limited(l *ratelimit.Limiter, identify func(*http.Request) (auth.User, bool), what string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := "" // everyone without a Tailscale identity shares one allowance
+		if u, ok := identify(r); ok {
+			key = u.Login
+		}
+		if ok, wait := l.Allow(key); !ok {
+			secs := int(math.Ceil(wait.Seconds()))
+			w.Header().Set("Retry-After", strconv.Itoa(secs))
+			httpx.Error(w, http.StatusTooManyRequests, fmt.Sprintf("too many %s requests from you just now, so try again in %d seconds", what, secs))
+			return
+		}
+		next(w, r)
+	}
 }
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {

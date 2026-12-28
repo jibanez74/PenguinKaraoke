@@ -105,7 +105,9 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 - If no AI judge is set up, or it fails on a turn, the host decides that turn. They have a minute; after that it counts as a miss.
 - **End game:** the host can end a game at any point, which is how a game with no point limit finishes. Whoever is ahead wins (nobody does on a tie, or if no one has scored), and a turn that hasn't been judged yet doesn't count. If the host has been offline for 20 seconds, any player can end it, and whoever does becomes the host.
 
-Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. The server allows 100 rooms at a time, and each person can host up to 5. The Leaderboard page shows sample numbers until finished games are saved, which is on the [roadmap](#roadmap).
+Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. The server allows 100 rooms at a time, and each person can host up to 5.
+
+Calls that cost OpenAI credits are limited per player: 6 judgings at once, then one every 10 seconds; 5 word ratings, then one every 20 seconds; 12 spoken verdicts, then one every 5 seconds. Players who aren't signed in share one allowance. A real game stays well under these. If a limit is hit, the game carries on: players decide that turn, new words count as 2 points, and the browser reads the verdict. Room turns allow one recording each, so they need no extra limit. The Leaderboard page shows sample numbers until finished games are saved, which is on the [roadmap](#roadmap).
 
 ## Get it running
 
