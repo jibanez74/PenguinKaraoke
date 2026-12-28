@@ -169,6 +169,8 @@ type Hub struct {
 	lobbySubs map[*Sub]bool
 	deck      *Deck
 	judge     Judge
+	closing   chan struct{}
+	closeOnce sync.Once
 
 	// Timings, shortened in tests.
 	ReadyFor   time.Duration
@@ -189,6 +191,7 @@ func NewHub(deck *Deck, j Judge) *Hub {
 		lobbySubs:  map[*Sub]bool{},
 		deck:       deck,
 		judge:      j,
+		closing:    make(chan struct{}),
 		ReadyFor:   3 * time.Second,
 		GraceFor:   15 * time.Second,
 		VerdictFor: 10 * time.Second,
@@ -901,6 +904,11 @@ func (h *Hub) remove(r *room) {
 		send(s, gone)
 	}
 	h.lobbyChanged()
+}
+
+// Close ends every live stream, so a server shutting down isn't held open by them. Safe to call twice.
+func (h *Hub) Close() {
+	h.closeOnce.Do(func() { close(h.closing) })
 }
 
 // Sweep removes rooms nobody has watched for IdleFor. Abandoned games need it:

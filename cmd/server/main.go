@@ -12,12 +12,15 @@ import (
 	"log"
 	"math"
 	"mime"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -96,9 +99,38 @@ func main() {
 	if s.judge.APIKey == "" {
 		log.Print("OPENAI_API_KEY is not set: the game runs, but the AI judge is off")
 	}
+	ln, err := net.Listen("tcp", listenAddr())
+	if err != nil {
+		log.Fatal(err)
+	}
 	log.Printf("Sing the word on %s (judge model %s)", localURL(), s.judge.Model)
-	srv := &http.Server{Addr: listenAddr(), Handler: s.handler(hub, identify, frontEnd()), ReadHeaderTimeout: 10 * time.Second}
-	log.Fatal(srv.ListenAndServe())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	srv := &http.Server{Handler: s.handler(hub, identify, frontEnd()), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	if err := serve(ctx, srv, ln, hub.Close, drainFor); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+}
+
+// drainFor is how long requests in progress, such as a judging, get to finish when the server stops.
+// Docker must allow longer than this before it kills the container (stop_grace_period in compose.yaml).
+const drainFor = 25 * time.Second
+
+// serve runs srv until ctx ends, then stops taking requests and lets those in progress finish.
+// closeStreams ends the live streams, which never go idle and would otherwise hold Shutdown open.
+func serve(ctx context.Context, srv *http.Server, ln net.Listener, closeStreams func(), drain time.Duration) error {
+	srv.RegisterOnShutdown(closeStreams)
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(ln) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	log.Print("stopping: finishing requests in progress")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), drain)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
 }
 
 func newServer() *server {
