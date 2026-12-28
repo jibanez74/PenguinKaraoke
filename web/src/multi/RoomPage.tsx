@@ -14,6 +14,7 @@ import { useMe } from "./me";
 import { Results } from "./Results";
 import styles from "./Room.module.css";
 import { useStream } from "./useStream";
+import { useWakeLock } from "../wakeLock";
 
 interface RoomMessage {
   room: RoomView | null;
@@ -84,6 +85,8 @@ export function RoomPage({ id }: { id: string }) {
 
   const notFound = data?.gone === true || (status === "closed" && !room);
   const isPlayer = !!(room && signedIn && room.players.some((p) => p.login === signedIn.login));
+  // A player whose phone locks drops off, and their turn becomes a miss.
+  useWakeLock(isPlayer && room.phase === "playing");
   const title = room ? `${room.name} · Sing the word` : "Room · Sing the word";
 
   return (

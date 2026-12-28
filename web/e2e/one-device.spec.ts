@@ -1,4 +1,4 @@
-import { audit, expect, mockApi, test } from "./fixtures.ts";
+import { audit, expect, mockApi, test, trackScreenLock } from "./fixtures.ts";
 
 for (const { scheme, viewport } of [
   { scheme: "light", viewport: { width: 390, height: 844 } },
@@ -10,6 +10,7 @@ for (const { scheme, viewport } of [
     test("a whole game by keyboard, accessible at every step", async ({ page }) => {
       test.setTimeout(90_000);
       await mockApi(page);
+      const screenOn = await trackScreenLock(page);
       await page.goto("/local");
       const draw = page.getByRole("button", { name: "Draw a card" });
       const done = page.getByRole("button", { name: "Done, judge me" });
@@ -25,11 +26,13 @@ for (const { scheme, viewport } of [
         await audit(page, "setup with your own words");
       });
 
-      await test.step("Space draws; focus follows the turn", async () => {
+      await test.step("Space draws; focus follows the turn; the screen stays on during it", async () => {
+        expect(await screenOn()).toBe(false);
         await draw.focus();
         await page.keyboard.press("Space");
         await audit(page, "picking a card");
         await expect(done).toBeFocused({ timeout: 10_000 });
+        expect(await screenOn()).toBe(true);
         await audit(page, "singing");
         await page.getByRole("button", { name: "Pause" }).click();
         await audit(page, "paused");
@@ -48,6 +51,7 @@ for (const { scheme, viewport } of [
         await audit(page, "verdict, overruled");
         await next.click();
         await expect(draw).toBeFocused();
+        await expect.poll(screenOn).toBe(false);
       });
 
       await test.step("without the judge, the players judge, to a win", async () => {

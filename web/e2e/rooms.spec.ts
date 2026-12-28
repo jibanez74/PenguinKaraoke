@@ -1,4 +1,4 @@
-import { audit, expect, player, test, watchErrors } from "./fixtures.ts";
+import { audit, expect, player, test, trackScreenLock, watchErrors } from "./fixtures.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -32,6 +32,8 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
   const raissa = (await player(browser, "raissa@tail.net", "Raissa")).page;
   const ana = await player(browser, "ana@tail.net", "Ana");
   const leo = (await player(browser, "leo@tail.net", "Leo")).page;
+  const raissaScreenOn = await trackScreenLock(raissa);
+  const leoScreenOn = await trackScreenLock(leo);
   let roomUrl = "";
 
   await test.step("signed in by Tailscale identity; new rooms appear live on the Rooms page", async () => {
@@ -69,11 +71,14 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
   });
 
   await test.step("the room locks at start: a late arrival can watch, not join", async () => {
+    expect(await raissaScreenOn()).toBe(false);
     await jose.getByRole("button", { name: "Start the game" }).click();
     await expect(raissa.getByText("Game on, room locked")).toBeVisible();
+    await expect.poll(raissaScreenOn, { message: "a player's screen stays on during the game" }).toBe(true);
     await leo.goto(roomUrl);
     await expect(leo.getByText("you're watching")).toBeVisible();
     await expect(leo.getByRole("button", { name: "Join this room" })).toHaveCount(0);
+    expect(await leoScreenOn(), "a watcher's screen can sleep").toBe(false);
   });
 
   await test.step("turns pass in order, each in the singer's languages; everyone hears the verdict", async () => {
