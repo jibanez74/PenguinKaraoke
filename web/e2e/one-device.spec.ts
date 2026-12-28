@@ -96,7 +96,7 @@ test("when the judge is busy, the players decide that turn", async ({ page }) =>
   await expect(done).toBeVisible();
   await page.waitForTimeout(1200);
   await done.click();
-  await expect(page.getByText("The judge couldn't rule: too many judging requests from you just now, so try again in 8 seconds. You two decide this one.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("The judge couldn't rule: too many judging requests from you just now, so try again in 8 seconds. You two decide this one.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sang it/ })).toBeVisible();
   await audit(page, "judge busy, players decide");
 });
