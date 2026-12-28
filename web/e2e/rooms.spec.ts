@@ -44,14 +44,21 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
     await expect(jose.getByRole("heading", { name: "Friday karaoke", level: 1 })).toBeVisible();
     roomUrl = jose.url();
     await expect(raissa.getByRole("heading", { name: "Friday karaoke" })).toBeVisible();
+    await expect(jose.getByRole("status").filter({ hasText: "Waiting for players" })).toBeVisible();
+    await expect(jose.getByRole("button", { name: "Start the game" })).toHaveAttribute("aria-disabled", "true");
+    await audit(jose, "lobby, host alone");
   });
 
-  await test.step("players join from the dashboard or the link; only the host sets rules", async () => {
-    await raissa.getByRole("link", { name: "Join Friday karaoke" }).click();
-    await raissa.getByRole("button", { name: "Join this room" }).click();
+  await test.step("one tap joins from the Rooms page; the invite link asks first; only the host sets rules", async () => {
+    await raissa.getByRole("button", { name: "Join Friday karaoke, hosted by José" }).click();
+    await expect(raissa.getByRole("status").filter({ hasText: "You're in" })).toBeVisible();
     await ana.page.goto(roomUrl);
+    await expect(ana.page.getByRole("status").filter({ hasText: "Join to play" })).toBeVisible();
+    await audit(ana.page, "lobby, not joined yet");
     await ana.page.getByRole("button", { name: "Join this room" }).click();
     await expect(jose.getByRole("heading", { name: "Players (3)" })).toBeVisible();
+    await expect(jose.getByRole("status").filter({ hasText: "Ready when you are" })).toBeVisible();
+    await expect(jose.getByRole("button", { name: "Start the game" })).not.toHaveAttribute("aria-disabled", "true");
     await audit(jose, "lobby, host");
     await audit(raissa, "lobby, guest");
     await expect(raissa.getByLabel("Time per card")).toHaveCount(0);

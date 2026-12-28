@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 // Lets any code announce, effects included, without setting component state.
 
+export const CLEAR_AFTER_MS = 7000;
+
 let message = "";
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -20,6 +22,14 @@ export function announce(text: string) {
     listeners.forEach((l) => {
       l();
     });
+    // Spoken by now; cleared so a screen reader browsing the page later doesn't find stale news.
+    setTimeout(() => {
+      if (mine !== seq) return;
+      message = "";
+      listeners.forEach((l) => {
+        l();
+      });
+    }, CLEAR_AFTER_MS);
   });
 }
 

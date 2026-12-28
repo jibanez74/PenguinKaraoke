@@ -4,26 +4,17 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { settingsStore } from "../game";
 import { Recorder } from "../recorder";
 import type { RoomView, TurnView } from "./api";
+import { jose, raissa, roomView } from "../test/rooms";
 import { Game } from "./Game";
 
-const jose = { login: "jose@example.com", name: "José" };
-const raissa = { login: "raissa@example.com", name: "Raissa" };
 const verdict = { heard: "", sang: true, word_found: true, real_song: true, song: "", artist: "", pass: true, say: "Point!" };
 
-const room = (turn: Partial<TurnView>, over: Partial<RoomView> = {}): RoomView => ({
-  id: "abcd23",
-  name: "Friday",
-  host: jose.login,
-  hostGone: false,
-  phase: "playing",
-  settings: { langs: ["en"], secs: 60, target: 0, judgeLang: "en" },
-  players: [jose, raissa].map((u) => ({ ...u, score: 0, online: true })),
-  turn: { n: 1, singer: jose.login, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false, ...turn },
-  rounds: [],
-  judge: true,
-  serverNow: Date.now(),
-  ...over,
-});
+const room = (turn: Partial<TurnView>, over: Partial<RoomView> = {}): RoomView =>
+  roomView({
+    phase: "playing",
+    turn: { n: 1, singer: jose.login, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false, ...turn },
+    ...over,
+  });
 
 const recorder = new Recorder();
 const game = (r: RoomView, user = jose) => <Game room={r} user={user} skew={0} recorder={recorder} onError={vi.fn()} />;

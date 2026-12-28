@@ -1,34 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
+import { FakeSource, source, stubEventSource } from "../test/eventsource";
 import { useStream } from "./useStream";
 
-class FakeSource {
-  static CLOSED = 2;
-  static last: FakeSource | undefined;
-  readyState = 0;
-  closed = false;
-  onopen: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  url: string;
-  constructor(url: string) {
-    this.url = url;
-    FakeSource.last = this;
-  }
-  close() {
-    this.closed = true;
-  }
-}
-
-const source = () => {
-  if (!FakeSource.last) throw new Error("no EventSource was opened");
-  return FakeSource.last;
-};
-
-beforeEach(() => {
-  FakeSource.last = undefined;
-  vi.stubGlobal("EventSource", FakeSource);
-});
+stubEventSource();
 
 const parse = (d: unknown) => (typeof d === "object" && d !== null && "n" in d ? (d as { n: number }) : null);
 
