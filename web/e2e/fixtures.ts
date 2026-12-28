@@ -12,6 +12,15 @@ interface AxeViolation {
 
 /** Runs axe-core (WCAG 2.2 AA plus best practices) and fails on any violation. */
 export async function audit(page: Page, screen: string) {
+  // Check the settled screen: mid-transition colours are briefly in between, and a slow machine can land on them.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   await page.waitForTimeout(150);
   if (!(await page.evaluate(() => "axe" in window))) await page.addScriptTag({ content: AXE });
   const violations = await page.evaluate(

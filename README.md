@@ -393,6 +393,8 @@ Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI 
 
 `web/e2e/fixtures.ts` holds what the browser tests share: the accessibility audit, signed-in players and the API stand-ins. A failed test leaves a trace in `web/.e2e/results/`; open it with `npx playwright show-trace`.
 
+Every pull request and every push to main runs all three layers on GitHub (`.github/workflows/tests.yml`): Go vet, tests and lint; the front-end checks and unit tests; and the browser tests in Google Chrome. A failed browser run uploads its traces as an artifact. To block merging until they pass, turn on **Require status checks to pass** for `main` under the repository's Settings, Branches.
+
 The browser tests and `make-images` need Chrome: set `CHROME_PATH` if Playwright's own Chromium isn't installed. They also need Go, to build the server.
 
 ## How it's built
@@ -537,6 +539,7 @@ Dockerfile            The image: Node and Go build stages, then the binary on di
 compose.yaml          The game plus a Tailscale container (Serve, HTTPS, sign-in)
 .dockerignore         Keeps secrets, Git history and build output out of the image
 .env.example          Every setting, documented; copy it to .env
+.github/workflows/    Runs every test on each pull request and push to main
 .golangci.yml         Go lint checks (make lint-go)
 web/vitest.config.ts  Unit test settings
 Makefile              Build, run, test, lint and Docker commands

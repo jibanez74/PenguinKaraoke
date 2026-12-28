@@ -1,4 +1,4 @@
-# make lint-go (needs golangci-lint v2 built with Go 1.27+)
+# make lint-go (needs golangci-lint v2 built with Go 1.27+; CI uses v2.16)
 version: "2"
 linters:
   default: none
@@ -22,6 +22,12 @@ linters:
     - unused
     - usestdlibvars
     - wastedassign
+  exclusions:
+    rules:
+      # Tests repeat their inputs on purpose, and the judge's MIME table, schema and request
+      # literals mirror OpenAI's JSON, where constants for "type" or "string" would only hide it.
+      - linters: [goconst]
+        path: (_test\.go|internal/judge/judge\.go|internal/openaitest/)
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
