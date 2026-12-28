@@ -42,7 +42,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	mux.HandleFunc("GET /api/rooms/events", withUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		sub, stop := h.WatchRooms()
 		defer stop()
-		stream(w, r, sub)
+		stream(w, r, sub, h.closing)
 	}))
 	mux.HandleFunc("POST /api/rooms", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 		var in struct {
@@ -70,7 +70,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 			return
 		}
 		defer stop()
-		stream(w, r, sub)
+		stream(w, r, sub, h.closing)
 	}))
 
 	action := func(fn func(id string, u auth.User, r *http.Request) error) http.HandlerFunc {
@@ -153,7 +153,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	}))
 }
 
-func stream(w http.ResponseWriter, r *http.Request, sub *Sub) {
+func stream(w http.ResponseWriter, r *http.Request, sub *Sub, closing <-chan struct{}) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		httpx.Error(w, http.StatusInternalServerError, "streaming not supported")
@@ -170,6 +170,8 @@ func stream(w http.ResponseWriter, r *http.Request, sub *Sub) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-closing:
 			return
 		case msg := <-sub.C:
 			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg); err != nil {

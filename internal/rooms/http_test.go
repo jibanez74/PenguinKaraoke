@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
 	"github.com/jibanez74/PenguinKaraoke/internal/testutil"
@@ -198,4 +199,35 @@ func TestHTTPEventStreams(t *testing.T) {
 	}
 	code, body := call(t, srv, jose, "GET", "/api/rooms/nope/events", nil)
 	expect(t, "unknown room's stream", code, 404, body)
+}
+
+func TestCloseEndsEveryStream(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	srv := api(t, h)
+	id, _ := h.Create(jose, "Closing", DefaultSettings())
+	ended := make(chan string, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel() // if a stream stays open, this frees the test server to shut down
+	for _, path := range []string{"/api/rooms/events", "/api/rooms/" + id + "/events"} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+path, nil)
+		req.Header.Set("X-Test-User", jose.Login)
+		res, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			defer func() { _ = res.Body.Close() }()
+			_, _ = io.Copy(io.Discard, res.Body)
+			ended <- path
+		}()
+	}
+	h.Close()
+	h.Close()
+	for range 2 {
+		select {
+		case <-ended:
+		case <-time.After(2 * time.Second):
+			t.Fatal("a stream stayed open after Close")
+		}
+	}
 }
