@@ -155,7 +155,13 @@ export default function App() {
     clearTimeout(speakTimerRef.current);
     api.stopSpeaking();
   }
-  useEffect(() => () => { quiet(); }, []);
+  useEffect(
+    () => () => {
+      drawIdRef.current++; // a card still being picked must not turn the mic back on
+      quiet();
+    },
+    [],
+  );
 
   function settle(g: Saved, chime = true) {
     quiet();
@@ -205,8 +211,7 @@ export default function App() {
     let note = "";
     if (aiOn) {
       try {
-        await recorder.start();
-        recording = true;
+        recording = await recorder.start();
       } catch {
         note = "The mic is blocked, so you two are the judges this round.";
       }
@@ -361,7 +366,7 @@ export default function App() {
     if (recording) {
       // Start a fresh clip so the judge only hears singing for the new word.
       try {
-        await recorder.start();
+        recording = await recorder.start();
         if (phaseRef.current === "pause") recorder.pause();
       } catch {
         recording = false;

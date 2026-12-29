@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { DeckChoice } from "../components/DeckChoice";
@@ -95,6 +95,13 @@ function NextStep({ room, user, onError }: { room: RoomView; user: User; onError
 
 function Microphone({ recorder }: { recorder: Recorder }) {
   const [mic, setMic] = useState<"unknown" | "ready" | "blocked">("unknown");
+  // A permission prompt left open is the game's to ask again, not ours to answer later.
+  useEffect(
+    () => () => {
+      recorder.release();
+    },
+    [recorder],
+  );
   if (mic === "ready") {
     return (
       <p className={styles.micReady}>
@@ -111,7 +118,8 @@ function Microphone({ recorder }: { recorder: Recorder }) {
         className={styles.micButton}
         onClick={() => {
           recorder.prepare().then(
-            () => {
+            (stream) => {
+              if (!stream) return;
               recorder.release(); // permission is remembered; the mic stays off until your turn
               setMic("ready");
               announce("Microphone ready.");

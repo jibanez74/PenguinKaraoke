@@ -20,7 +20,7 @@ const recorder = new Recorder();
 const game = (r: RoomView, user = jose) => <Game room={r} user={user} skew={0} recorder={recorder} onError={vi.fn()} />;
 
 beforeEach(() => {
-  vi.spyOn(recorder, "start").mockResolvedValue();
+  vi.spyOn(recorder, "start").mockResolvedValue(true);
 });
 
 it("turns the mic off when the game ends mid-song", () => {
@@ -91,11 +91,25 @@ it("starts recording again after StrictMode's extra unmount", () => {
   const calls: string[] = [];
   vi.spyOn(recorder, "start").mockImplementation(() => {
     calls.push("start");
-    return Promise.resolve();
+    return Promise.resolve(true);
   });
   vi.spyOn(recorder, "release").mockImplementation(() => {
     calls.push("release");
   });
   render(<StrictMode>{game(room({}))}</StrictMode>);
   expect(calls).toEqual(["start", "release", "start"]);
+});
+
+it("turns the mic off when your turn ended while you were reconnecting", () => {
+  const release = vi.spyOn(recorder, "release");
+  const { rerender } = render(game(room({})));
+  rerender(game(room({ n: 2, singer: raissa.login, stage: "ready", word: "" })));
+  expect(release).toHaveBeenCalled();
+});
+
+it("says it's recording only when it is", async () => {
+  vi.spyOn(recorder, "start").mockResolvedValue(false);
+  render(game(room({})));
+  await act(() => Promise.resolve());
+  expect(screen.queryByText("Recording")).toBeNull();
 });

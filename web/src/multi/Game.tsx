@@ -91,7 +91,11 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   }
 
   const onSingerStage = useEffectEvent(() => {
-    if (!turn || !isSinger || !room.judge) return;
+    if (!turn || !room.judge) return;
+    if (!isSinger || !["ready", "singing", "sending"].includes(turn.stage)) {
+      recorder.release(); // still on if the end of your turn was missed while reconnecting
+      return;
+    }
     const key = `${String(turn.n)}:${turn.word}`;
     if (turn.stage === "ready") {
       // Ask for the mic during the get-ready seconds, not while the clock runs.
@@ -101,10 +105,11 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     } else if (turn.stage === "singing" && recKeyRef.current !== key) {
       recKeyRef.current = key;
       recorder.start().then(
-        () => {
-          setRecording(true);
+        (started) => {
+          setRecording(started);
         },
         () => {
+          setRecording(false);
           onError("The microphone is blocked, so the judge can't hear you.");
         },
       );
