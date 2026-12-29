@@ -12,7 +12,8 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS server
 ARG TARGETOS TARGETARCH
 WORKDIR /src
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY web/*.go ./web/
@@ -25,7 +26,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=server /out/penguin-karaoke /penguin-karaoke
 # Loopback only: the Tailscale container shares this network and is the only way in.
-ENV ADDR=127.0.0.1:8080
+ENV ADDR=127.0.0.1:8080 DB_PATH=/data/karaoke.db
 USER nonroot:nonroot
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD ["/penguin-karaoke", "healthcheck"]

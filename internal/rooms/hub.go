@@ -1,4 +1,5 @@
 // Package rooms runs multiplayer game rooms, in memory, behind one mutex.
+// The words come from the database, and finished games are saved to it.
 package rooms
 
 import (
@@ -7,13 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
+	"log"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
+	"github.com/jibanez74/PenguinKaraoke/internal/store"
+	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
 )
 
 // Phases of a room.
@@ -137,6 +140,7 @@ type Turn struct {
 	Pass    bool           `json:"pass"`
 	Missed  bool           `json:"missed"`
 	Note    string         `json:"note,omitempty"`
+	wordID  int64
 }
 
 type room struct {
@@ -151,7 +155,9 @@ type room struct {
 	rounds         []Round
 	winner         string
 	next           int
-	used           map[string]bool
+	dealt          map[int64]bool // the words this game has had
+	started        time.Time
+	log            []store.Turn // every turn of this game, oldest first; rounds keeps only the latest
 	subs           map[*Sub]bool
 	speech         map[int]*speechJob
 }
@@ -167,8 +173,10 @@ type Hub struct {
 	mu        sync.Mutex
 	rooms     map[string]*room
 	lobbySubs map[*Sub]bool
-	deck      *Deck
+	store     *store.Store
 	judge     Judge
+	saving    sync.WaitGroup
+	stopped   bool // no more games are saved
 	closing   chan struct{}
 	closeOnce sync.Once
 
@@ -181,15 +189,16 @@ type Hub struct {
 	HostGrace  time.Duration
 	IdleFor    time.Duration
 	Second     time.Duration
+	SaveRetry  time.Duration
 	now        func() time.Time
 }
 
 // NewHub creates an empty hub.
-func NewHub(deck *Deck, j Judge) *Hub {
+func NewHub(st *store.Store, j Judge) *Hub {
 	return &Hub{
 		rooms:      map[string]*room{},
 		lobbySubs:  map[*Sub]bool{},
-		deck:       deck,
+		store:      st,
 		judge:      j,
 		closing:    make(chan struct{}),
 		ReadyFor:   3 * time.Second,
@@ -200,6 +209,7 @@ func NewHub(deck *Deck, j Judge) *Hub {
 		HostGrace:  20 * time.Second,
 		IdleFor:    30 * time.Minute,
 		Second:     time.Second,
+		SaveRetry:  3 * time.Second,
 		now:        time.Now,
 	}
 }
@@ -212,6 +222,7 @@ var (
 	ErrNotPlayer = errors.New("you're not a player in this room")
 	ErrFull      = fmt.Errorf("the room is full (%d players)", MaxPlayers)
 	ErrNotNow    = errors.New("that can't be done right now")
+	ErrWords     = errors.New("the words can't be read from the database right now: try again")
 )
 
 func newID() string {
@@ -268,7 +279,7 @@ func (h *Hub) Create(u auth.User, name string, s Settings) (string, error) {
 	now := h.now()
 	h.rooms[id] = &room{
 		id: id, name: name, host: u.Login, created: now, idleSince: now, phase: Lobby, settings: s,
-		players: []*Player{{User: u}}, used: map[string]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
+		players: []*Player{{User: u}}, dealt: map[int64]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
 	}
 	h.changed(h.rooms[id])
 	return id, nil
@@ -408,13 +419,30 @@ func (h *Hub) Start(id string, u auth.User) error {
 	if len(r.players) < 2 {
 		return errors.New("you need at least 2 players to start")
 	}
+	decks := make([][]string, 0, len(r.players))
+	for _, p := range r.players {
+		decks = append(decks, r.langsFor(p))
+	}
+	if err := h.store.PrepareWords(decks); err != nil {
+		return wordsError(err)
+	}
 	for _, p := range r.players {
 		p.Score = 0
 	}
+	r.dealt, r.log, r.started = map[int64]bool{}, nil, h.now()
 	r.phase, r.rounds, r.winner, r.next, r.turn = Playing, nil, "", 0, nil
 	r.speech = map[int]*speechJob{}
 	h.beginTurn(r)
 	return nil
+}
+
+// wordsError keeps the database's own errors in the log.
+func wordsError(err error) error {
+	if errors.Is(err, store.ErrNoWords) {
+		return err
+	}
+	log.Printf("words: %v", err)
+	return ErrWords
 }
 
 // hostGone is whether the host has been offline too long for a refresh or a signal blip.
@@ -443,6 +471,7 @@ func (h *Hub) End(id string, u auth.User) error {
 	}
 	r.host = u.Login
 	r.phase, r.winner, r.turn = Finished, r.leader(), nil
+	h.save(r, true)
 	h.changed(r)
 	return nil
 }
@@ -466,8 +495,12 @@ func (h *Hub) beginTurn(r *room) {
 	r.turns++
 	singer := r.players[r.next%len(r.players)]
 	r.next = (r.next + 1) % len(r.players)
-	c := h.deck.Draw(r.langsFor(singer), r.used, "")
-	r.turn = &Turn{N: r.turns, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady}
+	c, err := h.store.DrawWord(r.langsFor(singer), r.dealt, 0)
+	if err != nil {
+		log.Printf("words: dealing the spare card: %v", err)
+		c = store.Card{Word: "love", Lang: "en", Points: 1}
+	}
+	r.turn = &Turn{N: r.turns, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady, wordID: c.ID}
 	h.stage(r, StageReady, h.ReadyFor)
 	h.changed(r)
 }
@@ -536,7 +569,67 @@ func (h *Hub) score(r *room) {
 	if len(r.rounds) > maxRounds {
 		r.rounds = r.rounds[:maxRounds]
 	}
+	h.logTurn(r)
 	h.stage(r, StageVerdict, h.VerdictFor)
+}
+
+func (h *Hub) logTurn(r *room) {
+	t := r.turn
+	done := store.Turn{Player: t.Singer, Word: t.Word, Lang: t.Lang, Points: t.Points, NewWord: t.Skipped, Result: store.Fail, DecidedBy: store.ByHost, Ended: h.now()}
+	if t.Pass {
+		done.Result = store.Pass
+	}
+	if t.Missed {
+		done.Result, done.DecidedBy = store.Missed, ""
+	}
+	if t.Verdict != nil {
+		done.DecidedBy, done.Song, done.Artist = store.ByJudge, t.Verdict.Song, t.Verdict.Artist
+	}
+	r.log = append(r.log, done)
+}
+
+// save stores the game that just finished, in the background, unless no turn did. Caller holds the lock.
+func (h *Hub) save(r *room, early bool) {
+	if h.stopped || len(r.log) == 0 {
+		return
+	}
+	g := store.Game{
+		Room: r.name, Host: r.host, Winner: r.winner, Started: r.started, Ended: h.now(),
+		Langs: r.settings.Langs, Secs: r.settings.Secs, Target: r.settings.Target, EndedEarly: early, Turns: r.log,
+	}
+	for _, p := range r.players {
+		g.Players = append(g.Players, store.GamePlayer{User: p.User, Score: p.Score})
+	}
+	h.saving.Go(func() { h.saveGame(g) })
+}
+
+// saveGame tries for a while, in case someone editing the database has it locked.
+func (h *Hub) saveGame(g store.Game) {
+	const tries = 20
+	for try := 1; ; try++ {
+		err := h.store.SaveGame(g)
+		if err == nil {
+			return
+		}
+		if try == tries {
+			log.Printf("the game in %q was not saved: %v", g.Room, err)
+			return
+		}
+		log.Printf("saving the game in %q, try %d of %d: %v", g.Room, try, tries, err)
+		select {
+		case <-time.After(h.SaveRetry):
+		case <-h.closing:
+			try = tries - 1 // the server is stopping: one last try
+		}
+	}
+}
+
+// FinishSaving waits for finished games to be saved. Games that finish later aren't.
+func (h *Hub) FinishSaving() {
+	h.mu.Lock()
+	h.stopped = true
+	h.mu.Unlock()
+	h.saving.Wait()
 }
 
 func (h *Hub) advance(r *room) {
@@ -549,6 +642,7 @@ func (h *Hub) advance(r *room) {
 		}
 		if best != nil {
 			r.phase, r.winner, r.turn = Finished, best.Login, nil
+			h.save(r, false)
 			return
 		}
 	}
@@ -581,8 +675,11 @@ func (h *Hub) NewWord(id string, u auth.User, n int) error {
 	if t.Skipped || (t.Stage != StageReady && t.Stage != StageSinging) {
 		return ErrNotNow
 	}
-	c := h.deck.Draw(r.langsFor(r.player(t.Singer)), r.used, t.Word)
-	t.Word, t.Lang, t.Points, t.Skipped = c.Word, c.Lang, c.Points, true
+	c, err := h.store.DrawWord(r.langsFor(r.player(t.Singer)), r.dealt, t.wordID)
+	if err != nil {
+		return wordsError(err)
+	}
+	t.Word, t.Lang, t.Points, t.Skipped, t.wordID = c.Word, c.Lang, c.Points, true, c.ID
 	h.changed(r)
 	return nil
 }

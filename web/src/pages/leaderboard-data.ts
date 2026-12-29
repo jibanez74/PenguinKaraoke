@@ -1,40 +1,61 @@
+// The leaderboard as GET /api/leaderboard sends it (internal/store/leaderboard.go), and how it reads on the page.
 import type { IconName } from "../components/Icon";
+import { ApiError } from "../multi/api";
+import { errorMessage } from "../api";
+import { LANG_NAME, LANG_TAG, type Lang } from "../words";
 
 export type Period = "month" | "all";
 
 export interface Standing {
-  login: string;
+  id: number;
   name: string;
+  picture?: string;
   games: number;
   wins: number;
   points: number;
-  /** Turns sung, and how many the judge passed. */
+  /** Turns sung, and how many passed. Missed turns aren't counted. */
   sung: number;
   passed: number;
   bestStreak: number;
 }
 
-export interface Highlight {
-  icon: IconName;
-  label: string;
-  value: string;
-  detail: string;
-  lang?: string;
+/** Each is missing until something earns it. */
+export interface Highlights {
+  song?: { song: string; artist: string; lang: Lang; times: number };
+  word?: { word: string; lang: Lang; points: number; player: string };
+  streak?: { turns: number; player: string; ended: number };
+  deck?: { lang: Lang; percent: number };
 }
 
 export interface RecentGame {
-  id: string;
+  id: number;
   room: string;
-  date: string;
+  ended: number;
   /** Highest first. */
   scores: { name: string; points: number }[];
-  /** null when the game ended in a tie. */
+  /** null when nobody won. */
   winner: string | null;
 }
 
 export interface Board {
   standings: Standing[];
-  highlights: Highlight[];
+  highlights: Highlights;
+}
+
+export type LeaderboardData = Record<Period, Board> & { recent: RecentGame[] };
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const isBoard = (v: unknown) => isObject(v) && Array.isArray(v.standings) && isObject(v.highlights);
+const isLeaderboard = (v: unknown): v is LeaderboardData => isObject(v) && isBoard(v.month) && isBoard(v.all) && Array.isArray(v.recent);
+
+/** `now` decides which month is "this month", where the player is. */
+export async function fetchLeaderboard(now = new Date()): Promise<LeaderboardData> {
+  const since = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const res = await fetch(`/api/leaderboard?since=${String(since)}`);
+  if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+  const body = (await res.json()) as unknown;
+  if (!isLeaderboard(body)) throw new Error("The server sent an unreadable leaderboard");
+  return body;
 }
 
 /** Most wins first; points break ties. */
@@ -48,47 +69,27 @@ export function passRate(s: Standing): string {
 
 export function result(g: RecentGame): string {
   const scores = g.scores.map((s) => `${s.name} ${String(s.points)}`).join(", ");
-  return g.winner ? `${g.winner} won. ${scores}` : `A tie. ${scores}`;
+  if (g.winner) return `${g.winner} won. ${scores}`;
+  return g.scores.some((s) => s.points > 0) ? `A tie. ${scores}` : `Nobody scored. ${scores}`;
 }
 
-// Sample numbers until finished games are saved; the page only depends on these types.
-export const BOARDS: Record<Period, Board> = {
-  month: {
-    standings: [
-      { login: "raissa", name: "Raissa", games: 14, wins: 7, points: 168, sung: 96, passed: 81, bestStreak: 9 },
-      { login: "jose", name: "José", games: 14, wins: 5, points: 151, sung: 97, passed: 74, bestStreak: 6 },
-      { login: "ana", name: "Ana", games: 9, wins: 2, points: 88, sung: 58, passed: 43, bestStreak: 5 },
-      { login: "leo", name: "Leo", games: 8, wins: 0, points: 61, sung: 51, passed: 33, bestStreak: 3 },
-      { login: "marcos", name: "Marcos", games: 4, wins: 0, points: 27, sung: 24, passed: 15, bestStreak: 2 },
-    ],
-    highlights: [
-      { icon: "note", label: "Most sung song", value: "Garota de Ipanema", detail: "Sung 6 times this month", lang: "pt" },
-      { icon: "cards", label: "Hardest word sung", value: "paraquedas", detail: "3 points for Raissa", lang: "pt" },
-      { icon: "trophy", label: "Longest streak", value: "9 in a row", detail: "Raissa, on December 19" },
-      { icon: "globe", label: "Favourite deck", value: "Español", detail: "41% of the cards drawn" },
-    ],
-  },
-  all: {
-    standings: [
-      { login: "raissa", name: "Raissa", games: 42, wins: 19, points: 512, sung: 288, passed: 236, bestStreak: 11 },
-      { login: "jose", name: "José", games: 42, wins: 17, points: 497, sung: 291, passed: 228, bestStreak: 9 },
-      { login: "ana", name: "Ana", games: 21, wins: 4, points: 203, sung: 134, passed: 97, bestStreak: 6 },
-      { login: "leo", name: "Leo", games: 17, wins: 2, points: 140, sung: 108, passed: 71, bestStreak: 4 },
-      { login: "marcos", name: "Marcos", games: 9, wins: 0, points: 58, sung: 52, passed: 31, bestStreak: 3 },
-      { login: "bea", name: "Bea", games: 6, wins: 0, points: 39, sung: 35, passed: 22, bestStreak: 3 },
-    ],
-    highlights: [
-      { icon: "note", label: "Most sung song", value: "Despacito", detail: "Sung 14 times", lang: "es" },
-      { icon: "cards", label: "Hardest word sung", value: "refrigerator", detail: "3 points for José", lang: "en" },
-      { icon: "trophy", label: "Longest streak", value: "11 in a row", detail: "Raissa, in October" },
-      { icon: "globe", label: "Favourite deck", value: "Português", detail: "38% of the cards drawn" },
-    ],
-  },
-};
+const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+export const shortDate = (ms: number) => day.format(new Date(ms));
+export const plural = (n: number, word: string) => `${String(n)} ${n === 1 ? word : `${word}s`}`;
 
-export const RECENT_GAMES: RecentGame[] = [
-  { id: "g31", room: "Friday karaoke", date: "2026-12-26", winner: "Raissa", scores: [{ name: "Raissa", points: 15 }, { name: "José", points: 13 }, { name: "Ana", points: 9 }] },
-  { id: "g30", room: "Christmas Eve", date: "2026-12-24", winner: "José", scores: [{ name: "José", points: 20 }, { name: "Raissa", points: 18 }, { name: "Leo", points: 11 }, { name: "Marcos", points: 7 }] },
-  { id: "g29", room: "Sunday rematch", date: "2026-12-20", winner: null, scores: [{ name: "Raissa", points: 12 }, { name: "José", points: 12 }] },
-  { id: "g28", room: "Friday karaoke", date: "2026-12-19", winner: "Raissa", scores: [{ name: "Raissa", points: 15 }, { name: "Ana", points: 14 }, { name: "José", points: 10 }] },
-];
+export interface HighlightCard {
+  icon: IconName;
+  label: string;
+  value: string;
+  detail: string;
+  lang?: string;
+}
+
+export function highlightCards({ song, word, streak, deck }: Highlights): HighlightCard[] {
+  const cards: HighlightCard[] = [];
+  if (song) cards.push({ icon: "note", label: "Most sung song", value: song.song, detail: `${song.artist ? `${song.artist}. ` : ""}Sung ${plural(song.times, "time")}`, lang: LANG_TAG[song.lang] });
+  if (word) cards.push({ icon: "cards", label: "Hardest word sung", value: word.word, detail: `${plural(word.points, "point")} for ${word.player}`, lang: LANG_TAG[word.lang] });
+  if (streak) cards.push({ icon: "trophy", label: "Longest streak", value: `${String(streak.turns)} in a row`, detail: `${streak.player}, ${shortDate(streak.ended)}` });
+  if (deck) cards.push({ icon: "globe", label: "Favourite deck", value: LANG_NAME[deck.lang], detail: `${String(deck.percent)}% of the cards drawn`, lang: LANG_TAG[deck.lang] });
+  return cards;
+}

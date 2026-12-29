@@ -21,7 +21,7 @@ import {
 import { Recorder } from "./recorder";
 import { usePersistentState } from "./store";
 import * as sfx from "./sound";
-import { LANG_TAG, type Points, type WordLang } from "./words";
+import { LANG_TAG, refreshWords, type Points, type WordLang } from "./words";
 import styles from "./App.module.css";
 import { linkTo } from "./router";
 import { SITE_TITLE } from "./site";
@@ -109,6 +109,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     void api.health().then(setServer);
+    void refreshWords();
     return () => {
       recorder.release();
     };
@@ -431,7 +432,7 @@ export default function App() {
     abortRef.current?.abort();
     recorder.discard();
     quiet();
-    setGame(EMPTY_GAME);
+    setGame((g) => ({ ...EMPTY_GAME, used: g.used })); // so words don't repeat from one game to the next
     setTurn(NO_TURN);
     setVerdict(null);
     setWinner(null);

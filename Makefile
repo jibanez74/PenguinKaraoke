@@ -1,4 +1,4 @@
-.PHONY: build web server run dev-server dev-web test test-go test-web coverage e2e lint lint-go docker-up docker-down docker-logs
+.PHONY: build web server run dev-server dev-web test test-go test-web coverage e2e lint lint-go db-export-words db-reset docker-up docker-down docker-logs
 
 build: web server
 
@@ -39,6 +39,15 @@ lint:
 
 lint-go:
 	golangci-lint run ./...
+
+# Saves the words in the database, with your edits, as the ones a new database starts with.
+db-export-words:
+	go run ./cmd/server export-words > web/src/data/decks.json.new || { rm -f web/src/data/decks.json.new; exit 1; }
+	mv web/src/data/decks.json.new web/src/data/decks.json
+
+# After changing schema.sql. Stop the game first. Keeps the words; stats start again.
+db-reset: db-export-words
+	go run ./cmd/server retire-db
 
 docker-up:
 	docker compose up -d --build

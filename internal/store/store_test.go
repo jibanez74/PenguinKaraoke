@@ -1,0 +1,411 @@
+package store
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jibanez74/PenguinKaraoke/internal/auth"
+	"github.com/jibanez74/PenguinKaraoke/web"
+)
+
+const small = `{"en": {"1": ["love", "heart", "night", "baby"], "2": ["ocean", "gold"], "3": ["parrot"]}, "es": {"1": ["amor", "sol"]}}`
+
+func open(t *testing.T, path, decks string) *Store {
+	t.Helper()
+	s, err := Open(path, []byte(decks))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+func newStore(t *testing.T, decks string) *Store {
+	t.Helper()
+	return open(t, filepath.Join(t.TempDir(), "karaoke.db"), decks)
+}
+
+func (s *Store) must(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if _, err := s.db.Exec(query, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s *Store) count(t *testing.T, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := s.db.QueryRow(query, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestWordsAreAddedOnlyToANewDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new", "folder", "karaoke.db")
+	s := open(t, path, small)
+	if n := s.count(t, "SELECT count(*) FROM words"); n != 9 {
+		t.Fatalf("%d words, want 9", n)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("the file has logins in it, but its mode is %v", info.Mode())
+	}
+	s.must(t, "DELETE FROM words WHERE word = 'gold'")
+	_ = s.Close()
+	s = open(t, path, small)
+	if n := s.count(t, "SELECT count(*) FROM words"); n != 8 {
+		t.Errorf("a deleted word came back: %d words, want 8", n)
+	}
+}
+
+func TestADatabaseThatCantBeFilledStaysEmpty(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	if _, err := Open(path, []byte(`{"en": {"1": ["love", "Love"]}}`)); err == nil {
+		t.Fatal("the same word twice should fail")
+	}
+	open(t, path, small) // nothing half done is in the way
+}
+
+func TestWordsTypedByHandAreChecked(t *testing.T) {
+	s := newStore(t, small)
+	for _, bad := range []string{
+		"('LOVE', 'en', 1)", "(' sun', 'en', 1)", "('', 'en', 1)", "('sun', 'fr', 1)", "('sun', 'en', 4)", "('sun', 'en', 'easy')",
+	} {
+		if _, err := s.db.Exec("INSERT INTO words (word, lang, points) VALUES " + bad); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+	s.must(t, "INSERT INTO words (word, lang, points) VALUES ('love', 'pt', 1)") // the same spelling in another language
+}
+
+func TestAnotherSchemaIsRefusedAndLeftAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	s := open(t, path, small)
+	s.must(t, "PRAGMA user_version = 99")
+	_ = s.Close()
+	if _, err := Open(path, []byte(small)); err == nil || !strings.Contains(err.Error(), "make db-reset") {
+		t.Fatalf("want advice to reset, got %v", err)
+	}
+	if words, err := ExportWords(path); err != nil || !bytes.Contains(words, []byte("parrot")) {
+		t.Errorf("the words of an old database must still export: %s, %v", words, err)
+	}
+}
+
+func TestExportMatchesDecksJSON(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	open(t, path, string(web.DecksJSON))
+	got, err := ExportWords(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(bytes.TrimSpace(got), bytes.TrimSpace(web.DecksJSON)) {
+		t.Error("exporting an untouched database must give decks.json back unchanged")
+	}
+	if _, err := ExportWords(filepath.Join(t.TempDir(), "none.db")); err == nil {
+		t.Error("exporting a missing database must fail, not write an empty word list")
+	}
+}
+
+func TestRetire(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	s := open(t, path, small)
+	s.must(t, "INSERT INTO words (word, lang, points) VALUES ('mofongo', 'es', 3)")
+	now := time.Date(2026, 12, 29, 20, 15, 0, 0, time.Local)
+	if _, err := Retire(path, now); err == nil || !strings.Contains(err.Error(), "in use") {
+		t.Fatalf("retired a database the game has open: %v", err)
+	}
+	_ = s.Close()
+	old, err := Retire(path, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(old) != "karaoke-20261229-201500.db" {
+		t.Errorf("renamed to %s", old)
+	}
+	if words, _ := ExportWords(old); !bytes.Contains(words, []byte("mofongo")) {
+		t.Error("the last changes didn't move with the file")
+	}
+	if left, _ := filepath.Glob(path + "*"); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+func draw(t *testing.T, s *Store, langs []string, dealt map[int64]bool, except int64) Card {
+	t.Helper()
+	c, err := s.DrawWord(langs, dealt, except)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestNoWordRepeatsUntilItsGroupIsUsedUp(t *testing.T) {
+	s := newStore(t, small)
+	sizes := map[int]int{1: 4, 2: 2, 3: 1}
+	seen := map[int]map[string]bool{1: {}, 2: {}, 3: {}}
+	for range 200 { // a new game every time, so only the database remembers
+		c := draw(t, s, []string{"en"}, map[int64]bool{}, 0)
+		if len(seen[c.Points]) == sizes[c.Points] {
+			clear(seen[c.Points])
+		}
+		if seen[c.Points][c.Word] {
+			t.Fatalf("%q came back before the other %d-point words were used", c.Word, c.Points)
+		}
+		seen[c.Points][c.Word] = true
+	}
+}
+
+func TestDifficultyStaysTheSameAsWordsAreUsed(t *testing.T) {
+	t.Parallel() // slow
+	s := newStore(t, string(web.DecksJSON))
+	counts := map[int]int{}
+	const draws = 1000 // the 180 English words, five times over
+	for range draws {
+		counts[draw(t, s, []string{"en"}, map[int64]bool{}, 0).Points]++
+	}
+	for points, want := range tierWeight {
+		if got := counts[points] * 100 / draws; got < want-7 || got > want+7 {
+			t.Errorf("%d-point cards: %d%%, want about %d%%", points, got, want)
+		}
+	}
+}
+
+func TestAGameKeepsItsWordsWhenAnotherMakesThemAvailable(t *testing.T) {
+	s := newStore(t, `{"en": {"1": ["a", "b", "c", "d", "e", "f"]}}`)
+	dealt := map[int64]bool{}
+	words := map[string]bool{}
+	for range 6 {
+		words[draw(t, s, []string{"en"}, dealt, 0).Word] = true
+		s.must(t, "UPDATE words SET used_at = NULL")
+	}
+	if len(words) != 6 {
+		t.Errorf("repeated within a game: %v", words)
+	}
+	draw(t, s, []string{"en"}, dealt, 0)
+	if len(dealt) != 1 {
+		t.Errorf("after the whole group the game starts it again, remembering 1 word, not %d", len(dealt))
+	}
+}
+
+func TestSwappingACardNeverGivesItBack(t *testing.T) {
+	s := newStore(t, `{"en": {"1": ["a", "b"]}, "es": {"3": ["solo"]}}`)
+	for range 20 {
+		dealt := map[int64]bool{}
+		first := draw(t, s, []string{"en"}, dealt, 0)
+		if second := draw(t, s, []string{"en"}, dealt, first.ID); second.ID == first.ID {
+			t.Fatal("swapped for the same card")
+		}
+	}
+	solo := draw(t, s, []string{"es"}, map[int64]bool{}, 0)
+	if _, err := s.DrawWord([]string{"es"}, map[int64]bool{}, solo.ID); !errors.Is(err, ErrNoWords) {
+		t.Errorf("nothing to swap with, got %v", err)
+	}
+}
+
+func TestAWordAddedByHandIsDealtWithoutARestart(t *testing.T) {
+	s := newStore(t, small)
+	s.must(t, "UPDATE words SET used_at = 1")
+	s.must(t, "INSERT INTO words (word, lang, points) VALUES ('mofongo', 'pt', 3)")
+	if c := draw(t, s, []string{"pt"}, map[int64]bool{}, 0); c.Word != "mofongo" || c.Points != 3 {
+		t.Errorf("dealt %+v", c)
+	}
+	if n := s.count(t, "SELECT count(*) FROM words WHERE word = 'mofongo' AND used_at IS NOT NULL"); n != 1 {
+		t.Error("a dealt word is marked as used")
+	}
+}
+
+func TestPrepareWords(t *testing.T) {
+	s := newStore(t, string(web.DecksJSON))
+	unused := func(lang string, points int) int {
+		return s.count(t, "SELECT count(*) FROM words WHERE lang = ? AND points = ? AND used_at IS NULL", lang, points)
+	}
+	leave := func(lang string, points, n int) {
+		s.must(t, "UPDATE words SET used_at = 1 WHERE lang = ?1 AND points = ?2", lang, points)
+		s.must(t, "UPDATE words SET used_at = NULL WHERE id IN (SELECT id FROM words WHERE lang = ? AND points = ? LIMIT ?)", lang, points, n)
+	}
+	leave("en", 1, 10) // just enough for two players
+	leave("en", 2, 9)  // one short
+	leave("es", 1, 5)  // enough for the one player who has Spanish
+	leave("pt", 1, 0)  // nobody has Portuguese
+	if err := s.PrepareWords([][]string{{"en"}, {"en", "es"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		lang         string
+		points, want int
+	}{{"en", 1, 10}, {"en", 2, 74}, {"es", 1, 5}, {"pt", 1, 0}} {
+		if got := unused(tc.lang, tc.points); got != tc.want {
+			t.Errorf("%s %d: %d unused, want %d", tc.lang, tc.points, got, tc.want)
+		}
+	}
+
+	leave("en", 3, 23) // 12 players would need 60 of the 45, so half is enough
+	many := make([][]string, 12)
+	for i := range many {
+		many[i] = []string{"en"}
+	}
+	if err := s.PrepareWords(many); err != nil {
+		t.Fatal(err)
+	}
+	if got := unused("en", 3); got != 23 {
+		t.Errorf("reset with half the group left: %d unused", got)
+	}
+
+	s.must(t, "DELETE FROM words WHERE lang = 'pt'")
+	if err := s.PrepareWords([][]string{{"en"}, {"pt"}}); !errors.Is(err, ErrNoWords) {
+		t.Errorf("a player with no words at all: %v", err)
+	}
+}
+
+func TestPlayGoesOnWhileSomeoneEditsTheDatabase(t *testing.T) {
+	t.Parallel() // slow
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	s := open(t, path, `{"en": {"1": ["a", "b"]}}`)
+	other, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	tx, err := other.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("UPDATE words SET points = 2 WHERE word = 'a'"); err != nil {
+		t.Fatal(err)
+	}
+	dealt := map[int64]bool{}
+	first := draw(t, s, []string{"en"}, dealt, 0)
+	if second := draw(t, s, []string{"en"}, dealt, 0); second.ID == first.ID {
+		t.Error("the game repeated its own word")
+	}
+	if err := s.SaveGame(Game{Host: jose.Login, Players: []GamePlayer{{User: jose}}}); err == nil {
+		t.Error("saving must report the lock, so it can be tried again")
+	}
+	_ = tx.Rollback()
+}
+
+func TestConcurrentGamesShareNoWords(t *testing.T) {
+	s := newStore(t, string(web.DecksJSON))
+	var mu sync.Mutex
+	seen := map[int64]bool{}
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Go(func() {
+			dealt := map[int64]bool{}
+			for range 8 {
+				c, err := s.DrawWord([]string{"en", "es", "pt"}, dealt, 0)
+				mu.Lock()
+				if err != nil || seen[c.ID] {
+					t.Errorf("%+v dealt twice, or failed: %v", c, err)
+				}
+				seen[c.ID] = true
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+}
+
+var (
+	jose   = auth.User{Login: "jose@example.com", Name: "José", Picture: "https://example.com/jose.png"}
+	raissa = auth.User{Login: "raissa@example.com", Name: "Raissa"}
+	ana    = auth.User{Login: "ana@example.com", Name: "Ana"}
+)
+
+func day(d int) time.Time { return time.Date(2026, 12, d, 20, 0, 0, 0, time.UTC) }
+
+func scored(u auth.User, points int) GamePlayer { return GamePlayer{User: u, Score: points} }
+
+// game's turns are a minute apart, each written as player:result:word:lang:points:song.
+func game(ended time.Time, winner string, players []GamePlayer, turns ...string) Game {
+	g := Game{Room: "Friday", Host: jose.Login, Winner: winner, Started: ended.Add(-time.Hour), Ended: ended, Langs: []string{"en", "pt"}, Secs: 60, Target: 10, Players: players}
+	for i, s := range turns {
+		f := strings.Split(s, ":")
+		turn := Turn{Player: f[0] + "@example.com", Result: f[1], Word: f[2], Lang: f[3], Points: int(f[4][0] - '0'), Song: f[5], Ended: ended.Add(time.Duration(i-len(turns)) * time.Minute)}
+		if turn.Result != Missed {
+			turn.DecidedBy = ByJudge
+		}
+		g.Turns = append(g.Turns, turn)
+	}
+	return g
+}
+
+func TestLeaderboard(t *testing.T) {
+	s := newStore(t, small)
+	empty, err := s.Leaderboard(day(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(empty); string(b) != `{"month":{"standings":[],"highlights":{}},"all":{"standings":[],"highlights":{}},"recent":[]}` {
+		t.Errorf("no games yet: %s", b)
+	}
+
+	november := time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC)
+	renamed := jose
+	renamed.Name = "Jose I."
+	for _, g := range []Game{
+		game(november, raissa.Login, []GamePlayer{scored(jose, 1), scored(raissa, 6)}, "jose:pass:love:en:1:Hello", "raissa:pass:parrot:en:3:Parrots", "jose:pass:sun:en:1:Hello", "raissa:pass:parade:en:3:"),
+		game(day(5), jose.Login, []GamePlayer{scored(jose, 3), scored(ana, 0)}, "jose:pass:heart:en:1:hello", "ana:missed:casa:pt:1:", "jose:pass:gold:en:2:Gold", "ana:fail:sol:pt:2:Sol"),
+		game(day(6), "", []GamePlayer{scored(renamed, 1), scored(ana, 1)}, "jose:fail:night:en:1:", "ana:pass:lua:pt:1:Lua", "jose:pass:baby:en:1:Baby"),
+	} {
+		if err := s.SaveGame(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := s.Leaderboard(day(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := func(what string, got, want any) {
+		t.Helper()
+		g, _ := json.Marshal(got)
+		w, _ := json.Marshal(want)
+		if !bytes.Equal(g, w) {
+			t.Errorf("%s:\n got %s\nwant %s", what, g, w)
+		}
+	}
+	want("this month", b.Month.Standings, []Standing{
+		{ID: 1, Name: "Jose I.", Picture: jose.Picture, Games: 2, Wins: 1, Points: 4, Sung: 4, Passed: 3, BestStreak: 2},
+		{ID: 3, Name: "Ana", Games: 2, Points: 1, Sung: 2, Passed: 1, BestStreak: 1},
+	})
+	want("all time", b.All.Standings[:2], []Standing{
+		{ID: 1, Name: "Jose I.", Picture: jose.Picture, Games: 3, Wins: 1, Points: 5, Sung: 6, Passed: 5, BestStreak: 4},
+		{ID: 2, Name: "Raissa", Games: 1, Wins: 1, Points: 6, Sung: 2, Passed: 2, BestStreak: 2},
+	})
+	want("month highlights", b.Month.Highlights, Highlights{
+		Song:   &TopSong{Song: "Baby", Lang: "en", Times: 1},
+		Word:   &HardestWord{Word: "gold", Lang: "en", Points: 2, Player: "Jose I."},
+		Streak: &Streak{Turns: 2, Player: "Jose I.", Ended: day(5).Add(-2 * time.Minute).UnixMilli()},
+		Deck:   &TopDeck{Lang: "en", Percent: 57},
+	})
+	if song := b.All.Highlights.Song; song == nil || song.Times != 3 {
+		t.Errorf("Hello and hello are one song, sung 3 times: %+v", song)
+	}
+	if len(b.Recent) != 3 || b.Recent[0].Winner != nil || *b.Recent[1].Winner != "Jose I." {
+		t.Errorf("recent games, newest first, with nil for a tie: %+v", b.Recent)
+	}
+	want("scores, highest first", b.Recent[2].Scores, []Score{{"Raissa", 6}, {"Jose I.", 1}})
+	if j, _ := json.Marshal(b); bytes.Contains(j, []byte("@")) {
+		t.Errorf("logins must stay on the server: %s", j)
+	}
+}
+
+func TestAGameThatFailsToSaveLeavesNothing(t *testing.T) {
+	s := newStore(t, small)
+	g := game(day(1), "", []GamePlayer{scored(jose, 0)}, "jose:pass:love:en:1:", "jose:cheated:love:en:1:")
+	if err := s.SaveGame(g); err == nil {
+		t.Fatal("a turn without a real result must fail")
+	}
+	if n := s.count(t, "SELECT (SELECT count(*) FROM games) + (SELECT count(*) FROM players) + (SELECT count(*) FROM turns)"); n != 0 {
+		t.Errorf("%d rows left behind", n)
+	}
+}

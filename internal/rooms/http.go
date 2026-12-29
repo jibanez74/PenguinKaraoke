@@ -39,6 +39,22 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		}
 		httpx.JSON(w, http.StatusOK, nil)
 	})
+	mux.HandleFunc("GET /api/leaderboard", withUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
+		// The browser says when the month began, so it's the player's month and not the server's.
+		since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "since must be a time in milliseconds")
+			return
+		}
+		board, err := h.store.Leaderboard(time.UnixMilli(since))
+		if err != nil {
+			log.Printf("leaderboard: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "the leaderboard can't be read right now")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		httpx.JSON(w, http.StatusOK, board)
+	}))
 	mux.HandleFunc("GET /api/rooms/events", withUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		sub, stop := h.WatchRooms()
 		defer stop()
@@ -195,6 +211,8 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrLocked), errors.Is(err, ErrNotNow), errors.Is(err, ErrFull):
 		httpx.Error(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrWords):
+		httpx.Error(w, http.StatusInternalServerError, err.Error())
 	default:
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 	}

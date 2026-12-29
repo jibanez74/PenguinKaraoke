@@ -76,6 +76,18 @@ describe("drawWord", () => {
     expect(mine).toMatchObject({ word: "mofongo", lang: "me", pts: 3 });
   });
 
+  it("starts a value's cards again without forgetting which others were used", () => {
+    const s = settings({ langs: [], custom: "uno, dos, tres", customPoints: { uno: 1, dos: 1, tres: 3 } });
+    vi.spyOn(Math, "random").mockReturnValue(0); // always a 1-point card
+    const first = drawWord(s, ["me:tres"]);
+    const second = drawWord(s, first.used);
+    expect([first.word, second.word].sort()).toEqual(["dos", "uno"]);
+    expect(second.used).toHaveLength(3);
+    const third = drawWord(s, second.used);
+    expect(third.pts).toBe(1);
+    expect(third.used).toEqual(["me:tres", `me:${third.word}`]);
+  });
+
   it("falls back to English when no deck is picked", () => {
     expect(drawWord(settings({ langs: [], custom: "" }), []).lang).toBe("en");
   });

@@ -12,7 +12,8 @@ import (
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
-	"github.com/jibanez74/PenguinKaraoke/web"
+	"github.com/jibanez74/PenguinKaraoke/internal/store"
+	"github.com/jibanez74/PenguinKaraoke/internal/testutil"
 )
 
 type fakeJudge struct {
@@ -49,12 +50,9 @@ var (
 
 func newTestHub(t *testing.T, j *fakeJudge) *Hub {
 	t.Helper()
-	deck, err := LoadDeck(web.DecksJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := NewHub(deck, j)
-	h.ReadyFor, h.GraceFor, h.VerdictFor, h.Second = 5*time.Millisecond, 30*time.Millisecond, 10*time.Millisecond, time.Millisecond
+	h := NewHub(testutil.Store(t), j)
+	t.Cleanup(h.FinishSaving) // before the database closes
+	h.ReadyFor, h.GraceFor, h.VerdictFor, h.Second, h.SaveRetry = 5*time.Millisecond, 30*time.Millisecond, 10*time.Millisecond, time.Millisecond, time.Millisecond
 	return h
 }
 
@@ -308,28 +306,6 @@ func TestDashboardStream(t *testing.T) {
 	}
 	if len(list) != 1 || list[0].ID != id || list[0].HostName != "José" || list[0].Phase != Lobby {
 		t.Fatalf("dashboard: %+v", list)
-	}
-}
-
-func TestDeckWeightsAndNoRepeats(t *testing.T) {
-	deck, err := LoadDeck(web.DecksJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-	counts := map[int]int{}
-	for range 400 {
-		used := map[string]bool{}
-		for range 30 {
-			c := deck.Draw([]string{"en"}, used, "")
-			counts[c.Points]++
-		}
-		if len(used) != 30 {
-			t.Fatalf("repeats within a game: %d unique of 30", len(used))
-		}
-	}
-	total := counts[1] + counts[2] + counts[3]
-	if p := counts[3] * 100 / total; p < 11 || p > 19 {
-		t.Fatalf("3-pointers %d%%, want about 15%%", p)
 	}
 }
 
@@ -598,5 +574,148 @@ func TestLeader(t *testing.T) {
 		if got := r.leader(); got != tc.want {
 			t.Errorf("leader of %v = %q, want %q", tc.scores, got, tc.want)
 		}
+	}
+}
+
+func board(t *testing.T, h *Hub) store.Board {
+	t.Helper()
+	h.saving.Wait()
+	b, err := h.store.Leaderboard(time.Now().Add(time.Hour)) // nothing is that recent, so "all" is what counts
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.All
+}
+
+func TestAWonGameIsSavedOnce(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, Settings{Langs: []string{"en"}, Secs: 30, Target: 10, JudgeLang: "en"})
+	for _, u := range []auth.User{jose, raissa} {
+		_, stop, _ := h.Watch(id, u)
+		defer stop()
+	}
+	_ = h.Start(id, jose)
+	var v RoomView
+	for n := 1; ; n++ {
+		v = waitFor(t, h, id, "next turn or win", func(v RoomView) bool {
+			return v.Phase == Finished || (v.Turn != nil && v.Turn.N == n && v.Turn.Stage == StageSinging)
+		})
+		if v.Phase == Finished {
+			break
+		}
+		if n == 1 {
+			_ = h.NewWord(id, jose, n)
+		}
+		if err := h.Submit(id, singerOf(v), n, []byte("x"), "audio/webm"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = h.End(id, jose) // too late: the game is over
+	b := board(t, h)
+	if len(b.Standings) != 2 {
+		t.Fatalf("both players have a row: %+v", b.Standings)
+	}
+	sung := 0
+	for i, p := range b.Standings {
+		sung += p.Sung
+		if p.Games != 1 || p.Name != v.Players[i].Name || p.Points != v.Players[i].Score || (p.Wins == 1) != (v.Winner == v.Players[i].Login) {
+			t.Errorf("saved %+v, played %+v (winner %s)", p, v.Players[i], v.Winner)
+		}
+	}
+	if sung != len(v.Rounds) || b.Highlights.Song == nil || b.Highlights.Song.Times != sung {
+		t.Errorf("%d turns saved of %d; %+v", sung, len(v.Rounds), b.Highlights.Song)
+	}
+}
+
+func TestAGameEndedEarlyIsSavedOnlyIfATurnFinished(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	h.Second, h.VerdictFor = time.Second, time.Minute
+	_ = h.Start(id, jose)
+	if err := h.End(id, jose); err != nil {
+		t.Fatal(err)
+	}
+	if b := board(t, h); len(b.Standings) != 0 {
+		t.Fatalf("no turn finished, so there is no game to count: %+v", b.Standings)
+	}
+	_ = h.Start(id, jose)
+	n := waitFor(t, h, id, "singing", stage(StageSinging)).Turn.N
+	_ = h.Done(id, jose, n)
+	if err := h.Decide(id, jose, n, true); err != nil {
+		t.Fatal(err)
+	}
+	_ = h.End(id, jose)
+	b := board(t, h)
+	if len(b.Standings) != 2 || b.Standings[0].Wins != 1 || b.Standings[0].Passed != 1 || b.Standings[1].Games != 1 {
+		t.Fatalf("one finished turn makes it count: %+v", b.Standings)
+	}
+}
+
+func TestAGameWaitsToBeSavedWhileTheDatabaseFails(t *testing.T) {
+	h, _ := lobby(t, &fakeJudge{}, DefaultSettings())
+	h.SaveRetry = time.Hour
+	_ = h.store.Close()
+	h.mu.Lock()
+	h.save(&room{name: "Friday", log: make([]store.Turn, 1)}, false)
+	h.mu.Unlock()
+	saved := make(chan struct{})
+	go func() {
+		h.FinishSaving()
+		close(saved)
+	}()
+	select {
+	case <-saved:
+		t.Fatal("gave up at the first failure")
+	case <-time.After(50 * time.Millisecond):
+	}
+	h.Close()
+	select {
+	case <-saved:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a stopping server must not wait for the next try")
+	}
+}
+
+func TestWordProblems(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	h.ReadyFor = time.Minute
+	_ = h.Start(id, jose)
+	n := waitFor(t, h, id, "ready", stage(StageReady)).Turn.N
+	_ = h.store.Close() // as if the file went away mid-game
+	if err := h.NewWord(id, jose, n); !errors.Is(err, ErrWords) {
+		t.Errorf("swapping a card: %v", err)
+	}
+	h.mu.Lock()
+	h.beginTurn(h.rooms[id])
+	word := h.rooms[id].turn.Word
+	h.mu.Unlock()
+	if word != "love" {
+		t.Errorf("the game must go on with the spare card, got %q", word)
+	}
+	_ = h.End(id, jose)
+	if err := h.Start(id, jose); !errors.Is(err, ErrWords) {
+		t.Errorf("a new game needs its words: %v", err)
+	}
+	if v, _ := h.Room(id); v.Phase != Finished {
+		t.Errorf("the room must stay as it was: %s", v.Phase)
+	}
+}
+
+func TestRoomsShareNoWords(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	h.ReadyFor = time.Minute
+	seen := map[string]bool{}
+	for i := range 20 {
+		host := auth.User{Login: fmt.Sprintf("host%d@x", i), Name: "Host"}
+		id, _ := h.Create(host, "", DefaultSettings())
+		_ = h.Join(id, raissa)
+		if err := h.Start(id, host); err != nil {
+			t.Fatal(err)
+		}
+		h.mu.Lock()
+		word := h.rooms[id].turn.Word
+		h.mu.Unlock()
+		if seen[word] {
+			t.Fatalf("%q dealt in two rooms", word)
+		}
+		seen[word] = true
 	}
 }

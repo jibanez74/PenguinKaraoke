@@ -104,6 +104,25 @@ export async function mockApi(page: Page, { judge = true } = {}) {
   });
 }
 
+/** A busy leaderboard, so every part of the page is there to check. */
+export async function mockLeaderboard(page: Page) {
+  const standing = (id: number, name: string, wins: number, points: number) => ({ id, name, games: 14, wins, points, sung: 90, passed: 60 + points / 10, bestStreak: 5 });
+  const standings = [standing(1, "Raissa", 7, 168), standing(2, "José", 5, 151), standing(3, "Ana", 2, 88), standing(4, "Leo", 0, 61)];
+  const highlights = {
+    song: { song: "Garota de Ipanema", artist: "Tom Jobim", lang: "pt", times: 6 },
+    word: { word: "paraquedas", lang: "pt", points: 3, player: "Raissa" },
+    streak: { turns: 9, player: "Raissa", ended: Date.UTC(2026, 11, 19, 12) },
+    deck: { lang: "es", percent: 41 },
+  };
+  const recent = [
+    { id: 2, room: "Friday karaoke", ended: Date.UTC(2026, 11, 26, 12), winner: "Raissa", scores: [{ name: "Raissa", points: 15 }, { name: "José", points: 13 }] },
+    { id: 1, room: "Sunday rematch", ended: Date.UTC(2026, 11, 20, 12), winner: null, scores: [{ name: "José", points: 12 }, { name: "Raissa", points: 12 }] },
+  ];
+  await page.route("**/api/leaderboard?*", (r) =>
+    r.fulfill({ json: { month: { standings, highlights }, all: { standings: [...standings, standing(5, "Bea", 0, 39)], highlights }, recent } }),
+  );
+}
+
 export const test = base.extend({
   page: async ({ page }, use) => {
     watchErrors(page);

@@ -18,6 +18,7 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 - [Troubleshooting](#troubleshooting)
 - [Sign-in and security](#sign-in-and-security)
 - [Configuration](#configuration)
+- [Managing words](#managing-words)
 - [Updating and stopping](#updating-and-stopping)
 - [Install it on your phone](#install-it-on-your-phone)
 - [Development](#development)
@@ -30,7 +31,8 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 ## Features
 
 **The game**
-- 476 hand-sorted words in English, Spanish and Portuguese, worth 1, 2 or 3 points by difficulty, and drawn with weighting so easy words come up most.
+- Starts with 476 hand-sorted words in English, Spanish and Portuguese, worth 1, 2 or 3 points by difficulty, and drawn with weighting so easy words come up most. They live in a database, where you can [add more](#managing-words).
+- Words don't repeat from one game to the next until the others of the same language and value have come up.
 - Word decks can be one language or any mix, set for everyone or per player.
 - You can add your own words, and the AI judge rates how hard each one is.
 - An AI judge (GPT-6.3 Astra) hears the recording, checks that you sang, that the word is in the lyrics and that the song is real, names the song and announces its verdict in English, Spanish or Portuguese.
@@ -45,7 +47,7 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 **Four pages, easy to get around**
 - **Home** (`/`): what the game is, with one button for each way to play.
 - **Rooms** (`/rooms`): start a room or join one, live.
-- **Leaderboard** (`/leaderboard`): a podium, standings, highlights and recent games, for this month or all time. It shows sample numbers until finished games are saved (see the [roadmap](#roadmap)).
+- **Leaderboard** (`/leaderboard`): a podium, standings, highlights and recent games, for this month or all time, from every finished room game. Only signed-in players can see it.
 - **About** (`/about`): the rules for both ways to play, points, the judge, the host's settings and signing in.
 - A menu along the top on wider screens becomes a tab bar along the bottom on phones, in reach of a thumb. The game screens leave it out, so nothing covers the controls.
 
@@ -63,7 +65,7 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 - Accessible to WCAG 2.2 AA: screen reader announcements, full keyboard play, contrast in both themes, reduced motion and high-contrast mode. Lighthouse scores 100 for accessibility.
 - Error pages (not found, sign-in, offline, crash) look like part of the game.
 - The API key stays on the server. Identity comes only from Tailscale Serve, over loopback.
-- Strict TypeScript and ESLint with the React Compiler, and Go with the standard library only, checked by golangci-lint. There are tests for the server, the rooms, accessibility, multiplayer and the installable app.
+- Strict TypeScript and ESLint with the React Compiler, and Go with one dependency (the SQLite driver), checked by golangci-lint. There are tests for the server, the rooms, accessibility, multiplayer and the installable app.
 
 ## How to play
 
@@ -107,7 +109,9 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 
 Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. When the server is asked to stop (Ctrl-C, or `docker compose down` or a restart), it stops taking new requests, gives those in progress, such as a judging, up to 25 seconds to finish, and closes the live updates so players' phones notice at once. Docker is allowed 30 seconds for this. The server allows 100 rooms at a time, and each person can host up to 5.
 
-Calls that cost OpenAI credits are limited per player: 6 judgings at once, then one every 10 seconds; 5 word ratings, then one every 20 seconds; 12 spoken verdicts, then one every 5 seconds. Players who aren't signed in share one allowance. A real game stays well under these. If a limit is hit, the game carries on: players decide that turn, new words count as 2 points, and the browser reads the verdict. Room turns allow one recording each, so they need no extra limit. The Leaderboard page shows sample numbers until finished games are saved, which is on the [roadmap](#roadmap).
+Calls that cost OpenAI credits are limited per player: 6 judgings at once, then one every 10 seconds; 5 word ratings, then one every 20 seconds; 12 spoken verdicts, then one every 5 seconds. Players who aren't signed in share one allowance. A real game stays well under these. If a limit is hit, the game carries on: players decide that turn, new words count as 2 points, and the browser reads the verdict. Room turns allow one recording each, so they need no extra limit.
+
+**What counts for the leaderboard:** every room game that ends with a winner, or that is ended early after at least one finished turn. Games abandoned by everyone don't count, and neither do one-device games, whose players aren't signed in. Players are recognized by their Tailscale login and shown by their Tailscale name. The page never shows logins.
 
 ## Get it running
 
@@ -299,11 +303,42 @@ Settings come from `.env` or the environment, and real environment variables win
 | `TS_AUTHKEY` | (none) | **Docker Compose only.** The Tailscale auth key for the first start. |
 | `TS_HOSTNAME` | `penguin-karaoke` | **Docker Compose only.** The machine name, and so the address: `https://<this>.<tailnet>.ts.net`. Set it before the first start. |
 | `ADDR` | `127.0.0.1:8080` | Where the server listens. Keep it on loopback behind Tailscale Serve. Compose sets it for you. |
+| `DB_PATH` | `data/karaoke.db` | The [database](#managing-words), made on the first start. Compose keeps it in `./data`. |
+| `GAME_UID` / `GAME_GID` | `1000` | **Docker Compose only.** The user the game runs as, which must own `./data`. Use the output of `id -u` and `id -g`. |
 | `STATIC_DIR` | (built in) | Serve the front end from this folder instead of the copy inside the binary, for example `web/dist` to try a new front-end build without recompiling Go. |
 | `DEV_USER` | (none) | **Development only.** The identity for requests that don't come through Serve, as `login` or `login\|Name`. |
 | `DEV_USER_HEADER` | `off` | **Development and tests only.** `on` lets an `X-Dev-User: login\|Name` header pick the identity. Never on a shared network. |
 
 With Docker Compose, the game container only receives the judge settings above (`OPENAI_*`, `JUDGE_*`, `TTS*`). `ADDR` is fixed, and the development settings are deliberately left out.
+
+## Managing words
+
+The words, which of them have been used, the players and the finished games are in one SQLite file, `data/karaoke.db`. There's no screen for editing words: open the file with `sqlite3` or a program like DB Browser for SQLite. The game sees changes at once, even while it's running.
+
+```sh
+sqlite3 data/karaoke.db
+```
+
+```sql
+-- Add words. lang is en, es or pt; points is 1 (easy), 2 or 3 (hard).
+INSERT INTO words (word, lang, points) VALUES ('parachute', 'en', 3), ('mofongo', 'es', 3);
+
+-- Change what a word is worth, or remove it. Past games keep their own copy.
+UPDATE words SET points = 2 WHERE lang = 'en' AND word = 'parachute';
+DELETE FROM words WHERE lang = 'en' AND word = 'parachute';
+
+-- How many words are left in each group, and how to make them all available again.
+SELECT lang, points, count(*) AS words, sum(used_at IS NULL) AS unused FROM words GROUP BY lang, points;
+UPDATE words SET used_at = NULL;
+```
+
+In DB Browser, choose **Write Changes** soon after an edit: until then the file is locked, which makes each new card up to a few seconds slower.
+
+**How words are used up:** a word dealt in a room is marked as used and isn't dealt in any room again until its whole group, the words of the same language and value, has been used. Then that group starts again. Before each game, a group with fewer than 5 unused words per player (or half the group, if that's less) starts again early. The one-device game gets the same words when it's online, and keeps its own list of used ones on the phone.
+
+**Changing the database's structure:** there are no migrations. Edit `internal/store/schema.sql`, raise `schemaVersion` in `store.go`, stop the game and run `make db-reset`. It saves your words to `web/src/data/decks.json`, the list a new database starts with, and renames the old file. The next start makes a new database with every word available. The stats start again, but the old file still has them.
+
+**Backups:** stop the game and copy `data/karaoke.db`, or run `sqlite3 data/karaoke.db ".backup backup.db"` while it runs. The file holds players' logins, so Git and Docker ignore it.
 
 ## Updating and stopping
 
@@ -315,11 +350,11 @@ make docker-up        # Option A: rebuilds the image and restarts the game
 make run              # Option B: rebuilds and starts the binary (stop the old one first)
 ```
 
-Rooms in progress are lost on a restart, so update between games. Players' phones notice the new version and show an **Update now** bar. Nothing reloads in the middle of a song.
+Rooms in progress are lost on a restart, so update between games. The words and the stats are kept. If an update changes the database's structure, the game stops at the start and tells you to run `make db-reset`. Players' phones notice the new version and show an **Update now** bar. Nothing reloads in the middle of a song.
 
 **Stopping:**
 
-- Option A: `make docker-down` stops the game. The Tailscale login is kept, so `make docker-up` brings it back at the same address. To remove the machine for good, run `docker compose down -v`, which deletes the login volume too, then remove the machine in the admin console.
+- Option A: `make docker-down` stops the game. The Tailscale login is kept, so `make docker-up` brings it back at the same address. To remove the machine for good, run `docker compose down -v`, which deletes the login volume too, then remove the machine in the admin console. Neither touches the database in `./data`.
 - Option B: stop the game with Ctrl+C, and run `tailscale serve reset` to stop serving.
 
 ## Install it on your phone
@@ -365,6 +400,8 @@ A fresh clone compiles before the front end is built, thanks to a committed plac
 | `make lint` | ESLint only |
 | `make lint-go` | golangci-lint with `.golangci.yml`: dead code, duplication, unchecked errors and common Go mistakes. It needs golangci-lint v2 built with Go 1.27+ |
 | `make e2e` | The browser tests (see [Tests](#tests)) |
+| `make db-export-words` | Saves the database's words to `web/src/data/decks.json` (see [Managing words](#managing-words)) |
+| `make db-reset` | Exports the words, then sets the database aside so the next start makes a new one |
 | `make docker-up` / `make docker-down` / `make docker-logs` | Docker Compose: start (building as needed), stop, follow the logs |
 
 In `web/`, `npm run check` runs the type check, lint and compiler check, `npm test` runs the unit tests (`npm run test:watch` keeps them running), and `node scripts/make-images.mjs` redraws the social card and icons in `web/public/`.
@@ -375,12 +412,13 @@ There are three layers. Each checks something the others can't, so nothing is te
 
 **Go unit tests** (`make test-go`) run in-process against `httptest` servers on loopback, so real Tailscale headers work.
 
+- `internal/store`: dealing without repeats, the check before a game, saving games, the leaderboard's sums, and exporting and setting aside a database.
 - `internal/rooms`: the game engine (turns, timeouts, drops, the host deciding, per-player decks) and, separately, its HTTP API: status codes, who may do what, and the live event streams.
 - `cmd/server`: the whole server as players see it: sign-in, security headers, the judge, rating and speech endpoints, health and the health check, the built front end and its cache rules, compression and `.env` loading.
 - `internal/judge`: exactly what is sent to OpenAI and how replies and errors are read.
 - `internal/auth`, `internal/errorpage`, `internal/httpx`, `internal/strutil`: one small test file each.
 
-Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI API (verdicts, word ratings, speech and errors) used by the judge, server and browser tests. `internal/testutil` builds the recording uploads.
+Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI API (verdicts, word ratings, speech and errors) used by the judge, server and browser tests. `internal/testutil` builds the recording uploads and a new database for each test.
 
 **Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router and which page each address shows, the shared sign-in check, the leaderboard ranking, the screen-reader announcer, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup, a fetch mock, a fake live-update stream and shared room data.
 
@@ -399,11 +437,12 @@ The browser tests and `make-images` need Chrome: set `CHROME_PATH` if Playwright
 
 ## How it's built
 
-### Server: Go, standard library only
+### Server: Go with one dependency
 
-One binary serves the app, the judge API and the multiplayer rooms. The built React app is compiled in with `go:embed` (`web/dist.go`), and so are the word decks and the server's own error pages. `STATIC_DIR` can point it at a folder instead.
+One binary serves the app, the judge API and the multiplayer rooms. The built React app is compiled in with `go:embed` (`web/dist.go`), and so are the words a new database starts with and the server's own error pages. `STATIC_DIR` can point it at a folder instead.
 
 - **Rooms** (`internal/rooms`) are an in-memory hub guarded by one mutex. The server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room.
+- **The database** (`internal/store`) is SQLite through [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite), which is pure Go, so the server is still one file with nothing to install. `schema.sql` describes every table. A finished game is saved in one transaction, in the background, and tried again if the file is locked. Rooms in progress stay in memory.
 - **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect by themselves, and act with small JSON requests.
 - **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. Text-to-speech goes through the server, so the API key never reaches the browser.
 - **Shared helpers:** `internal/httpx` holds the JSON answers and errors and reads request bodies and recordings for every handler. `internal/strutil` shortens text without splitting accented letters.
@@ -502,18 +541,19 @@ On a private Tailscale network, search engines can't reach the site. These tags 
 ```
 cmd/server/           Go HTTP server: routes, static files, health check (+ tests)
 internal/auth/        Tailscale identity (+ tests)
-internal/rooms/       Multiplayer rooms: hub, turns, dealer, HTTP + live events (+ tests)
+internal/rooms/       Multiplayer rooms: hub, turns, HTTP + live events (+ tests)
+internal/store/       The SQLite database: words, players, finished games, leaderboard (+ tests); schema.sql has the tables
 internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
 internal/errorpage/   The server's own error pages (500, 503, 404) and crash recovery (+ tests)
 internal/httpx/       Shared HTTP helpers: JSON answers and errors, reading JSON bodies and recordings (+ tests)
 internal/strutil/     Shortening text without splitting accented letters (+ tests)
 internal/openaitest/  A fake OpenAI API for tests; fakeopenai/ runs it for the browser tests
 internal/testutil/    Shared Go test helpers
-web/decks.go          Lets the Go server read the shared word decks
+web/decks.go          Lets the Go server read decks.json
 web/dist.go           Compiles the built front end into the server binary
 web/dist/.keep        Placeholder so a fresh clone compiles before the front end is built
-web/src/data/         Word decks (shared by browser and server)
-web/src/pages/        Home, About and Leaderboard pages; leaderboard-data.ts holds the sample numbers
+web/src/data/         decks.json: the words a new database starts with, and the browser's until it has seen the server's
+web/src/pages/        Home, About and Leaderboard pages; leaderboard-data.ts fetches the numbers
 web/src/multi/        Rooms page and room screens
 web/src/components/Page.tsx  The layout every page shares: header, menu, title, panels
 web/src/Root.tsx      Routes: / home, /rooms, /leaderboard, /about, /room/<id>, /local one-device game, anything else not found
@@ -535,6 +575,7 @@ web/src/**/*.test.*   Front-end unit tests (Vitest); web/src/test/ has their sha
 web/e2e/              Browser tests (Playwright): specs, shared fixtures, and the servers they start
 web/public/           Icons, social card, manifest
 prototype/            The original single-file version (no judge, opens in any browser)
+data/                 The database (ignored by Git)
 Dockerfile            The image: Node and Go build stages, then the binary on distroless
 compose.yaml          The game plus a Tailscale container (Serve, HTTPS, sign-in)
 .dockerignore         Keeps secrets, Git history and build output out of the image
@@ -555,7 +596,6 @@ Audio counts as roughly 1,200 input tokens per minute. With the instructions and
 Planned but not built yet:
 
 - **Logging:** request and error logs worth reading, for spotting problems on the server.
-- **SQLite:** real numbers for the Leaderboard page (today it shows sample numbers from `web/src/pages/leaderboard-data.ts`), and the word decks moved into a database you can edit.
 - **Cheaper judging:** local Whisper (whisper.cpp) to turn the singing into text, judged with a ChatGPT subscription instead of per-call API pricing, and Piper for the judge's voice. The current API judge stays as a backup setting.
 - **The official OpenAI Go SDK** (`github.com/openai/openai-go`) instead of raw HTTP calls.
 
