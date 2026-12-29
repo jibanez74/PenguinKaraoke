@@ -91,19 +91,36 @@ func command(name string, out io.Writer) int {
 		if words, err = store.ExportWords(dbPath()); err == nil {
 			_, err = out.Write(words)
 		}
-	case "retire-db": // make db-reset
-		var old string
-		if old, err = store.Retire(dbPath(), time.Now()); err == nil {
-			_, err = fmt.Fprintf(out, "The old database is now %s. The next start makes a new one.\n", old)
-		}
+	case "reset-db": // make db-reset
+		err = resetDB(out)
 	default:
-		err = fmt.Errorf("unknown command %q: use healthcheck, export-words or retire-db", name)
+		err = fmt.Errorf("unknown command %q: use healthcheck, export-words or reset-db", name)
 	}
 	if err != nil {
 		log.Print(err)
 		return 1
 	}
 	return 0
+}
+
+func resetDB(out io.Writer) error {
+	old, err := store.Reset(dbPath(), time.Now())
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "%s is a new database with the same words. The old one, with the stats, is now %s.\n", dbPath(), old); err != nil {
+		return err
+	}
+	words, err := store.ExportWords(dbPath())
+	if err != nil {
+		return err
+	}
+	missing, err := store.NotIn(web.DecksJSON, words)
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "In decks.json but not in your database, so add any you want: %s.\n", strings.Join(missing, ", "))
+	return err
 }
 
 func main() {

@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,6 +27,8 @@ const schemaVersion = 1
 // Store is the open database. It's safe for concurrent use.
 type Store struct {
 	db *sql.DB
+	// deal is the same database, but gives up on a lock quickly: every room waits while a card is dealt.
+	deal *sql.DB
 	// dealing makes choosing a word and marking it used one step.
 	dealing sync.Mutex
 }
@@ -41,7 +44,7 @@ func Open(path string, decksJSON []byte) (*Store, error) {
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	_ = f.Close()
-	db, err := connect(path)
+	db, err := connect(path, time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -49,13 +52,18 @@ func Open(path string, decksJSON []byte) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	deal, err := connect(path, 100*time.Millisecond)
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &Store{db: db, deal: deal}, nil
 }
 
-// connect waits up to a second for a lock, such as an unsaved edit in another program.
-func connect(path string) (*sql.DB, error) {
+// connect waits up to wait for a lock, such as an unsaved edit in another program.
+func connect(path string, wait time.Duration) (*sql.DB, error) {
 	pragmas := url.Values{
-		"_pragma": {"busy_timeout(1000)", "journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(1)"},
+		"_pragma": {fmt.Sprintf("busy_timeout(%d)", wait.Milliseconds()), "journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(1)"},
 		"_txlock": {"immediate"},
 	}
 	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?"+pragmas.Encode())
@@ -74,7 +82,7 @@ func prepare(db *sql.DB, path string, decksJSON []byte) error {
 		}
 		if tables > 0 {
 			if version != schemaVersion {
-				return fmt.Errorf("%s has schema version %d and this server needs %d: stop the game and run `make db-reset`, which keeps the words but starts the stats again", path, version, schemaVersion)
+				return fmt.Errorf("%s has schema version %d and this server needs %d: stop the game and run `make db-reset`, which keeps the words and starts the stats again", path, version, schemaVersion)
 			}
 			return nil
 		}
@@ -105,13 +113,13 @@ func inTx(db *sql.DB, fn func(*sql.Tx) error) error {
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.deal.Close(), s.db.Close()) }
 
 func openExisting(path string) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("database: %w", err)
 	}
-	return connect(path)
+	return connect(path, time.Second)
 }
 
 // ExportWords reads the words from a database, whatever its schema version, in the format of decks.json.
@@ -128,9 +136,38 @@ func ExportWords(path string) ([]byte, error) {
 	return decks.encode()
 }
 
-// Retire renames a database out of the way, so the next start makes a new one, and returns its new name.
-// It fails while the game, or anything else, has the database open.
-func Retire(path string, now time.Time) (string, error) {
+// Reset puts a new database, with the same words, in the place of the one at path. It returns the old
+// one's new name. It fails while the game, or anything else, has the database open.
+func Reset(path string, now time.Time) (string, error) {
+	words, err := ExportWords(path)
+	if err != nil {
+		return "", err
+	}
+	// Made beside the old one first, so a failure changes nothing.
+	fresh := path + ".new"
+	if err := os.Remove(fresh); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("database: %w", err)
+	}
+	defer func() { _ = os.Remove(fresh) }() // already gone if all went well
+	s, err := Open(fresh, words)
+	if err != nil {
+		return "", err
+	}
+	if err := s.Close(); err != nil {
+		return "", fmt.Errorf("database: %w", err)
+	}
+	old, err := retire(path, now)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(fresh, path); err != nil {
+		return "", fmt.Errorf("the old database is now %s, but the new one couldn't take its place: %w", old, err)
+	}
+	return old, nil
+}
+
+// retire renames a database that nothing has open, and returns its new name.
+func retire(path string, now time.Time) (string, error) {
 	db, err := openExisting(path)
 	if err != nil {
 		return "", err

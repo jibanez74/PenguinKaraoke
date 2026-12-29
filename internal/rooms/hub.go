@@ -603,23 +603,28 @@ func (h *Hub) save(r *room, early bool) {
 	h.saving.Go(func() { h.saveGame(g) })
 }
 
-// saveGame tries for a while, in case someone editing the database has it locked.
+// saveGame tries until it works, in case someone editing the database has it locked, or the server stops.
 func (h *Hub) saveGame(g store.Game) {
-	const tries = 20
-	for try := 1; ; try++ {
+	for pause := h.SaveRetry; ; pause = min(2*pause, time.Minute) {
+		// Checked before trying, so there's always one try after the server starts to stop.
+		last := false
+		select {
+		case <-h.closing:
+			last = true
+		default:
+		}
 		err := h.store.SaveGame(g)
 		if err == nil {
 			return
 		}
-		if try == tries {
+		if last {
 			log.Printf("the game in %q was not saved: %v", g.Room, err)
 			return
 		}
-		log.Printf("saving the game in %q, try %d of %d: %v", g.Room, try, tries, err)
+		log.Printf("the game in %q isn't saved yet: %v", g.Room, err)
 		select {
-		case <-time.After(h.SaveRetry):
+		case <-time.After(pause):
 		case <-h.closing:
-			try = tries - 1 // the server is stopping: one last try
 		}
 	}
 }
@@ -645,6 +650,12 @@ func (h *Hub) advance(r *room) {
 			h.save(r, false)
 			return
 		}
+	}
+	// Nobody is there: more turns would only use up words that no one sees.
+	if len(r.subs) == 0 && h.now().Sub(r.idleSince) >= h.HostGrace {
+		r.phase, r.winner, r.turn = Finished, r.leader(), nil
+		h.save(r, true)
+		return
 	}
 	h.beginTurn(r)
 }

@@ -111,7 +111,7 @@ Rooms live in memory: restarting the server clears them, and rooms nobody has lo
 
 Calls that cost OpenAI credits are limited per player: 6 judgings at once, then one every 10 seconds; 5 word ratings, then one every 20 seconds; 12 spoken verdicts, then one every 5 seconds. Players who aren't signed in share one allowance. A real game stays well under these. If a limit is hit, the game carries on: players decide that turn, new words count as 2 points, and the browser reads the verdict. Room turns allow one recording each, so they need no extra limit.
 
-**What counts for the leaderboard:** every room game that ends with a winner, or that is ended early after at least one finished turn. Games abandoned by everyone don't count, and neither do one-device games, whose players aren't signed in. Players are recognized by their Tailscale login and shown by their Tailscale name. The page never shows logins.
+**What counts for the leaderboard:** every room game that ends with a winner, or that is ended early after at least one finished turn. If everyone leaves, the game ends by itself after the turn in progress. One-device games don't count, because their players aren't signed in. Players are recognized by their Tailscale login and shown by their Tailscale name. The page never shows logins.
 
 ## Get it running
 
@@ -198,7 +198,7 @@ This runs the game as one program on your computer, with Tailscale Serve (instal
    make run
    ```
 
-   This builds the React app, compiles it into the Go server as `bin/penguin-karaoke` (about 14 MB) and starts it on `127.0.0.1:8080`. It only listens on your own computer, so nothing else on your network can reach it directly.
+   This builds the React app, compiles it into the Go server as `bin/penguin-karaoke` (about 22 MB) and starts it on `127.0.0.1:8080`. It only listens on your own computer, so nothing else on your network can reach it directly.
 4. **Put it on your tailnet with HTTPS.** In a second terminal:
 
    ```sh
@@ -332,11 +332,19 @@ SELECT lang, points, count(*) AS words, sum(used_at IS NULL) AS unused FROM word
 UPDATE words SET used_at = NULL;
 ```
 
-In DB Browser, choose **Write Changes** soon after an edit: until then the file is locked, which makes each new card up to a few seconds slower.
+```sql
+-- Delete a game, such as a test one, with its scores and turns. The first line matters.
+PRAGMA foreign_keys = ON;
+DELETE FROM games WHERE id = 12;
+```
+
+In DB Browser, choose **Write Changes** soon after an edit. Until then the file is locked: games go on, but the words they deal aren't marked as used, a new game may not start, and finished games wait to be saved. Stopping the server while the file is locked loses the games that are waiting.
 
 **How words are used up:** a word dealt in a room is marked as used and isn't dealt in any room again until its whole group, the words of the same language and value, has been used. Then that group starts again. Before each game, a group with fewer than 5 unused words per player (or half the group, if that's less) starts again early. The one-device game gets the same words when it's online, and keeps its own list of used ones on the phone.
 
-**Changing the database's structure:** there are no migrations. Edit `internal/store/schema.sql`, raise `schemaVersion` in `store.go`, stop the game and run `make db-reset`. It saves your words to `web/src/data/decks.json`, the list a new database starts with, and renames the old file. The next start makes a new database with every word available. The stats start again, but the old file still has them.
+**Changing the database's structure:** there are no migrations. Edit `internal/store/schema.sql`, raise `schemaVersion` in `store.go`, stop the game and run `make db-reset`. It makes a new database with your words, all of them available, and renames the old file. The stats start again, but the old file still has them. Your database's words are the ones that count: if `web/src/data/decks.json` has words yours doesn't, the command lists them for you to add.
+
+**Sharing your words:** `make db-export-words` replaces `web/src/data/decks.json`, the list a first-time install starts with, with the words in your database. Look at `git diff` before committing it: words that were only in the file are gone.
 
 **Backups:** stop the game and copy `data/karaoke.db`, or run `sqlite3 data/karaoke.db ".backup backup.db"` while it runs. The file holds players' logins, so Git and Docker ignore it.
 
@@ -350,7 +358,7 @@ make docker-up        # Option A: rebuilds the image and restarts the game
 make run              # Option B: rebuilds and starts the binary (stop the old one first)
 ```
 
-Rooms in progress are lost on a restart, so update between games. The words and the stats are kept. If an update changes the database's structure, the game stops at the start and tells you to run `make db-reset`. Players' phones notice the new version and show an **Update now** bar. Nothing reloads in the middle of a song.
+Rooms in progress are lost on a restart, so update between games. The words and the stats are kept. If an update changes the database's structure, the game won't start, and its log (`make docker-logs`) says to run `make db-reset`. Stop the game first (`make docker-down`), then reset and start it again. Players' phones notice the new version and show an **Update now** bar. Nothing reloads in the middle of a song.
 
 **Stopping:**
 
@@ -401,7 +409,7 @@ A fresh clone compiles before the front end is built, thanks to a committed plac
 | `make lint-go` | golangci-lint with `.golangci.yml`: dead code, duplication, unchecked errors and common Go mistakes. It needs golangci-lint v2 built with Go 1.27+ |
 | `make e2e` | The browser tests (see [Tests](#tests)) |
 | `make db-export-words` | Saves the database's words to `web/src/data/decks.json` (see [Managing words](#managing-words)) |
-| `make db-reset` | Exports the words, then sets the database aside so the next start makes a new one |
+| `make db-reset` | Makes a new database with the same words, and keeps the old one under another name |
 | `make docker-up` / `make docker-down` / `make docker-logs` | Docker Compose: start (building as needed), stop, follow the logs |
 
 In `web/`, `npm run check` runs the type check, lint and compiler check, `npm test` runs the unit tests (`npm run test:watch` keeps them running), and `node scripts/make-images.mjs` redraws the social card and icons in `web/public/`.
@@ -412,7 +420,7 @@ There are three layers. Each checks something the others can't, so nothing is te
 
 **Go unit tests** (`make test-go`) run in-process against `httptest` servers on loopback, so real Tailscale headers work.
 
-- `internal/store`: dealing without repeats, the check before a game, saving games, the leaderboard's sums, and exporting and setting aside a database.
+- `internal/store`: dealing without repeats, the check before a game, saving games, the leaderboard's sums, and exporting and resetting a database.
 - `internal/rooms`: the game engine (turns, timeouts, drops, the host deciding, per-player decks) and, separately, its HTTP API: status codes, who may do what, and the live event streams.
 - `cmd/server`: the whole server as players see it: sign-in, security headers, the judge, rating and speech endpoints, health and the health check, the built front end and its cache rules, compression and `.env` loading.
 - `internal/judge`: exactly what is sent to OpenAI and how replies and errors are read.
@@ -442,7 +450,7 @@ The browser tests and `make-images` need Chrome: set `CHROME_PATH` if Playwright
 One binary serves the app, the judge API and the multiplayer rooms. The built React app is compiled in with `go:embed` (`web/dist.go`), and so are the words a new database starts with and the server's own error pages. `STATIC_DIR` can point it at a folder instead.
 
 - **Rooms** (`internal/rooms`) are an in-memory hub guarded by one mutex. The server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room.
-- **The database** (`internal/store`) is SQLite through [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite), which is pure Go, so the server is still one file with nothing to install. `schema.sql` describes every table. A finished game is saved in one transaction, in the background, and tried again if the file is locked. Rooms in progress stay in memory.
+- **The database** (`internal/store`) is SQLite through [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite), which is pure Go, so the server is still one file with nothing to install. `schema.sql` describes every table. A finished game is saved in one transaction, in the background, and tried again until it works if the file is locked. Rooms in progress stay in memory.
 - **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect by themselves, and act with small JSON requests.
 - **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. Text-to-speech goes through the server, so the API key never reaches the browser.
 - **Shared helpers:** `internal/httpx` holds the JSON answers and errors and reads request bodies and recordings for every handler. `internal/strutil` shortens text without splitting accented letters.

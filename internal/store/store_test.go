@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,27 +115,81 @@ func TestExportMatchesDecksJSON(t *testing.T) {
 	}
 }
 
-func TestRetire(t *testing.T) {
+func TestReset(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "karaoke.db")
 	s := open(t, path, small)
 	s.must(t, "INSERT INTO words (word, lang, points) VALUES ('mofongo', 'es', 3)")
+	s.must(t, "DELETE FROM words WHERE word = 'gold'")
+	s.must(t, "UPDATE words SET used_at = 1")
+	if err := s.SaveGame(game(day(1), "", []GamePlayer{scored(jose, 0)})); err != nil {
+		t.Fatal(err)
+	}
+	s.must(t, "PRAGMA user_version = 99") // from another version of the server
 	now := time.Date(2026, 12, 29, 20, 15, 0, 0, time.Local)
-	if _, err := Retire(path, now); err == nil || !strings.Contains(err.Error(), "in use") {
-		t.Fatalf("retired a database the game has open: %v", err)
+	if _, err := Reset(path, now); err == nil || !strings.Contains(err.Error(), "in use") {
+		t.Fatalf("reset a database the game has open: %v", err)
+	}
+	if n := s.count(t, "SELECT count(*) FROM games"); n != 1 {
+		t.Fatal("a refused reset must change nothing")
 	}
 	_ = s.Close()
-	old, err := Retire(path, now)
+	before, _ := ExportWords(path)
+	old, err := Reset(path, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if filepath.Base(old) != "karaoke-20261229-201500.db" {
 		t.Errorf("renamed to %s", old)
 	}
-	if words, _ := ExportWords(old); !bytes.Contains(words, []byte("mofongo")) {
-		t.Error("the last changes didn't move with the file")
+	if words, _ := ExportWords(old); !bytes.Equal(words, before) {
+		t.Error("the old database lost its words")
 	}
-	if left, _ := filepath.Glob(path + "*"); len(left) != 0 {
+	// Whatever words the server was built with, the new database has the ones edited by hand.
+	s = open(t, path, small)
+	if words, _ := ExportWords(path); !bytes.Equal(words, before) || !bytes.Contains(words, []byte("mofongo")) {
+		t.Errorf("the words changed: %s", words)
+	}
+	if n := s.count(t, "SELECT (SELECT count(*) FROM games) + (SELECT count(*) FROM words WHERE used_at IS NOT NULL)"); n != 0 {
+		t.Error("a new database has no games and no used words")
+	}
+	_ = s.Close()
+	if left, _ := filepath.Glob(path + "?*"); len(left) != 0 {
 		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestNotIn(t *testing.T) {
+	got, err := NotIn([]byte(`{"en": {"1": ["sun", "Love"], "3": ["ox"]}, "es": {"1": ["sun"]}}`), []byte(`{"en": {"2": ["love", "sun"]}}`))
+	if err != nil || strings.Join(got, ", ") != "ox (en), sun (es)" {
+		t.Errorf("%q, %v", got, err)
+	}
+}
+
+func TestADeletedGameNeverMixesWithTheNext(t *testing.T) {
+	s := newStore(t, small)
+	if err := s.SaveGame(game(day(1), "", []GamePlayer{scored(jose, 2), scored(ana, 1)}, "jose:pass:love:en:1:")); err != nil {
+		t.Fatal(err)
+	}
+	// The sqlite3 shell leaves foreign keys off, so scores and turns stay behind.
+	conn, err := s.db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"PRAGMA foreign_keys = 0", "DELETE FROM games", "DELETE FROM players WHERE name = 'Ana'", "PRAGMA foreign_keys = 1"} {
+		if _, err := conn.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = conn.Close()
+	if err := s.SaveGame(game(day(2), "", []GamePlayer{scored(jose, 0), scored(raissa, 5)}, "raissa:pass:sun:en:1:")); err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.Leaderboard(day(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Recent) != 1 || len(b.Recent[0].Scores) != 2 || b.All.Standings[0].Points != 0 || b.All.Standings[1].Games != 1 {
+		t.Errorf("the deleted game is still in there: %+v", b)
 	}
 }
 
@@ -223,7 +278,14 @@ func TestAWordAddedByHandIsDealtWithoutARestart(t *testing.T) {
 }
 
 func TestPrepareWords(t *testing.T) {
-	s := newStore(t, string(web.DecksJSON))
+	deck := map[string][]string{}
+	for points, n := range map[string]int{"1": 60, "2": 74, "3": 45} {
+		for i := range n {
+			deck[points] = append(deck[points], fmt.Sprintf("w%s-%d", points, i))
+		}
+	}
+	decks, _ := json.Marshal(Decks{"en": deck, "es": deck, "pt": deck})
+	s := newStore(t, string(decks))
 	unused := func(lang string, points int) int {
 		return s.count(t, "SELECT count(*) FROM words WHERE lang = ? AND points = ? AND used_at IS NULL", lang, points)
 	}
@@ -282,9 +344,13 @@ func TestPlayGoesOnWhileSomeoneEditsTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	dealt := map[int64]bool{}
+	start := time.Now()
 	first := draw(t, s, []string{"en"}, dealt, 0)
 	if second := draw(t, s, []string{"en"}, dealt, 0); second.ID == first.ID {
 		t.Error("the game repeated its own word")
+	}
+	if took := time.Since(start); took > 900*time.Millisecond {
+		t.Errorf("two cards took %v, while every room waits", took)
 	}
 	if err := s.SaveGame(Game{Host: jose.Login, Players: []GamePlayer{{User: jose}}}); err == nil {
 		t.Error("saving must report the lock, so it can be tried again")
@@ -365,6 +431,11 @@ func TestLeaderboard(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	for _, standings := range [][]Standing{b.Month.Standings, b.All.Standings} {
+		for i := range standings {
+			standings[i].ID = 0 // which number each player got doesn't matter
+		}
+	}
 	want := func(what string, got, want any) {
 		t.Helper()
 		g, _ := json.Marshal(got)
@@ -374,12 +445,12 @@ func TestLeaderboard(t *testing.T) {
 		}
 	}
 	want("this month", b.Month.Standings, []Standing{
-		{ID: 1, Name: "Jose I.", Picture: jose.Picture, Games: 2, Wins: 1, Points: 4, Sung: 4, Passed: 3, BestStreak: 2},
-		{ID: 3, Name: "Ana", Games: 2, Points: 1, Sung: 2, Passed: 1, BestStreak: 1},
+		{Name: "Jose I.", Picture: jose.Picture, Games: 2, Wins: 1, Points: 4, Sung: 4, Passed: 3, BestStreak: 2},
+		{Name: "Ana", Games: 2, Points: 1, Sung: 2, Passed: 1, BestStreak: 1},
 	})
 	want("all time", b.All.Standings[:2], []Standing{
-		{ID: 1, Name: "Jose I.", Picture: jose.Picture, Games: 3, Wins: 1, Points: 5, Sung: 6, Passed: 5, BestStreak: 4},
-		{ID: 2, Name: "Raissa", Games: 1, Wins: 1, Points: 6, Sung: 2, Passed: 2, BestStreak: 2},
+		{Name: "Jose I.", Picture: jose.Picture, Games: 3, Wins: 1, Points: 5, Sung: 6, Passed: 5, BestStreak: 4},
+		{Name: "Raissa", Games: 1, Wins: 1, Points: 6, Sung: 2, Passed: 2, BestStreak: 2},
 	})
 	want("month highlights", b.Month.Highlights, Highlights{
 		Song:   &TopSong{Song: "Baby", Lang: "en", Times: 1},

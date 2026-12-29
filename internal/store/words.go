@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -88,6 +89,35 @@ func (d Decks) encode() ([]byte, error) {
 	return b.Bytes(), err
 }
 
+// NotIn lists the words of one set of decks that another doesn't have, like "sun (en)".
+func NotIn(all, some []byte) ([]string, error) {
+	var a, b Decks
+	if err := errors.Join(json.Unmarshal(all, &a), json.Unmarshal(some, &b)); err != nil {
+		return nil, fmt.Errorf("decks: %w", err)
+	}
+	key := func(lang, word string) string { return lang + ":" + strings.ToLower(word) }
+	have := map[string]bool{}
+	for lang, deck := range b {
+		for _, words := range deck {
+			for _, w := range words {
+				have[key(lang, w)] = true
+			}
+		}
+	}
+	var missing []string
+	for lang, deck := range a {
+		for _, words := range deck {
+			for _, w := range words {
+				if !have[key(lang, w)] {
+					missing = append(missing, w+" ("+lang+")")
+				}
+			}
+		}
+	}
+	slices.Sort(missing)
+	return missing, nil
+}
+
 // Decks returns every word.
 func (s *Store) Decks() (Decks, error) { return readDecks(s.db) }
 
@@ -114,7 +144,7 @@ type groupSize struct{ total, unused int }
 // groups counts the words in each group, leaving out the word with the ID except.
 func (s *Store) groups(except int64) (map[group]groupSize, error) {
 	out := map[group]groupSize{}
-	err := each(s.db, func(scan func(...any) error) error {
+	err := each(s.deal, func(scan func(...any) error) error {
 		var g group
 		var n groupSize
 		if err := scan(&g.lang, &g.points, &n.total, &n.unused); err != nil {
@@ -127,7 +157,7 @@ func (s *Store) groups(except int64) (map[group]groupSize, error) {
 }
 
 func (s *Store) makeAvailable(g group) error {
-	if _, err := s.db.Exec("UPDATE words SET used_at = NULL WHERE lang = ? AND points = ? AND used_at IS NOT NULL", g.lang, g.points); err != nil {
+	if _, err := s.deal.Exec("UPDATE words SET used_at = NULL WHERE lang = ? AND points = ? AND used_at IS NOT NULL", g.lang, g.points); err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
 	return nil
@@ -183,7 +213,7 @@ func (s *Store) DrawWord(langs []string, dealt map[int64]bool, except int64) (Ca
 		return Card{}, ErrNoWords
 	}
 	var all, unused []Card
-	err = each(s.db, func(scan func(...any) error) error {
+	err = each(s.deal, func(scan func(...any) error) error {
 		c := Card{Lang: g.lang, Points: g.points}
 		var used bool
 		if err := scan(&c.ID, &c.Word, &used); err != nil {
@@ -217,7 +247,7 @@ func (s *Store) DrawWord(langs []string, dealt map[int64]bool, except int64) (Ca
 	}
 	c := left[rand.IntN(len(left))]
 	dealt[c.ID] = true
-	if _, err := s.db.Exec("UPDATE words SET used_at = ? WHERE id = ?", time.Now().UnixMilli(), c.ID); err != nil {
+	if _, err := s.deal.Exec("UPDATE words SET used_at = ? WHERE id = ?", time.Now().UnixMilli(), c.ID); err != nil {
 		log.Printf("words: %q wasn't marked as used: %v", c.Word, err)
 	}
 	return c, nil

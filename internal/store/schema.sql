@@ -1,5 +1,6 @@
 -- The whole database. There are no migrations: after changing this file, raise schemaVersion
--- in store.go and run `make db-reset`, which keeps the words and starts a new database.
+-- in store.go and run `make db-reset`, which moves the words to a new database.
+-- AUTOINCREMENT: the ID of a player or game deleted by hand is never given to a new one.
 -- Every time is in milliseconds since 1970: datetime(used_at / 1000, 'unixepoch') reads one.
 
 -- Edit this table by hand; the game sees changes at once. To add a word:
@@ -16,7 +17,7 @@ CREATE INDEX words_to_deal ON words (lang, points, used_at);
 
 -- Everyone who has finished a game in a room, as Tailscale last described them.
 CREATE TABLE players (
-  id         INTEGER PRIMARY KEY,
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
   login      TEXT    NOT NULL UNIQUE,
   name       TEXT    NOT NULL,
   picture    TEXT    NOT NULL DEFAULT '',
@@ -25,7 +26,7 @@ CREATE TABLE players (
 ) STRICT;
 
 CREATE TABLE games (
-  id          INTEGER PRIMARY KEY,
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
   room        TEXT    NOT NULL,
   host_id     INTEGER NOT NULL REFERENCES players (id),
   winner_id   INTEGER REFERENCES players (id), -- NULL: nobody won, or a tie

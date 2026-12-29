@@ -2,9 +2,11 @@ package rooms
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 	"github.com/jibanez74/PenguinKaraoke/internal/store"
 	"github.com/jibanez74/PenguinKaraoke/internal/testutil"
+	"github.com/jibanez74/PenguinKaraoke/web"
 )
 
 type fakeJudge struct {
@@ -589,6 +592,7 @@ func board(t *testing.T, h *Hub) store.Board {
 
 func TestAWonGameIsSavedOnce(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{available: true, pass: true}, Settings{Langs: []string{"en"}, Secs: 30, Target: 10, JudgeLang: "en"})
+	count := withWords(t, h, string(web.DecksJSON))
 	for _, u := range []auth.User{jose, raissa} {
 		_, stop, _ := h.Watch(id, u)
 		defer stop()
@@ -623,6 +627,15 @@ func TestAWonGameIsSavedOnce(t *testing.T) {
 	}
 	if sung != len(v.Rounds) || b.Highlights.Song == nil || b.Highlights.Song.Times != sung {
 		t.Errorf("%d turns saved of %d; %+v", sung, len(v.Rounds), b.Highlights.Song)
+	}
+	if count("SELECT count(*) FROM games WHERE NOT ended_early AND secs = 30 AND target = 10") != 1 {
+		t.Error("a won game isn't ended early, and keeps its settings")
+	}
+	if n := count("SELECT sum(decided_by = 'judge') FROM turns"); n != sung {
+		t.Errorf("the judge decided %d of %d turns", n, sung)
+	}
+	if count("SELECT sum(new_word) FROM turns") != 1 {
+		t.Error("one card was swapped")
 	}
 }
 
@@ -696,6 +709,132 @@ func TestWordProblems(t *testing.T) {
 	}
 	if v, _ := h.Room(id); v.Phase != Finished {
 		t.Errorf("the room must stay as it was: %s", v.Phase)
+	}
+}
+
+// withWords gives the hub a database with these words, and returns a way to count things in it.
+func withWords(t *testing.T, h *Hub, decks string) func(query string) int {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	st, err := store.Open(path, []byte(decks))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = errors.Join(db.Close(), st.Close()) })
+	h.store = st
+	return func(query string) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+}
+
+// playAndEnd plays a game where the host passes every turn, then ends it.
+func playAndEnd(t *testing.T, h *Hub, id string, turns int) {
+	t.Helper()
+	if err := h.Start(id, jose); err != nil {
+		t.Fatal(err)
+	}
+	for range turns {
+		v := waitFor(t, h, id, "singing", stage(StageSinging))
+		if err := h.Done(id, singerOf(v), v.Turn.N); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Decide(id, jose, v.Turn.N, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.End(id, jose); err != nil {
+		t.Fatal(err)
+	}
+	h.saving.Wait()
+}
+
+func TestPlayingAgainSavesOnlyTheNewTurns(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	count := withWords(t, h, string(web.DecksJSON))
+	h.Second = time.Second
+	playAndEnd(t, h, id, 2)
+	playAndEnd(t, h, id, 2)
+	if early, host := count("SELECT sum(ended_early) FROM games"), count("SELECT sum(decided_by = 'host') FROM turns"); early != 2 || host != 4 {
+		t.Errorf("%d games ended early, want 2; the host decided %d turns, want 4", early, host)
+	}
+	b := board(t, h)
+	if len(b.Standings) != 2 || b.Standings[0].Games != 2 || b.Standings[0].Sung+b.Standings[1].Sung != 4 {
+		t.Errorf("2 games of 2 turns: %+v", b.Standings)
+	}
+}
+
+func TestStartMakesSureThereAreEnoughWordsInEveryonesDecks(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings()) // English
+	h.ReadyFor = time.Minute
+	ten := `{"1": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]}`
+	count := withWords(t, h, `{"en": `+ten+`, "es": `+ten+`, "pt": `+ten+`}`)
+	_ = h.SetMyDecks(id, raissa, []string{"pt"})
+	for _, lang := range []string{"en", "es", "pt"} {
+		for range 9 {
+			if _, err := h.store.DrawWord([]string{lang}, map[int64]bool{}, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := h.Start(id, jose); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range map[string]int{"en": 9, "pt": 10, "es": 1} { // José has his first card; nobody has Spanish
+		if got := count("SELECT count(*) FROM words WHERE used_at IS NULL AND lang = '" + lang + "'"); got != want {
+			t.Errorf("%s: %d words available, want %d", lang, got, want)
+		}
+	}
+}
+
+func TestANewWordIsNeverTheOneBeingSwapped(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	h.ReadyFor = time.Minute
+	withWords(t, h, `{"en": {"1": ["a", "b"]}}`)
+	for range 12 {
+		_ = h.Start(id, jose)
+		h.mu.Lock()
+		first, wordID, n := h.rooms[id].turn.Word, h.rooms[id].turn.wordID, h.rooms[id].turn.N
+		h.rooms[id].dealt = map[int64]bool{} // as after the whole group has been dealt
+		h.mu.Unlock()
+		if _, err := h.store.DrawWord([]string{"en"}, map[int64]bool{}, wordID); err != nil { // another room has the other word
+			t.Fatal(err)
+		}
+		if err := h.NewWord(id, jose, n); err != nil {
+			t.Fatal(err)
+		}
+		h.mu.Lock()
+		second := h.rooms[id].turn.Word
+		h.mu.Unlock()
+		if second == first {
+			t.Fatalf("swapped %q for itself", first)
+		}
+		_ = h.End(id, jose)
+	}
+}
+
+func TestAGameEveryoneLeftEndsAndIsSaved(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
+	_, stop, _ := h.Watch(id, jose)
+	h.HostGrace = 50 * time.Millisecond
+	_ = h.Start(id, jose)
+	n := waitFor(t, h, id, "singing", stage(StageSinging)).Turn.N
+	_ = h.Submit(id, jose, n, []byte("x"), "audio/webm")
+	stop()
+	v := waitFor(t, h, id, "the game to end", func(v RoomView) bool { return v.Phase == Finished })
+	if v.Winner != jose.Login {
+		t.Errorf("the leader wins: %+v", v)
+	}
+	if b := board(t, h); len(b.Standings) != 2 || b.Standings[0].Passed != 1 {
+		t.Errorf("the turns that were played count: %+v", b.Standings)
 	}
 }
 

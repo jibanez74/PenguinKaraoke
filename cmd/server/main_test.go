@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -569,18 +570,24 @@ func TestCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code := command("retire-db", &out); code != 1 {
+	if code := command("reset-db", &out); code != 1 {
 		t.Error("retired a database in use")
 	}
 	_ = st.Close()
 	if code := command("export-words", &out); code != 0 || !strings.Contains(out.String(), "saudade") {
 		t.Errorf("export: exit %d, %.80q", code, out.String())
 	}
-	if code := command("retire-db", &out); code != 0 {
-		t.Errorf("retire: exit %d", code)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("still there: %v", err)
+	if _, err := db.Exec("DELETE FROM words WHERE word = 'saudade'"); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+	out.Reset()
+	if code := command("reset-db", &out); code != 0 || !strings.Contains(out.String(), "add any you want: saudade (pt).") {
+		t.Errorf("reset: exit %d, %s", code, out.String())
 	}
 	if code := command("sing", &out); code != 1 {
 		t.Error("unknown commands must fail, not start a second server")
