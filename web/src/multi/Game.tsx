@@ -74,14 +74,14 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const recKeyRef = useRef("");
   const sentRef = useRef(0);
   const goneRef = useRef(false); // the game ended, or the player left the page
-  const [recording, setRecording] = useState(false);
+  const [recordingTurn, setRecordingTurn] = useState(0); // a turn's number, so a missed ending can't carry over to the next
 
   async function stopAndSend(n: number) {
     if (sentRef.current === n) return;
     sentRef.current = n;
     const blob = await recorder.stop();
     recorder.release(); // mic off until your next turn
-    setRecording(false);
+    setRecordingTurn(0);
     if (!blob) return; // the server counts a miss if nothing arrives
     try {
       await sendRecording(room.id, n, blob);
@@ -104,12 +104,13 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
       });
     } else if (turn.stage === "singing" && recKeyRef.current !== key) {
       recKeyRef.current = key;
+      const { n } = turn;
       recorder.start().then(
         (started) => {
-          setRecording(started);
+          setRecordingTurn(started ? n : 0);
         },
         () => {
-          setRecording(false);
+          setRecordingTurn(0);
           onError("The microphone is blocked, so the judge can't hear you.");
         },
       );
@@ -251,7 +252,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
           pts={turn.points}
           secondsLeft={turn.stage === "singing" ? secondsLeft : null}
           timeFraction={turn.stage === "singing" && msLeft !== null ? msLeft / (room.settings.secs * 1000) : null}
-          recording={isSinger && recording && turn.stage === "singing" ? "on" : null}
+          recording={isSinger && recordingTurn === turn.n && turn.stage === "singing" ? "on" : null}
           stamp={stamp}
           result={turn.stage === "verdict" ? (turn.pass ? "pass" : "fail") : null}
           onBackClick={() => undefined}

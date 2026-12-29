@@ -113,3 +113,13 @@ it("says it's recording only when it is", async () => {
   await act(() => Promise.resolve());
   expect(screen.queryByText("Recording")).toBeNull();
 });
+
+it("doesn't say it's recording on your next turn before the mic is on again", async () => {
+  const { rerender } = render(game(room({})));
+  expect(await screen.findByText("Recording")).toBeDefined();
+  rerender(game(room({ n: 2, singer: raissa.login })));
+  vi.spyOn(recorder, "start").mockReturnValue(new Promise(() => undefined)); // the mic takes a while
+  rerender(game(room({ n: 3 })));
+  await act(() => Promise.resolve());
+  expect(screen.queryByText("Recording")).toBeNull();
+});
