@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json, mockFetch, offline } from "../test/fetch";
-import { ApiError, createRoom, decide, me, roomEvents, sendRecording, setMyDecks } from "./api";
+import { ApiError, createRoom, decide, me, roomEvents, roomGone, sendRecording, setMyDecks } from "./api";
 
 describe("me", () => {
   it("returns the signed-in user", async () => {
@@ -48,6 +48,12 @@ describe("room actions", () => {
     expect(((calls[1]?.init.body as FormData).get("audio") as File).name).toBe("turn.ogg");
     expect(roomEvents("abcd23")).toBe("/api/rooms/abcd23/events");
   });
+});
+
+it("roomGone gives up on a server that doesn't answer, so reconnecting can go on", async () => {
+  vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+  mockFetch(({ init }) => (init.signal?.aborted ? Promise.reject(new Error("timed out")) : json({}, 404)));
+  expect(await roomGone("abcd23")).toBe(false);
 });
 
 describe("sendRecording", () => {

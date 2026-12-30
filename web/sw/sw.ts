@@ -9,7 +9,7 @@ declare const __VERSION__: string;
 
 const PREFIX = "sing-the-word-";
 const CACHE = PREFIX + __VERSION__;
-/** "/" as the server fills it in (with its address), not the raw index.html. */
+/** "/" as the server fills it in (with its address), not the raw index.html. Saved only at install, with the files it loads. */
 const SHELL = "/";
 const PAGE_TIMEOUT_MS = 5000;
 const precached = new Set(__PRECACHE__);
@@ -47,16 +47,13 @@ async function page(request: Request): Promise<Response> {
   try {
     const res = await withTimeout(fetch(request), PAGE_TIMEOUT_MS);
     // Tailscale answers 502 for a game server that isn't running.
-    if (res.status >= 500) throw new Error(`the server answered ${String(res.status)}`);
-    if (res.ok && new URL(request.url).pathname === SHELL) {
-      const cache = await caches.open(CACHE);
-      await cache.put(SHELL, res.clone());
-    }
-    return res;
+    return res.status >= 500 ? ((await saved()) ?? res) : res;
   } catch {
-    return (await caches.match(SHELL, { cacheName: CACHE })) ?? Response.error();
+    return (await saved()) ?? Response.error();
   }
 }
+
+const saved = () => caches.match(SHELL, { cacheName: CACHE });
 
 /** Built files have hashed names, so a saved copy is never stale. */
 async function fromCache(request: Request): Promise<Response> {

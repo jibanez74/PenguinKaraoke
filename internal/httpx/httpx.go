@@ -2,8 +2,11 @@
 package httpx
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net/http"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
@@ -19,6 +22,16 @@ func JSON(w http.ResponseWriter, status int, v any) {
 // Error answers {"error": msg}, the shape of every API error.
 func Error(w http.ResponseWriter, status int, msg string) {
 	JSON(w, status, map[string]string{"error": msg})
+}
+
+// UpstreamError answers a failed call to OpenAI. The details can hold account information, so only the log gets them.
+func UpstreamError(ctx context.Context, w http.ResponseWriter, what string, err error, msg string) {
+	log.Printf("%s: %v", what, err)
+	status := http.StatusBadGateway
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		status = http.StatusGatewayTimeout
+	}
+	Error(w, status, msg)
 }
 
 // ReadJSON decodes the body into v. On failure it has already answered 400.

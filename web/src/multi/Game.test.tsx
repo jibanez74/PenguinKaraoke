@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsStore } from "../game";
 import { Recorder } from "../recorder";
 import type { RoomView, TurnView } from "./api";
+import { announcements } from "../test/announcements";
 import { json, mockFetch, type Call } from "../test/fetch";
 import { onIphone, promptingMic, stubMic } from "../test/mic";
-import { jose, raissa, roomView } from "../test/rooms";
+import { ana, jose, raissa, roomView } from "../test/rooms";
 import { Game } from "./Game";
 
 const verdict = { heard: "", sang: true, word_found: true, real_song: true, song: "", artist: "", pass: true, say: "Point!" };
@@ -87,6 +88,36 @@ it("counts down the host's decision, and says when they ran out of time", async 
   expect(await screen.findByText(/^The host has (30|29) seconds to decide/)).toBeDefined();
   rerender(game(room({ stage: "verdict", missed: true, note: "the host didn't decide" }), raissa));
   expect(screen.getByText(/The host didn't decide in time/)).toBeDefined();
+});
+
+it.each([
+  ["the host", jose, false, true],
+  ["a player", raissa, false, false],
+  ["a player once the host is gone", raissa, true, true],
+  ["a visitor once the host is gone", ana, true, false],
+])("lets %s decide, or not, and says so", async (_, user, hostGone, decides) => {
+  const said = announcements();
+  const { rerender } = render(game(room({}), user));
+  rerender(game(room({ stage: "deciding" }, { hostGone }), user));
+  expect(screen.queryByRole("button", { name: /^Sang it/ }) !== null).toBe(decides);
+  await vi.waitFor(() => { expect(said.at(-1)).toMatch(decides ? /^You decide: did José/ : /^Waiting for the host/); });
+});
+
+it("tells players it's up to them if the host drops off before deciding", async () => {
+  const said = announcements();
+  const { rerender } = render(game(room({ stage: "deciding" }), raissa));
+  rerender(game(room({ stage: "deciding", endsAt: Date.now() + 35_000 }, { hostGone: true }), raissa));
+  await vi.waitFor(() => { expect(said).toEqual(["You decide: did José sing a line with the word? You have 35 seconds."]); });
+});
+
+it("moves the keyboard to the outcome once you've decided", () => {
+  mockFetch(() => new Response(null, { status: 204 }));
+  const { rerender } = render(game(room({ stage: "deciding" })));
+  const sang = screen.getByRole("button", { name: /^Sang it/ });
+  sang.focus();
+  fireEvent.click(sang);
+  rerender(game(room({ stage: "verdict", pass: true })));
+  expect(document.activeElement).toBe(screen.getByText("1 point for José!"));
 });
 
 it("starts recording again after StrictMode's extra unmount", () => {
@@ -177,7 +208,9 @@ describe("Done", () => {
   const onError = vi.fn();
   const own = () => <Game room={room({})} user={jose} skew={0} recorder={new Recorder()} onError={onError} />;
   const tapDone = async () => {
-    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    const button = screen.getByRole("button", { name: /^Done/ });
+    button.focus();
+    fireEvent.click(button);
     await act(() => vi.advanceTimersByTimeAsync(0));
   };
   const paths = (calls: Call[]) => calls.map((c) => c.url.replace("/api/rooms/abcd23/turns/1/", ""));
@@ -187,14 +220,46 @@ describe("Done", () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  it("leaves nothing to tap while the recording is sent", async () => {
+  it("leaves nothing to tap while the recording is sent, and says so", async () => {
+    const said = announcements();
     stubMic();
     mockFetch(() => new Promise(() => undefined));
     render(own());
     await act(() => vi.advanceTimersByTimeAsync(0));
     await tapDone();
     expect(screen.queryAllByRole("button", { name: /^(Done|New word)/ })).toEqual([]);
-    expect(screen.getByText("Sending your recording…")).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByText("Sending your recording…"));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(said).toContain("Sending your recording.");
+  });
+
+  it("waits for a new word on its way, so the judge gets the right one", async () => {
+    stubMic();
+    const calls = mockFetch(({ url }) => (url.endsWith("/new-word") ? new Response(null, { status: 204 }) : new Promise(() => undefined)));
+    const recorder = new Recorder();
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const { rerender } = render(show({}));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole("button", { name: "New word" }));
+    await tapDone();
+    expect(calls).toHaveLength(1);
+    rerender(show({ word: "sun", skipped: true }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tapDone();
+    expect(paths(calls).at(-1)).toBe("recording");
+  });
+
+  it("isn't undone by a new word that arrives late", async () => {
+    const mics = stubMic();
+    mockFetch(() => new Promise(() => undefined));
+    const recorder = new Recorder();
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const { rerender } = render(show({}));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tapDone();
+    rerender(show({ word: "sun", skipped: true }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(mics.map((m) => m.readyState)).toEqual(["ended"]);
   });
 
   it("comes back if the server refuses the recording, and then leaves it to the host", async () => {
@@ -229,7 +294,22 @@ describe("Done", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(onError).toHaveBeenCalledWith(expect.stringContaining("the host decides"));
     await tapDone();
+    expect(screen.getByText("Ending your turn…")).toBeDefined();
     expect(paths(calls)).toEqual(["done"]);
     expect(mics).toEqual([]);
+  });
+
+  it("is the singer's to tap: running out of time without a recording stays a miss", async () => {
+    promptingMic();
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error("blocked"));
+    const calls = mockFetch(() => new Response(null, { status: 204 }));
+    const recorder = new Recorder();
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const { rerender } = render(show({}));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    rerender(show({ stage: "sending" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(calls).toEqual([]);
+    expect(screen.getByText("Time's up! There's no recording to send.")).toBeDefined();
   });
 });

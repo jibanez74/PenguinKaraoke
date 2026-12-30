@@ -50,14 +50,19 @@ func (h *Hub) Watch(id string, u auth.User) (*Sub, func(), error) {
 		if p := r.player(u.Login); p != nil && p.online > 0 {
 			p.online--
 			if p.online == 0 {
-				p.offlineSince = h.now()
-				time.AfterFunc(h.HostGrace, func() { h.refresh(r) }) // hostGone may have changed
+				h.offline(r, p)
 			}
 		}
 		if h.rooms[r.id] == r {
 			h.changed(r)
 		}
 	}, nil
+}
+
+// offline notes when p went offline, and tells the room once that's long enough to count as gone. Caller holds the lock.
+func (h *Hub) offline(r *room, p *Player) {
+	p.offlineSince = h.now()
+	time.AfterFunc(h.HostGrace, func() { h.refresh(r) })
 }
 
 // WatchRooms streams the room list.

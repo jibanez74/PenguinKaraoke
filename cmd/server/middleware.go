@@ -6,7 +6,18 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
 )
+
+// sameSite refuses changes that another website asks a signed-in visitor's browser to make.
+func sameSite(next http.Handler) http.Handler {
+	p := http.NewCrossOriginProtection()
+	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		httpx.Error(w, http.StatusForbidden, "this request came from another website")
+	}))
+	return p.Handler(next)
+}
 
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

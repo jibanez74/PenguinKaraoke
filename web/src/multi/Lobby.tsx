@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { DeckChoice } from "../components/DeckChoice";
@@ -26,6 +26,33 @@ async function attempt(fn: () => Promise<unknown>, onError: (m: string) => void)
   } catch (e) {
     onError(errorText(e));
   }
+}
+
+/**
+ * Changes to the rules, sent one at a time. Each is made to the rules as the last one left them, because the room's
+ * own copy arrives a moment later, and going by that would undo the change before.
+ */
+function useRules(room: RoomView, onError: (m: string) => void) {
+  const rulesRef = useRef(room.settings);
+  const waitingRef = useRef(0);
+  const queueRef = useRef(Promise.resolve());
+  useEffect(() => {
+    if (!waitingRef.current) rulesRef.current = room.settings;
+  }, [room.settings]);
+
+  return (change: (rules: RoomSettings) => Partial<RoomSettings>) => {
+    waitingRef.current++;
+    const send = async () => {
+      const rules = { ...rulesRef.current, ...change(rulesRef.current) };
+      await saveSettings(room.id, rules);
+      rulesRef.current = rules;
+    };
+    queueRef.current = queueRef.current
+      .then(() => attempt(send, onError))
+      .then(() => {
+        waitingRef.current--;
+      });
+  };
 }
 
 function NextStep({ room, user, onError }: { room: RoomView; user: User; onError: (message: string) => void }) {
@@ -153,9 +180,8 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
   const me = room.players.find((p) => p.login === user.login);
   const s = room.settings;
   const [copied, setCopied] = useState(false);
-  const update = (patch: Partial<RoomSettings>) => {
-    void attempt(() => saveSettings(room.id, { ...s, ...patch }), onError);
-  };
+  const update = useRules(room, onError);
+  const playersRef = useRef<HTMLHeadingElement>(null);
   const link = `${location.origin}/room/${room.id}`;
 
   return (
@@ -163,7 +189,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
       <NextStep room={room} user={user} onError={onError} />
       <div className={styles.columns}>
         <section className={styles.panel} aria-labelledby="players-title">
-          <h2 id="players-title" className={styles.h2}>
+          <h2 id="players-title" ref={playersRef} tabIndex={-1} className={styles.h2}>
             <Icon name="players" size="s" /> Players ({room.players.length})
           </h2>
           <PlayerList
@@ -173,8 +199,12 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
             showScores={room.phase === "finished"}
             onRemove={
               canHost
-                ? (login) => {
-                    void attempt(() => removePlayer(room.id, login), onError);
+                ? (player) => {
+                    void attempt(async () => {
+                      await removePlayer(room.id, player.login);
+                      announce(`${player.name} removed.`);
+                      playersRef.current?.focus(); // their Remove button is going away
+                    }, onError);
                   }
                 : undefined
             }
@@ -256,9 +286,8 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                         type="checkbox"
                         checked={s.langs.includes(l)}
                         onChange={(e) => {
-                          update({
-                            langs: e.target.checked ? [...s.langs, l] : s.langs.filter((x) => x !== l),
-                          });
+                          const { checked } = e.target;
+                          update(({ langs }) => ({ langs: checked ? [...langs, l] : langs.filter((x) => x !== l) }));
                         }}
                       />
                       {LANG_NAME[l]}
@@ -275,7 +304,8 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                     id="room-secs"
                     value={s.secs}
                     onChange={(e) => {
-                      update({ secs: +e.target.value });
+                      const secs = +e.target.value;
+                      update(() => ({ secs }));
                     }}
                   >
                     {TIMES.map((t) => (
@@ -293,7 +323,8 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                     id="room-target"
                     value={s.target}
                     onChange={(e) => {
-                      update({ target: +e.target.value });
+                      const target = +e.target.value;
+                      update(() => ({ target }));
                     }}
                   >
                     {TARGETS.map((t) => (
@@ -312,9 +343,8 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                   id="room-judge-lang"
                   value={s.judgeLang}
                   onChange={(e) => {
-                    update({
-                      judgeLang: e.target.value as RoomSettings["judgeLang"],
-                    });
+                    const judgeLang = e.target.value as RoomSettings["judgeLang"];
+                    update(() => ({ judgeLang }));
                   }}
                 >
                   {LANGS.map((l) => (

@@ -42,7 +42,7 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 
 **Two ways to play**
 - **Rooms (multiplayer):** a live list of rooms, signed in with Tailscale. The host sets the rules and starts the game, then everyone plays on their own phone and takes turns. The judge's word is final. A player who drops off gets a miss, and the host can start another game with the same rules.
-- **One device:** two players pass one phone or laptop. This mode has overrule, undo, pause, round history and a keyboard shortcut, and the score survives a refresh.
+- **One device:** two players pass one phone or laptop. This mode has overrule, undo, pause, round history and a keyboard shortcut, and the score survives a refresh. Refreshing on a verdict ends that turn, and a win stays on screen until you play again.
 
 **Four pages, easy to get around**
 - **Home** (`/`): what the game is, with one button for each way to play.
@@ -99,14 +99,14 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 - **Rooms page** (`/rooms`): every room on the server, live. Rooms waiting for players and finished rooms can be joined in one tap. Rooms in the middle of a game are locked but can be watched. Anyone can start a room. Someone arriving by invite link sees the room first and taps **Join this room**.
 - **What happens next:** a box at the top of each room says what everyone is waiting for and holds the one button that person needs: Join for visitors, Start for the host. Screen readers hear it change when someone joins. The host's Start stays reachable while it can't be used yet, and says why.
 - **Host:** whoever creates the room. Only the host changes the rules (word decks, time per card, target score, the judge's language) and starts the game, which needs at least 2 players. Between games, the host can also remove players who are offline.
-- **If the host goes away:** once they've been offline for 20 seconds, any player can start or end a game, change the rules or remove players. Whoever does becomes the host.
+- **If the host goes away:** once they've been offline for 20 seconds, any player can do the host's part: start or end a game, decide a turn, change the rules or remove players. Whoever does becomes the host.
 - **Languages, for the room or per player:** the host's word decks (English, Español, Português: one or any mix) apply to everyone. Each player can pick their own for their own turns instead, for example Português for one player and Español for another. Everyone sees each player's choice in the lobby. Choices can change before or between games, not during one.
 - **Locked while playing:** once the game starts, nobody else can join or leave until it's over, or until it's ended early (see **End game** below).
 - **Turns:** everyone plays on their own phone. On your turn you get a few seconds to get ready, then your word and timer. Your phone records you and sends the clip to the judge. Everyone else sees the card and timer, and **only hears the judge's verdict**, which is final (no overrules).
 - **Microphone:** it's on only during your turns, except on iPhone and iPad, where it stays on from the first time you allow it until the game ends or you leave the room, so the orange dot stays lit. A home screen app there asks for permission again about a minute after the mic goes off, which used to be almost every turn. Only your turns are recorded.
 - **Dropped connection:** a player whose phone dies or loses signal stays in the game. Their turn runs out and counts as a miss (no points). Once they've been offline for 20 seconds, their turns are a miss right away, so nobody waits.
 - **Play again:** when someone reaches the target score, the room opens up again. New people can join, and the host starts a new game with the same rules.
-- If no AI judge is set up, it fails on a turn, or the singer's microphone is blocked and they tap **Done**, the host decides that turn. They have a minute; after that it counts as a miss.
+- If no AI judge is set up, it fails or contradicts itself on a turn, or the singer's microphone is blocked and they tap **Done**, the host decides that turn. They have a minute; after that it counts as a miss.
 - **Lost connections:** a recording that doesn't get through is sent again until the turn is over. If the server restarts, players see that it's reconnecting, and then that the room is gone.
 - **End game:** the host can end a game at any point, which is how a game with no point limit finishes. Whoever is ahead wins (nobody does on a tie, or if no one has scored), and a turn that hasn't been judged yet doesn't count.
 
@@ -381,6 +381,7 @@ What the service worker (`web/sw/sw.ts`) does:
 
 - **Opens fast:** every built file (scripts, styles, fonts, icons, about 550 kB) is saved on the device, so the app starts without waiting for the network.
 - **Works offline:** the one-phone game plays without a connection, with you two judging. Rooms need the server, so offline the Rooms page says so and offers **Try again**. It also says when the server can't be reached, for example with Tailscale off, rather than asking you to sign in.
+- **Saves the pages once per version,** together with the files they load, so an update that's waiting can't break offline play.
 - **Never caches live data:** sign-in, room updates, recordings and the judge always go straight to the server.
 - **Pages come from the server first:** they fall back to the saved copy after 5 seconds without an answer, or if the server is down.
 - **Updates when you choose:** when a new version has downloaded, a bar at the top says so, with an **Update now** button. Installed apps check for a new version each time they come back to the screen.
@@ -458,7 +459,7 @@ One binary serves the app, the judge API and the multiplayer rooms. The built Re
 - **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect after a dropped connection or a server restart, and act with small JSON requests.
 - **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. Text-to-speech goes through the server, so the API key never reaches the browser.
 - **Shared helpers:** `internal/httpx` holds the JSON answers and errors and reads request bodies and recordings for every handler. `internal/strutil` shortens text without splitting accented letters.
-- **Also:** gzip for text responses, standard security headers, recovery from crashes in handlers, `robots.txt` and `sitemap.xml`, the visitor's address filled into the page on each request, and a `healthcheck` command for Docker.
+- **Also:** gzip for text responses, standard security headers, refusal of changes sent from other websites, recovery from crashes in handlers, `robots.txt` and `sitemap.xml`, the visitor's address filled into the page on each request, and a `healthcheck` command for Docker.
 
 ### Container image
 

@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announcements } from "../test/announcements";
 import { refuse, source, stubEventSource } from "../test/eventsource";
 import { useStream } from "./useStream";
 
@@ -70,6 +71,18 @@ describe("when the server refuses the stream, which the browser doesn't retry", 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(source()).toBe(last);
   });
+});
+
+it("tells screen readers once when the connection drops, and once when it's back", async () => {
+  const said = announcements();
+  renderHook(() => useStream("/a", parse));
+  act(() => { source().onerror?.(); }); // nothing has loaded yet, and the page says so
+  act(() => { source().onmessage?.({ data: '{"n":1}' }); });
+  act(() => { source().onerror?.(); });
+  act(() => { source().onerror?.(); });
+  await vi.waitFor(() => { expect(said).toEqual(["Connection lost. Reconnecting…"]); });
+  act(() => { source().onopen?.(); });
+  await vi.waitFor(() => { expect(said).toEqual(["Connection lost. Reconnecting…", "Connected again."]); });
 });
 
 it("starts over for a new address and closes the old stream", () => {

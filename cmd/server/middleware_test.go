@@ -29,6 +29,31 @@ func TestSignInAndSecurityHeaders(t *testing.T) {
 	}
 }
 
+func TestOtherWebsitesCannotActForPlayers(t *testing.T) {
+	srv, _, _ := app(t)
+	for name, tc := range map[string]struct {
+		method, path, header, value string
+		want                        int
+	}{
+		"the game itself":             {http.MethodPost, "/api/rooms", "Sec-Fetch-Site", "same-origin", http.StatusCreated},
+		"the game, older browser":     {http.MethodPost, "/api/rooms", "Origin", srv.URL, http.StatusCreated},
+		"another site":                {http.MethodPost, "/api/rooms", "Sec-Fetch-Site", "cross-site", http.StatusForbidden},
+		"another site, older browser": {http.MethodPost, "/api/rooms", "Origin", "https://evil.example", http.StatusForbidden},
+		"a link from another site":    {http.MethodGet, "/api/me", "Sec-Fetch-Site", "cross-site", http.StatusOK},
+	} {
+		req, _ := http.NewRequest(tc.method, srv.URL+tc.path, strings.NewReader(`{"name":"Friday"}`))
+		req.Header.Set("Tailscale-User-Login", "jose@example.com")
+		req.Header.Set(tc.header, tc.value)
+		res, body := do(t, req)
+		if res.StatusCode != tc.want {
+			t.Errorf("%s: %d %s, want %d", name, res.StatusCode, body, tc.want)
+		}
+		if tc.want == http.StatusForbidden && !strings.Contains(body, `"error":"`) {
+			t.Errorf("%s: not an API error: %s", name, body)
+		}
+	}
+}
+
 func TestCompress(t *testing.T) {
 	text := strings.Repeat("hello ", 200)
 	h := compress(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

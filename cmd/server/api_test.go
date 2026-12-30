@@ -41,14 +41,29 @@ func TestJudgeEndpoint(t *testing.T) {
 	if code, _ := judgeWith(nil, map[string]string{"word": "sol"}); code != 400 {
 		t.Errorf("no audio: %d", code)
 	}
-	fake.Fail(http.StatusInternalServerError, "upstream down")
-	if code, body := judgeWith([]byte("la la"), map[string]string{"word": "sol"}); code != 502 || !strings.Contains(body, "upstream down") {
-		t.Errorf("upstream failure: %d %s", code, body)
+}
+
+func TestUpstreamErrorsStayInTheLog(t *testing.T) {
+	srv, fake, _ := app(t)
+	fake.Fail(http.StatusTooManyRequests, "quota of org-123 exceeded")
+	upload, multipart := testutil.Upload(t, []byte("la la"), map[string]string{"word": "sol"})
+	for path, req := range map[string]struct {
+		contentType string
+		body        io.Reader
+	}{
+		"/api/judge": {multipart, upload},
+		"/api/rate":  {"application/json", strings.NewReader(`{"words":["sol"]}`)},
+		"/api/speak": {"application/json", strings.NewReader(`{"text":"Point!"}`)},
+	} {
+		res, body := post(t, srv.URL+path, req.contentType, req.body)
+		if res.StatusCode != http.StatusBadGateway || !strings.Contains(body, `"error":"`) || strings.Contains(body, "org-123") {
+			t.Errorf("%s: %d %s", path, res.StatusCode, body)
+		}
 	}
 }
 
 func TestRateEndpoint(t *testing.T) {
-	srv, fake, _ := app(t)
+	srv, _, _ := app(t)
 	words := []string{" love ", "love", "", strings.Repeat("x", maxWordRunes+1), "mofongo"}
 	b, _ := json.Marshal(map[string]any{"words": words})
 	res, body := post(t, srv.URL+"/api/rate", "application/json", strings.NewReader(string(b)))
@@ -57,10 +72,6 @@ func TestRateEndpoint(t *testing.T) {
 	}
 	if res, body := post(t, srv.URL+"/api/rate", "application/json", strings.NewReader(`{"words":[]}`)); body != `{"ratings":[]}` {
 		t.Errorf("no words: %d %s", res.StatusCode, body)
-	}
-	fake.Fail(http.StatusTooManyRequests, "slow down")
-	if res, _ := post(t, srv.URL+"/api/rate", "application/json", strings.NewReader(`{"words":["sol"]}`)); res.StatusCode != http.StatusBadGateway {
-		t.Errorf("upstream failure: %d", res.StatusCode)
 	}
 }
 

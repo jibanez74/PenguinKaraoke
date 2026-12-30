@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -61,12 +60,7 @@ func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
 		Points:    points,
 	})
 	if err != nil {
-		log.Printf("judge: %v", err)
-		status := http.StatusBadGateway
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			status = http.StatusGatewayTimeout
-		}
-		httpx.Error(w, status, err.Error())
+		httpx.UpstreamError(ctx, w, "judge", err, "the judge had trouble with this one")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, v)
@@ -92,8 +86,7 @@ func (s *server) handleRate(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	ratings, err := judge.Rate(ctx, s.judge, words)
 	if err != nil {
-		log.Printf("rate: %v", err)
-		httpx.Error(w, http.StatusBadGateway, err.Error())
+		httpx.UpstreamError(ctx, w, "rate", err, "the words can't be rated right now")
 		return
 	}
 	if ratings == nil {
@@ -113,8 +106,7 @@ func (s *server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	audio, err := judge.Speak(ctx, s.tts, in.Text)
 	if err != nil {
-		log.Printf("speak: %v", err)
-		httpx.Error(w, http.StatusBadGateway, err.Error())
+		httpx.UpstreamError(ctx, w, "speak", err, judge.SpeakFailed)
 		return
 	}
 	defer func() { _ = audio.Close() }()

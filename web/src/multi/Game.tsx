@@ -33,6 +33,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const turn = room.turn;
   const isSinger = turn?.singer === user.login;
   const isHost = room.host === user.login;
+  const mayDecide = turn?.stage === "deciding" && mayHost(room, user);
   const nameOf = (login: string) => room.players.find((p) => p.login === login)?.name ?? "Someone";
   const singer = turn ? nameOf(turn.singer) : "";
 
@@ -73,19 +74,27 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
 
   const recKeyRef = useRef("");
   const wantedRef = useRef(0); // the turn the server still takes a recording for; 0 once it moves on or the player leaves
-  const [sentTurn, setSentTurn] = useState(0); // a turn's number, like recordingTurn: the singer is done with it
-  const sentRef = useRef(0); // the same, for calls that come before the next render
+  const [ended, setEnded] = useState({ n: 0, clip: false }); // the turn the singer is done with, and if it was recorded
+  const endedRef = useRef(0); // its number, for calls that come before the next render
   const [recordingTurn, setRecordingTurn] = useState(0); // a turn's number, so a missed ending can't carry over to the next
 
-  function markSent(n: number) {
-    sentRef.current = n;
-    setSentTurn(n);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const tappedRef = useRef(false); // a button that goes away once it has done its job
+
+  const cardKey = turn ? `${String(turn.n)}:${turn.word}` : "";
+  const [swapping, setSwapping] = useState(""); // the card a new word was asked for
+  const swapPending = swapping !== "" && swapping === cardKey;
+
+  function markEnded(n: number) {
+    endedRef.current = n;
+    setEnded({ n, clip: recordingTurn === n });
   }
 
   /** Ends the singing. Without a recording, a singer who tapped Done leaves it to the host; if the time ran out, it's a miss. */
   async function finish(n: number, tapped: boolean) {
-    if (sentRef.current === n) return;
-    markSent(n);
+    if (endedRef.current === n) return;
+    markEnded(n);
+    if (tapped) announce(recordingTurn === n ? "Sending your recording." : "Ending your turn.");
     const blob = await recorder.stop();
     recorder.rest(); // until your next turn
     setRecordingTurn((t) => (t === n ? 0 : t));
@@ -95,9 +104,16 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
       else if (tapped) await done(room.id, n);
     } catch (e) {
       if (!wanted()) return;
-      markSent(0); // Done is back, and leaves it to the host
+      markEnded(0); // Done is back, and leaves it to the host
       onError(errorText(e, "Couldn't end the turn"));
     }
+  }
+
+  function rule(n: number, pass: boolean) {
+    tappedRef.current = true;
+    decide(room.id, n, pass).catch((e: unknown) => {
+      onError(errorText(e, "Couldn't save"));
+    });
   }
 
   const onSingerStage = useEffectEvent(() => {
@@ -107,22 +123,21 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
       recorder.rest(); // still recording if the end of your turn was missed while reconnecting
       return;
     }
-    const key = `${String(turn.n)}:${turn.word}`;
     if (turn.stage === "ready") {
       // Ask for the mic during the get-ready seconds, not while the clock runs.
       recorder.prepare().catch(() => {
         onError(MIC_BLOCKED);
       });
-    } else if (turn.stage === "singing" && recKeyRef.current !== key) {
-      recKeyRef.current = key;
+    } else if (turn.stage === "singing" && recKeyRef.current !== cardKey && endedRef.current !== turn.n) {
+      recKeyRef.current = cardKey;
       const { n } = turn;
       recorder.start().then(
         (started) => {
-          if (recKeyRef.current !== key) return; // a prompt answered late says nothing about the card being sung now
+          if (recKeyRef.current !== cardKey) return; // a prompt answered late says nothing about the card being sung now
           setRecordingTurn(started ? n : 0);
         },
         () => {
-          if (recKeyRef.current !== key) return;
+          if (recKeyRef.current !== cardKey) return;
           setRecordingTurn(0);
           onError(MIC_BLOCKED);
         },
@@ -157,7 +172,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const prevRef = useRef("");
 
   const onTransition = useEffectEvent(() => {
-    const key = `${room.phase}:${String(turn?.n ?? 0)}:${turn?.stage ?? ""}`;
+    const key = `${room.phase}:${String(turn?.n ?? 0)}:${turn?.stage ?? ""}:${String(mayDecide)}`;
     if (key === prevRef.current) return;
     const first = prevRef.current === "";
     prevRef.current = key;
@@ -190,7 +205,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         announce("The judge is listening…");
         break;
       case "deciding":
-        announce(isHost ? `You decide: did ${singer} sing a line with the word? You have a minute.` : "Waiting for the host to decide.");
+        announce(mayDecide ? `You decide: did ${singer} sing a line with the word?${turn.endsAt ? ` You have ${secsLabel(Math.round((turn.endsAt - Date.now() - skew) / 1000))}.` : ""}` : "Waiting for the host to decide.");
         break;
       case "verdict": {
         if (turn.pass) sfx.pass(turn.points);
@@ -218,7 +233,15 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   });
   useEffect(() => {
     onTransition();
-  }, [room.phase, turn?.n, turn?.stage]);
+  }, [room.phase, turn?.n, turn?.stage, mayDecide]);
+
+  // Done and the host's buttons go away once tapped. The status line says what comes next, so the keyboard goes there.
+  const over = isSinger && ended.n === turn.n;
+  useEffect(() => {
+    if (!tappedRef.current) return;
+    tappedRef.current = false;
+    if (document.activeElement === document.body) statusRef.current?.focus();
+  }, [over, mayDecide]);
 
   const onLeave = useEffectEvent(hushJudge);
   useEffect(
@@ -231,13 +254,12 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
 
   if (!turn) return null;
 
-  const sent = isSinger && sentTurn === turn.n;
   const status = {
     ready: isSinger ? "You're up! Get ready…" : `${singer} is up next…`,
-    singing: sent ? "Sending your recording…" : isSinger ? `Sing for ${ptsLabel(turn.points)}!` : `${singer} is singing for ${ptsLabel(turn.points)}`,
-    sending: isSinger ? "Time's up! Sending your recording…" : `Time's up! Waiting for ${singer}'s recording…`,
+    singing: over ? (ended.clip ? "Sending your recording…" : "Ending your turn…") : isSinger ? `Sing for ${ptsLabel(turn.points)}!` : `${singer} is singing for ${ptsLabel(turn.points)}`,
+    sending: isSinger ? (over && !ended.clip ? "Time's up! There's no recording to send." : "Time's up! Sending your recording…") : `Time's up! Waiting for ${singer}'s recording…`,
     judging: "The judge is listening…",
-    deciding: isHost ? `${room.judge ? "Did" : "No AI judge: did"} ${singer} sing a line with the word?` : "Waiting for the host to decide…",
+    deciding: mayDecide ? `${room.judge ? "Did" : "No AI judge: did"} ${singer} sing a line with the word?` : "Waiting for the host to decide…",
     verdict: turn.pass ? `${ptsLabel(turn.points)} for ${singer}!` : turn.missed ? `${singer} missed this one` : `No points for ${singer}`,
   }[turn.stage];
 
@@ -248,7 +270,9 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   return (
     <div className={styles.game}>
       <div className={styles.stage}>
-        <p className={styles.status}>{status}</p>
+        <p ref={statusRef} tabIndex={-1} className={styles.status}>
+          {status}
+        </p>
 
         <WordCard
           faceUp={turn.stage !== "ready"}
@@ -285,18 +309,21 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         {turn.note && turn.stage === "deciding" && <p className={styles.notice}>{turn.note}</p>}
         {turn.stage === "deciding" && msLeft !== null && (
           <p className={styles.note}>
-            {isHost ? "You have" : "The host has"} {secsLabel(Math.ceil(msLeft / 1000))} to decide, or it counts as a miss.
+            {mayDecide ? "You have" : "The host has"} {secsLabel(Math.ceil(msLeft / 1000))} to decide, or it counts as a miss.
           </p>
         )}
 
         <div className={styles.controls} role="group" aria-label="Turn actions">
-          {isSinger && turn.stage === "singing" && !sent && (
+          {isSinger && turn.stage === "singing" && !over && (
             <>
               <Button
                 variant="primary"
                 icon="mic"
                 className={styles.wide}
+                aria-disabled={swapPending}
                 onClick={() => {
+                  if (swapPending) return; // or the old song would be judged against the new word
+                  tappedRef.current = true;
                   void finish(turn.n, true);
                 }}
               >
@@ -306,8 +333,12 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
                 variant="ghost"
                 icon="shuffle"
                 disabled={turn.skipped}
+                aria-disabled={swapPending}
                 onClick={() => {
+                  if (swapPending) return;
+                  setSwapping(cardKey);
                   newWord(room.id, turn.n).catch((e: unknown) => {
+                    setSwapping("");
                     onError(errorText(e, "Couldn't get a new word"));
                   });
                 }}
@@ -316,16 +347,14 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
               </Button>
             </>
           )}
-          {isHost && turn.stage === "deciding" && (
+          {mayDecide && (
             <>
               <Button
                 variant="primary"
                 icon="check"
                 className={styles.wide}
                 onClick={() => {
-                  void decide(room.id, turn.n, true).catch((e: unknown) => {
-                    onError(errorText(e, "Couldn't save"));
-                  });
+                  rule(turn.n, true);
                 }}
               >
                 Sang it, +{turn.points}
@@ -333,9 +362,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
               <Button
                 icon="cross"
                 onClick={() => {
-                  void decide(room.id, turn.n, false).catch((e: unknown) => {
-                    onError(errorText(e, "Couldn't save"));
-                  });
+                  rule(turn.n, false);
                 }}
               >
                 Missed

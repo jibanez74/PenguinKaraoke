@@ -10,6 +10,7 @@ import {
   gameStore,
   langsFor,
   newRoundId,
+  nextTurn,
   other,
   playerName,
   type Player,
@@ -17,6 +18,7 @@ import {
   settingsStore,
   type Saved,
   type Settings,
+  winnerOf,
 } from "./game";
 import { errorText, ptsLabel, secsLabel } from "./format";
 import { Recorder } from "./recorder";
@@ -39,6 +41,7 @@ import { Icon } from "./components/Icon";
 import { useWakeLock } from "./wakeLock";
 
 interface Turn {
+  p: Player;
   word: string;
   lang: WordLang;
   pts: Points;
@@ -50,13 +53,13 @@ interface Turn {
   note: string;
 }
 
-const NO_TURN: Turn = { word: "", lang: "en", pts: 1, endsAt: 0, left: 0, skipped: false, recording: false, timeUp: false, note: "" };
+const NO_TURN: Turn = { p: 0, word: "", lang: "en", pts: 1, endsAt: 0, left: 0, skipped: false, recording: false, timeUp: false, note: "" };
 
 function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Verdict): Saved {
   const scores = [...g.scores] as [number, number];
-  if (ok) scores[g.turn] += t.pts;
-  const round = { id: newRoundId(), p: g.turn, w: t.word, l: t.lang, ok, pts: t.pts, by, song: nonEmpty(v?.song), artist: nonEmpty(v?.artist) };
-  return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
+  if (ok) scores[t.p] += t.pts;
+  const round = { id: newRoundId(), p: t.p, w: t.word, l: t.lang, ok, pts: t.pts, by, song: nonEmpty(v?.song), artist: nonEmpty(v?.artist) };
+  return { ...g, turn: t.p, scores, hist: [round, ...g.hist].slice(0, 200), open: true };
 }
 
 const NO_WORDS = "There are no words to draw. Add some of your own in Game setup.";
@@ -66,13 +69,13 @@ const nonEmpty = (s: string | undefined) => (s === "" ? undefined : s);
 export default function App() {
   const [settings, setSettings] = usePersistentState(settingsStore);
   const [game, setGame] = usePersistentState(gameStore);
-  const [phase, setPhase] = useState<Phase>("idle");
   const [turn, setTurn] = useState<Turn>(NO_TURN);
   const [ms, setMs] = useState(0);
   const [shuffleWord, setShuffleWord] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [overruled, setOverruled] = useState(false);
-  const [winner, setWinner] = useState<Player | null>(null);
+  const [winner, setWinner] = useState(() => winnerOf(game, settings.target)); // a win stays on screen after a reload
+  const [phase, setPhase] = useState<Phase>(winner === null ? "idle" : "won");
   const [noWords, setNoWords] = useState(false); // the last draw found nothing
   const [server, setServer] = useState<api.Health>({ judge: false, tts: false, model: "" });
 
@@ -82,7 +85,7 @@ export default function App() {
   const lastTickRef = useRef(-1);
   // Async steps (the shuffle, the judge call) need the phase as it is now, not
   // as it was when they started; goTo() keeps this in step with the state.
-  const phaseRef = useRef<Phase>("idle");
+  const phaseRef = useRef(phase);
   function goTo(next: Phase) {
     phaseRef.current = next;
     setPhase(next);
@@ -118,7 +121,10 @@ export default function App() {
   }, [recorder]);
 
   const names: [string, string] = [playerName(settings, 0), playerName(settings, 1)];
-  const singer = names[game.turn];
+  // The page may have been left before Next was tapped. That turn is over, but it's saved as such only with the next
+  // card, because its verdict may still be on screen in another tab.
+  const up = phase === "idle" ? nextTurn(game).turn : turn.p;
+  const singer = names[up];
   const secure = typeof window !== "undefined" && window.isSecureContext;
   const aiOn = settings.aiJudge && server.judge && Recorder.supported() && secure;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => { setSettings((s) => ({ ...s, [k]: v })); };
@@ -168,19 +174,19 @@ export default function App() {
 
   function settle(g: Saved, chime = true) {
     quiet();
-    const t = g.turn;
-    if (settings.target > 0 && g.scores[t] >= settings.target) {
+    const t = winnerOf(g, settings.target);
+    if (t !== null) {
       setGame(g);
       setWinner(t);
       goTo("won");
       sfx.victory();
       announce(`${playerName(settings, t)} wins with ${ptsLabel(g.scores[t])}! Final score: ${playerName(settings, 0)} ${g.scores[0]}, ${playerName(settings, 1)} ${g.scores[1]}.`);
     } else {
-      const next = other(t);
-      setGame({ ...g, turn: next });
+      const next = nextTurn(g);
+      setGame(next);
       goTo("idle");
       if (chime) sfx.nextTurn();
-      announce(`${playerName(settings, next)}, you're up. Draw a card.`);
+      announce(`${playerName(settings, next.turn)}, you're up. Draw a card.`);
     }
   }
 
@@ -190,20 +196,20 @@ export default function App() {
     const id = ++drawIdRef.current;
     sfx.unlockAudio();
     quiet();
-    const d = drawWord(settings, game.used, "", langsFor(settings, game.turn));
+    const d = drawWord(settings, game.used, "", langsFor(settings, up));
     setNoWords(!d);
     if (!d) {
       busyRef.current = false;
       announce(NO_WORDS);
       return;
     }
-    setGame((g) => ({ ...g, used: d.used }));
+    setGame((g) => ({ ...nextTurn(g), used: d.used }));
     setVerdict(null);
     setOverruled(false);
 
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const decoys = reduced ? [] : sampleWords(settings, 12, langsFor(settings, game.turn)).filter((w) => w !== d.word).slice(0, 10);
-    setTurn({ ...NO_TURN, lang: d.lang, pts: d.pts });
+    const decoys = reduced ? [] : sampleWords(settings, 12, langsFor(settings, up)).filter((w) => w !== d.word).slice(0, 10);
+    setTurn({ ...NO_TURN, p: up, lang: d.lang, pts: d.pts });
     setShuffleWord(decoys[0] ?? d.word);
     goTo("shuffle");
     announce("Picking a card…");
@@ -233,7 +239,7 @@ export default function App() {
     sfx.go();
     lastTickRef.current = -1;
     const total = settings.secs * 1000;
-    setTurn({ word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
+    setTurn({ p: up, word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
     setMs(total);
     goTo("run");
     announce(
@@ -353,7 +359,7 @@ export default function App() {
   function manualVerdict(ok: boolean) {
     recorder.discard();
     const g = record(game, turn, ok, "players");
-    const wins = ok && settings.target > 0 && g.scores[g.turn] >= settings.target;
+    const wins = winnerOf(g, settings.target) !== null;
     if (!wins) {
       if (ok) sfx.pass(turn.pts);
       else sfx.fail();
@@ -367,7 +373,7 @@ export default function App() {
 
   async function skip() {
     if ((phase !== "run" && phase !== "pause") || turn.skipped || busyRef.current) return;
-    const d = drawWord(settings, game.used, turn.word, langsFor(settings, game.turn));
+    const d = drawWord(settings, game.used, turn.word, langsFor(settings, up));
     if (!d) {
       announce("There's no other word to change to.");
       return;
@@ -436,7 +442,7 @@ export default function App() {
     if (!h) return;
     const scores = [...game.scores] as [number, number];
     if (h.ok) scores[h.p] = Math.max(0, scores[h.p] - roundPoints(h));
-    setGame({ ...game, scores, hist: rest, turn: h.p });
+    setGame({ ...game, scores, hist: rest, turn: h.p, open: false });
     setWinner(null);
     goTo("idle");
     sfx.undo();
@@ -546,7 +552,7 @@ export default function App() {
       </header>
 
       <main className={styles.main}>
-        <Scoreboard names={names} scores={game.scores} singing={phase === "won" ? null : game.turn} otherRole={aiOn ? "Listening" : "Judging"} />
+        <Scoreboard names={names} scores={game.scores} singing={phase === "won" ? null : up} otherRole={aiOn ? "Listening" : "Judging"} />
 
         <div className={styles.stage} ref={stageRef}>
           <p className={styles.status}>{status}</p>

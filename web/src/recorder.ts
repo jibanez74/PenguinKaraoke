@@ -70,16 +70,21 @@ export class Recorder {
     if (this.rec?.state === "paused") this.rec.resume();
   }
 
-  /** Stops recording and returns the clip, or null if nothing was recording. */
+  /** Stops recording and returns the clip, or null if nothing was recorded. */
   stop(): Promise<Blob | null> {
     const rec = this.rec;
     this.rec = null;
-    if (!rec || rec.state === "inactive") return Promise.resolve(null);
+    if (!rec) return Promise.resolve(null);
+    const clip = () => {
+      const blob = new Blob(this.chunks, { type: rec.mimeType || "audio/webm" });
+      this.chunks = [];
+      return blob.size ? blob : null;
+    };
+    // The browser stops it by itself when the mic is cut off, by a phone call for example.
+    if (rec.state === "inactive") return Promise.resolve(clip());
     return new Promise((resolve) => {
       rec.onstop = () => {
-        const blob = new Blob(this.chunks, { type: rec.mimeType || "audio/webm" });
-        this.chunks = [];
-        resolve(blob.size ? blob : null);
+        resolve(clip());
       };
       rec.stop();
     });

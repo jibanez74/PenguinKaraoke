@@ -1,11 +1,11 @@
 import { Icon } from "../components/Icon";
 import { Score } from "../components/Score";
-import type { RoomView } from "./api";
+import { winnerOf, type RoomView } from "./api";
 import styles from "./Room.module.css";
 
 export function Results({ room }: { room: RoomView }) {
   const standings = [...(room.results ?? [])].sort((a, b) => b.score - a.score);
-  const winner = standings.find((p) => p.login === room.winner);
+  const winner = winnerOf(room);
   return (
     <section className={styles.results} aria-labelledby="results-title">
       <Icon name="trophy" size="xl" className={styles.trophy} />

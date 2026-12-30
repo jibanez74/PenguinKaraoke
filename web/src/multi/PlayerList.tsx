@@ -15,7 +15,7 @@ interface Props {
   /** Leave it out when a heading right above already names the list. */
   label?: string;
   /** Offers to take out the players who are offline. */
-  onRemove?: (login: string) => void;
+  onRemove?: (player: PlayerView) => void;
 }
 
 export function PlayerList({ players, host, me, singing, showScores, label, onRemove }: Props) {
@@ -64,7 +64,7 @@ export function PlayerList({ players, host, me, singing, showScores, label, onRe
                 variant="ghost"
                 aria-label={`Remove ${p.name}`}
                 onClick={() => {
-                  onRemove(p.login);
+                  onRemove(p);
                 }}
               >
                 Remove

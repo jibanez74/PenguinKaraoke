@@ -215,7 +215,8 @@ func (h *Hub) Submit(id string, u auth.User, n int, audio []byte, mimeType strin
 			return
 		}
 		if err != nil {
-			r.turn.Note = "The judge couldn't rule (" + err.Error() + "). The host decides this one."
+			log.Printf("rooms: judge: %v", err)
+			r.turn.Note = "The judge couldn't rule on this one. The host decides."
 			h.stage(r, StageDeciding, h.DecideFor)
 		} else {
 			r.turn.Verdict, r.turn.Pass = v, v.Pass
@@ -234,13 +235,13 @@ func (h *Hub) Decide(id string, u auth.User, n int, pass bool) error {
 	if err != nil {
 		return err
 	}
-	if r.host != u.Login {
-		return ErrNotHost
+	if err := h.mayHost(r, u); err != nil {
+		return err
 	}
 	if r.phase != Playing || r.turn == nil || r.turn.N != n || r.turn.Stage != StageDeciding {
 		return ErrNotNow
 	}
-	r.turn.Pass = pass
+	r.host, r.turn.Pass = u.Login, pass
 	h.score(r)
 	h.changed(r)
 	return nil

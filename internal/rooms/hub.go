@@ -130,11 +130,14 @@ func (h *Hub) Create(u auth.User, name string, s Settings) (string, error) {
 		id = newID()
 	}
 	now := h.now()
-	h.rooms[id] = &room{
+	host := &Player{User: u}
+	r := &room{
 		id: id, name: name, host: u.Login, created: now, idleSince: now, phase: Lobby, settings: s,
-		players: []*Player{{User: u, offlineSince: now}}, dealt: map[int64]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
+		players: []*Player{host}, dealt: map[int64]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
 	}
-	h.changed(h.rooms[id])
+	h.rooms[id] = r
+	h.offline(r, host) // until they open its stream
+	h.changed(r)
 	return id, nil
 }
 
@@ -171,7 +174,8 @@ func (h *Hub) Join(id string, u auth.User) error {
 	if len(r.players) >= MaxPlayers {
 		return ErrFull
 	}
-	p := &Player{User: u, offlineSince: h.now()}
+	p := &Player{User: u}
+	h.offline(r, p)
 	for s := range r.subs {
 		if s.login == u.Login {
 			p.online++
