@@ -123,3 +123,26 @@ it("doesn't say it's recording on your next turn before the mic is on again", as
   await act(() => Promise.resolve());
   expect(screen.queryByText("Recording")).toBeNull();
 });
+
+it.each([
+  ["refused", (_: (v: boolean) => void, refuse: () => void) => { refuse(); }],
+  ["answered", (answer: (v: boolean) => void) => { answer(false); }],
+])("still says it's recording when an earlier turn's mic prompt is %s late", async (_, settle) => {
+  let answer: (v: boolean) => void = () => undefined;
+  let refuse: () => void = () => undefined;
+  vi.spyOn(recorder, "start").mockReturnValueOnce(
+    new Promise((resolve, reject) => {
+      answer = resolve;
+      refuse = () => { reject(new Error("blocked")); };
+    }),
+  );
+  const { rerender } = render(game(room({})));
+  rerender(game(room({ n: 2, singer: raissa.login })));
+  rerender(game(room({ n: 3 })));
+  expect(await screen.findByText("Recording")).toBeDefined();
+  await act(() => {
+    settle(answer, refuse);
+    return Promise.resolve();
+  });
+  expect(screen.queryByText("Recording")).not.toBeNull();
+});

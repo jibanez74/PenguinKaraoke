@@ -81,7 +81,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     sentRef.current = n;
     const blob = await recorder.stop();
     recorder.release(); // mic off until your next turn
-    setRecordingTurn(0);
+    setRecordingTurn((t) => (t === n ? 0 : t));
     if (!blob) return; // the server counts a miss if nothing arrives
     try {
       await sendRecording(room.id, n, blob);
@@ -107,9 +107,11 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
       const { n } = turn;
       recorder.start().then(
         (started) => {
+          if (recKeyRef.current !== key) return; // a prompt answered late says nothing about the card being sung now
           setRecordingTurn(started ? n : 0);
         },
         () => {
+          if (recKeyRef.current !== key) return;
           setRecordingTurn(0);
           onError("The microphone is blocked, so the judge can't hear you.");
         },
