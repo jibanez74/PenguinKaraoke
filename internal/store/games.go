@@ -66,8 +66,13 @@ func (s *Store) SaveGame(g Game) error {
 		ids := map[string]int64{}
 		for _, p := range g.Players {
 			var id int64
+			// Games can be saved out of order, when one had to be tried again: the latest one describes the player.
 			err := tx.QueryRow(`INSERT INTO players (login, name, picture, first_seen, last_seen) VALUES (?1, ?2, ?3, ?4, ?4)
-				ON CONFLICT (login) DO UPDATE SET name = excluded.name, picture = excluded.picture, last_seen = excluded.last_seen
+				ON CONFLICT (login) DO UPDATE SET
+					name = iif(excluded.last_seen >= last_seen, excluded.name, name),
+					picture = iif(excluded.last_seen >= last_seen, excluded.picture, picture),
+					first_seen = min(first_seen, excluded.first_seen),
+					last_seen = max(last_seen, excluded.last_seen)
 				RETURNING id`, p.Login, p.Name, p.Picture, ended).Scan(&id)
 			if err != nil {
 				return fmt.Errorf("saving a player: %w", err)

@@ -36,7 +36,7 @@ describe("leaderboard", () => {
       ["Sozinho", "Sung 1 time", "pt-BR"],
       ["geladeira", "3 points for Raissa", "pt-BR"],
       ["4 in a row", "José, Dec 19", undefined],
-      ["Español", "41% of the cards drawn", "es"],
+      ["Español", "41% of all turns", "es"],
     ]);
   });
 

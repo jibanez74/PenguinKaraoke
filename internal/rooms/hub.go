@@ -140,7 +140,6 @@ type Turn struct {
 	Pass    bool           `json:"pass"`
 	Missed  bool           `json:"missed"`
 	Note    string         `json:"note,omitempty"`
-	wordID  int64
 }
 
 type room struct {
@@ -495,12 +494,12 @@ func (h *Hub) beginTurn(r *room) {
 	r.turns++
 	singer := r.players[r.next%len(r.players)]
 	r.next = (r.next + 1) % len(r.players)
-	c, err := h.store.DrawWord(r.langsFor(singer), r.dealt, 0)
+	c, err := h.store.DrawWord(r.langsFor(singer), r.dealt, "")
 	if err != nil {
 		log.Printf("words: dealing the spare card: %v", err)
 		c = store.Card{Word: "love", Lang: "en", Points: 1}
 	}
-	r.turn = &Turn{N: r.turns, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady, wordID: c.ID}
+	r.turn = &Turn{N: r.turns, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady}
 	h.stage(r, StageReady, h.ReadyFor)
 	h.changed(r)
 }
@@ -637,6 +636,22 @@ func (h *Hub) FinishSaving() {
 	h.saving.Wait()
 }
 
+// playersGone is whether every player is offline, and since when. People only watching don't count:
+// they can't play, or end the game.
+func (r *room) playersGone() (since time.Time, gone bool) {
+	since = r.started // for players who never opened the room
+	for _, p := range r.players {
+		if p.online > 0 {
+			return time.Time{}, false
+		}
+		if p.offlineSince.After(since) {
+			since = p.offlineSince
+		}
+	}
+	return since, true
+}
+
+// advance goes on after a verdict: to a win, the next turn, or the end of a game all the players left.
 func (h *Hub) advance(r *room) {
 	if r.settings.Target > 0 {
 		best := (*Player)(nil)
@@ -651,8 +666,12 @@ func (h *Hub) advance(r *room) {
 			return
 		}
 	}
-	// Nobody is there: more turns would only use up words that no one sees.
-	if len(r.subs) == 0 && h.now().Sub(r.idleSince) >= h.HostGrace {
+	// No player is there: more turns would only use up words and count as misses.
+	if since, gone := r.playersGone(); gone {
+		if wait := h.HostGrace - h.now().Sub(since); wait > 0 {
+			h.stage(r, StageVerdict, wait) // then look again
+			return
+		}
 		r.phase, r.winner, r.turn = Finished, r.leader(), nil
 		h.save(r, true)
 		return
@@ -686,11 +705,11 @@ func (h *Hub) NewWord(id string, u auth.User, n int) error {
 	if t.Skipped || (t.Stage != StageReady && t.Stage != StageSinging) {
 		return ErrNotNow
 	}
-	c, err := h.store.DrawWord(r.langsFor(r.player(t.Singer)), r.dealt, t.wordID)
+	c, err := h.store.DrawWord(r.langsFor(r.player(t.Singer)), r.dealt, t.Word)
 	if err != nil {
 		return wordsError(err)
 	}
-	t.Word, t.Lang, t.Points, t.Skipped, t.wordID = c.Word, c.Lang, c.Points, true, c.ID
+	t.Word, t.Lang, t.Points, t.Skipped = c.Word, c.Lang, c.Points, true
 	h.changed(r)
 	return nil
 }

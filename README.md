@@ -111,7 +111,7 @@ Rooms live in memory: restarting the server clears them, and rooms nobody has lo
 
 Calls that cost OpenAI credits are limited per player: 6 judgings at once, then one every 10 seconds; 5 word ratings, then one every 20 seconds; 12 spoken verdicts, then one every 5 seconds. Players who aren't signed in share one allowance. A real game stays well under these. If a limit is hit, the game carries on: players decide that turn, new words count as 2 points, and the browser reads the verdict. Room turns allow one recording each, so they need no extra limit.
 
-**What counts for the leaderboard:** every room game that ends with a winner, or that is ended early after at least one finished turn. If everyone leaves, the game ends by itself after the turn in progress. One-device games don't count, because their players aren't signed in. Players are recognized by their Tailscale login and shown by their Tailscale name. The page never shows logins.
+**What counts for the leaderboard:** every room game that ends with a winner, or that is ended early after at least one finished turn. If every player leaves, the game ends by itself after the turn in progress, once they've been gone for 20 seconds, even if someone is still watching. One-device games don't count, because their players aren't signed in. Players are recognized by their Tailscale login and shown by their Tailscale name. The page never shows logins.
 
 ## Get it running
 
@@ -346,7 +346,7 @@ In DB Browser, choose **Write Changes** soon after an edit. Until then the file 
 
 **Sharing your words:** `make db-export-words` replaces `web/src/data/decks.json`, the list a first-time install starts with, with the words in your database. Look at `git diff` before committing it: words that were only in the file are gone.
 
-**Backups:** stop the game and copy `data/karaoke.db`, or run `sqlite3 data/karaoke.db ".backup backup.db"` while it runs. The file holds players' logins, so Git and Docker ignore it.
+**Backups:** stop the game and copy `data/karaoke.db`, or run `sqlite3 data/karaoke.db ".backup data/backup.db"` while it runs. Both files hold players' logins: Git and Docker ignore everything in `data/`, so keep copies there or outside the project.
 
 ## Updating and stopping
 

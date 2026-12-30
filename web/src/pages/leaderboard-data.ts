@@ -90,6 +90,6 @@ export function highlightCards({ song, word, streak, deck }: Highlights): Highli
   if (song) cards.push({ icon: "note", label: "Most sung song", value: song.song, detail: `${song.artist ? `${song.artist}. ` : ""}Sung ${plural(song.times, "time")}`, lang: LANG_TAG[song.lang] });
   if (word) cards.push({ icon: "cards", label: "Hardest word sung", value: word.word, detail: `${plural(word.points, "point")} for ${word.player}`, lang: LANG_TAG[word.lang] });
   if (streak) cards.push({ icon: "trophy", label: "Longest streak", value: `${String(streak.turns)} in a row`, detail: `${streak.player}, ${shortDate(streak.ended)}` });
-  if (deck) cards.push({ icon: "globe", label: "Favourite deck", value: LANG_NAME[deck.lang], detail: `${String(deck.percent)}% of the cards drawn`, lang: LANG_TAG[deck.lang] });
+  if (deck) cards.push({ icon: "globe", label: "Favourite deck", value: LANG_NAME[deck.lang], detail: `${String(deck.percent)}% of all turns`, lang: LANG_TAG[deck.lang] });
   return cards;
 }

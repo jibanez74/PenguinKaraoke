@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -69,10 +70,10 @@ type Streak struct {
 	Ended  int64  `json:"ended"` // unix ms
 }
 
-// TopDeck is the language dealt most often.
+// TopDeck is the language of the most turns. A swapped card doesn't count, only the one played.
 type TopDeck struct {
 	Lang    string `json:"lang"`
-	Percent int    `json:"percent"`
+	Percent int    `json:"percent"` // of all turns
 }
 
 // RecentGame is a finished game. Winner is nil when nobody won.
@@ -93,21 +94,27 @@ type Score struct {
 // Leaderboard adds up the finished games. The month is every game that ended at or after since.
 func (s *Store) Leaderboard(since time.Time) (Leaderboard, error) {
 	var out Leaderboard
-	var err error
-	if out.Month, err = s.board(since.UnixMilli()); err != nil {
+	// One transaction, so a game saved meanwhile is in all of the numbers or in none. Read-only, so it
+	// doesn't wait for a lock or hold up anyone else.
+	tx, err := s.db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return out, fmt.Errorf("database: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() // there is nothing to commit
+	if out.Month, err = board(tx, since.UnixMilli()); err != nil {
 		return out, err
 	}
-	if out.All, err = s.board(0); err != nil {
+	if out.All, err = board(tx, 0); err != nil {
 		return out, err
 	}
-	out.Recent, err = s.recent()
+	out.Recent, err = recent(tx)
 	return out, err
 }
 
-func (s *Store) board(since int64) (Board, error) {
+func board(db querier, since int64) (Board, error) {
 	b := Board{Standings: []Standing{}}
 	at := map[int64]int{}
-	err := each(s.db, func(scan func(...any) error) error {
+	err := each(db, func(scan func(...any) error) error {
 		var p Standing
 		if err := scan(&p.ID, &p.Name, &p.Picture, &p.Games, &p.Wins, &p.Points); err != nil {
 			return err
@@ -121,7 +128,7 @@ func (s *Store) board(since int64) (Board, error) {
 	if err != nil {
 		return b, err
 	}
-	err = each(s.db, func(scan func(...any) error) error {
+	err = each(db, func(scan func(...any) error) error {
 		var id int64
 		var sung, passed int
 		if err := scan(&id, &sung, &passed); err != nil {
@@ -138,7 +145,7 @@ func (s *Store) board(since int64) (Board, error) {
 	}
 	// Numbering a player's turns twice, once over all and once over the passed ones, leaves
 	// the same difference for every pass in an unbroken run.
-	err = each(s.db, func(scan func(...any) error) error {
+	err = each(db, func(scan func(...any) error) error {
 		var id, ended int64
 		var turns int
 		if err := scan(&id, &turns, &ended); err != nil {
@@ -165,29 +172,29 @@ func (s *Store) board(since int64) (Board, error) {
 	if err != nil {
 		return b, err
 	}
-	return b, s.highlights(&b.Highlights, since)
+	return b, highlights(db, &b.Highlights, since)
 }
 
-func (s *Store) highlights(h *Highlights, since int64) error {
+func highlights(db querier, h *Highlights, since int64) error {
 	var song TopSong
-	if ok, err := s.one(`SELECT t.song, t.artist, t.lang, count(*) FROM games g JOIN turns t ON t.game_id = g.id
+	if ok, err := one(db, `SELECT t.song, t.artist, t.lang, count(*) FROM games g JOIN turns t ON t.game_id = g.id
 		WHERE g.ended_at >= ? AND t.result = 'pass' AND t.song <> ''
-		GROUP BY t.song COLLATE NOCASE, t.artist COLLATE NOCASE ORDER BY count(*) DESC, max(t.id) DESC LIMIT 1`,
+		GROUP BY t.song COLLATE NOCASE, t.artist COLLATE NOCASE ORDER BY count(*) DESC, max(t.ended_at) DESC LIMIT 1`,
 		since, &song.Song, &song.Artist, &song.Lang, &song.Times); err != nil {
 		return err
 	} else if ok {
 		h.Song = &song
 	}
 	var word HardestWord
-	if ok, err := s.one(`SELECT t.word, t.lang, t.points, p.name FROM games g JOIN turns t ON t.game_id = g.id JOIN players p ON p.id = t.player_id
-		WHERE g.ended_at >= ? AND t.result = 'pass' ORDER BY t.points DESC, t.id DESC LIMIT 1`,
+	if ok, err := one(db, `SELECT t.word, t.lang, t.points, p.name FROM games g JOIN turns t ON t.game_id = g.id JOIN players p ON p.id = t.player_id
+		WHERE g.ended_at >= ? AND t.result = 'pass' ORDER BY t.points DESC, t.ended_at DESC, t.id DESC LIMIT 1`,
 		since, &word.Word, &word.Lang, &word.Points, &word.Player); err != nil {
 		return err
 	} else if ok {
 		h.Word = &word
 	}
 	var deck TopDeck
-	if ok, err := s.one(`SELECT t.lang, CAST(round(100.0 * count(*) / sum(count(*)) OVER ()) AS INTEGER) FROM games g JOIN turns t ON t.game_id = g.id
+	if ok, err := one(db, `SELECT t.lang, CAST(round(100.0 * count(*) / sum(count(*)) OVER ()) AS INTEGER) FROM games g JOIN turns t ON t.game_id = g.id
 		WHERE g.ended_at >= ? GROUP BY t.lang ORDER BY count(*) DESC, t.lang LIMIT 1`,
 		since, &deck.Lang, &deck.Percent); err != nil {
 		return err
@@ -198,8 +205,8 @@ func (s *Store) highlights(h *Highlights, since int64) error {
 }
 
 // one reads a single row, and reports whether there was one.
-func (s *Store) one(query string, since int64, dest ...any) (bool, error) {
-	err := s.db.QueryRow(query, since).Scan(dest...)
+func one(db querier, query string, since int64, dest ...any) (bool, error) {
+	err := db.QueryRow(query, since).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -209,9 +216,9 @@ func (s *Store) one(query string, since int64, dest ...any) (bool, error) {
 	return true, nil
 }
 
-func (s *Store) recent() ([]RecentGame, error) {
+func recent(db querier) ([]RecentGame, error) {
 	games := []RecentGame{}
-	err := each(s.db, func(scan func(...any) error) error {
+	err := each(db, func(scan func(...any) error) error {
 		var g RecentGame
 		var p Score
 		var won bool

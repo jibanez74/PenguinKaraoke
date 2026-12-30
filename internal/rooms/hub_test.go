@@ -449,6 +449,8 @@ func TestPlayersPickTheirOwnDecks(t *testing.T) {
 func TestUndecidedTurnIsAMiss(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{available: false}, DefaultSettings())
 	h.DecideFor, h.VerdictFor = 20*time.Millisecond, 300*time.Millisecond
+	_, stopGuest, _ := h.Watch(id, raissa)
+	defer stopGuest()
 	_, stop, _ := h.Watch(id, jose)
 	_ = h.Start(id, jose)
 	waitFor(t, h, id, "singing", stage(StageSinging))
@@ -761,6 +763,8 @@ func TestPlayingAgainSavesOnlyTheNewTurns(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
 	count := withWords(t, h, string(web.DecksJSON))
 	h.Second = time.Second
+	_, stop, _ := h.Watch(id, jose)
+	defer stop()
 	playAndEnd(t, h, id, 2)
 	playAndEnd(t, h, id, 2)
 	if early, host := count("SELECT sum(ended_early) FROM games"), count("SELECT sum(decided_by = 'host') FROM turns"); early != 2 || host != 4 {
@@ -780,7 +784,7 @@ func TestStartMakesSureThereAreEnoughWordsInEveryonesDecks(t *testing.T) {
 	_ = h.SetMyDecks(id, raissa, []string{"pt"})
 	for _, lang := range []string{"en", "es", "pt"} {
 		for range 9 {
-			if _, err := h.store.DrawWord([]string{lang}, map[int64]bool{}, 0); err != nil {
+			if _, err := h.store.DrawWord([]string{lang}, map[int64]bool{}, ""); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -802,10 +806,10 @@ func TestANewWordIsNeverTheOneBeingSwapped(t *testing.T) {
 	for range 12 {
 		_ = h.Start(id, jose)
 		h.mu.Lock()
-		first, wordID, n := h.rooms[id].turn.Word, h.rooms[id].turn.wordID, h.rooms[id].turn.N
+		first, n := h.rooms[id].turn.Word, h.rooms[id].turn.N
 		h.rooms[id].dealt = map[int64]bool{} // as after the whole group has been dealt
 		h.mu.Unlock()
-		if _, err := h.store.DrawWord([]string{"en"}, map[int64]bool{}, wordID); err != nil { // another room has the other word
+		if _, err := h.store.DrawWord([]string{"en"}, map[int64]bool{}, first); err != nil { // another room has the other word
 			t.Fatal(err)
 		}
 		if err := h.NewWord(id, jose, n); err != nil {
@@ -824,6 +828,8 @@ func TestANewWordIsNeverTheOneBeingSwapped(t *testing.T) {
 func TestAGameEveryoneLeftEndsAndIsSaved(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
 	_, stop, _ := h.Watch(id, jose)
+	_, stopWatching, _ := h.Watch(id, ana) // not a player, so the game doesn't go on for her
+	defer stopWatching()
 	h.HostGrace = 50 * time.Millisecond
 	_ = h.Start(id, jose)
 	n := waitFor(t, h, id, "singing", stage(StageSinging)).Turn.N
@@ -833,8 +839,32 @@ func TestAGameEveryoneLeftEndsAndIsSaved(t *testing.T) {
 	if v.Winner != jose.Login {
 		t.Errorf("the leader wins: %+v", v)
 	}
+	if len(v.Rounds) != 1 {
+		t.Errorf("%d turns: none may start while it's unclear if anyone is coming back", len(v.Rounds))
+	}
 	if b := board(t, h); len(b.Standings) != 2 || b.Standings[0].Passed != 1 {
 		t.Errorf("the turns that were played count: %+v", b.Standings)
+	}
+}
+
+func TestAGameGoesOnWhenAPlayerComesBackInTime(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
+	h.HostGrace = 300 * time.Millisecond
+	_, stop, _ := h.Watch(id, jose)
+	_ = h.Start(id, jose)
+	n := waitFor(t, h, id, "singing", stage(StageSinging)).Turn.N
+	_ = h.Submit(id, jose, n, []byte("x"), "audio/webm")
+	waitFor(t, h, id, "verdict", stage(StageVerdict))
+	stop()
+	time.Sleep(10 * h.VerdictFor)
+	if v, _ := h.Room(id); v.Turn == nil || v.Turn.N != n || v.Turn.Stage != StageVerdict {
+		t.Fatalf("with nobody there the game waits: %+v", v.Turn)
+	}
+	_, stop, _ = h.Watch(id, raissa)
+	defer stop()
+	v := waitFor(t, h, id, "the next turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.N == n+1 })
+	if len(v.Rounds) != 1 {
+		t.Errorf("%d turns, want 1", len(v.Rounds))
 	}
 }
 

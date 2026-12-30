@@ -1,5 +1,5 @@
 import { createPersistentStore } from "./store";
-import { DECKS, TIER_WEIGHT, wordsStore, type Lang, type Points, type WordLang } from "./words";
+import { TIER_WEIGHT, wordsStore, type Lang, type Points, type WordLang } from "./words";
 
 export interface Settings {
   names: [string, string];
@@ -99,12 +99,15 @@ export const customValue = (s: Settings, w: string): Points => s.customPoints[w.
 
 interface Card { word: string; lang: WordLang; pts: Points }
 
+/** The cards to draw from. Never empty while there is any word at all: with nothing in the decks picked, it's English, then the rest. */
 function pool(s: Settings, langs: readonly Lang[] = s.langs): Card[] {
   const p: Card[] = [];
   const decks = wordsStore.get();
-  langs.forEach((l) => { ([1, 2, 3] as Points[]).forEach((pts) => { decks[l][pts].forEach((word) => p.push({ word, lang: l, pts })); }); });
+  const add = (from: readonly Lang[]) => { from.forEach((l) => { ([1, 2, 3] as Points[]).forEach((pts) => { decks[l][pts].forEach((word) => p.push({ word, lang: l, pts })); }); }); };
+  add(langs);
   customWords(s.custom).forEach((word) => p.push({ word, lang: "me", pts: customValue(s, word) }));
-  if (!p.length) ([1, 2, 3] as Points[]).forEach((pts) => { DECKS.en[pts].forEach((word) => p.push({ word, lang: "en", pts })); });
+  if (!p.length) add(["en"]);
+  if (!p.length) add(["es", "pt"]);
   const seen = new Set<string>();
   return p.filter((c) => {
     const k = `${c.lang}:${c.word.toLowerCase()}`;
@@ -124,9 +127,11 @@ const key = (c: Card) => `${c.lang}:${c.word}`;
 /**
  * Weighted by value (hard cards are rarer). Cards are used up by group, one deck's cards of one value, and a
  * group starts again once all of it has been used: the same rule as rooms (internal/store/words.go).
+ * Null when there are no words anywhere.
  */
-export function drawWord(s: Settings, used: string[], current = "", langs?: readonly Lang[]): Card & { used: string[] } {
+export function drawWord(s: Settings, used: string[], current = "", langs?: readonly Lang[]): (Card & { used: string[] }) | null {
   const all = pool(s, langs);
+  if (!all.length) return null;
   const others = all.filter((c) => c.word !== current);
   const p = others.length ? others : all;
   const tiers = ([1, 2, 3] as Points[]).filter((t) => p.some((c) => c.pts === t));

@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { customValue, customWords, DEFAULT_SETTINGS, drawWord, langsFor, other, playerName, roundPoints, sampleWords, type Settings } from "./game";
-import { DECKS } from "./words";
+import { customValue, customWords, DEFAULT_SETTINGS, drawWord as drawOrNull, langsFor, other, playerName, roundPoints, sampleWords, type Settings } from "./game";
+import { DECKS, wordsStore, type Decks, type Lang } from "./words";
 
 const settings = (s: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, ...s });
+
+/** A card, for the tests where there are words. */
+function drawWord(...args: Parameters<typeof drawOrNull>) {
+  const card = drawOrNull(...args);
+  if (!card) throw new Error("no words");
+  return card;
+}
 
 /** A repeatable Math.random, so statistics don't flake. */
 function seedRandom(seed = 42) {
@@ -90,6 +97,26 @@ describe("drawWord", () => {
 
   it("falls back to English when no deck is picked", () => {
     expect(drawWord(settings({ langs: [], custom: "" }), []).lang).toBe("en");
+  });
+
+  it("falls back to the database's words, not the built-in ones", () => {
+    const deck = (...words: string[]) => ({ 1: words, 2: [], 3: [] });
+    const none = settings({ langs: [], custom: "" });
+    const before = wordsStore.get();
+    const draws = (decks: Decks, langs: Lang[] = []) => {
+      wordsStore.set(decks);
+      return drawOrNull(none, [], "", langs)?.word;
+    };
+    try {
+      expect(draws({ en: deck("mofongo"), es: deck("sol"), pt: deck() })).toBe("mofongo");
+      expect(draws({ en: deck("mofongo"), es: deck("sol"), pt: deck() }, ["pt"])).toBe("mofongo"); // that deck is empty
+      expect(draws({ en: deck(), es: deck("sol"), pt: deck() }, ["en"])).toBe("sol");
+      expect(draws({ en: deck(), es: deck(), pt: deck() }, ["en"])).toBeUndefined();
+      expect(sampleWords(none, 12)).toEqual([]);
+      expect(drawOrNull(settings({ custom: "uno" }), [])?.word).toBe("uno");
+    } finally {
+      wordsStore.set(before);
+    }
   });
 
   it("weights fresh draws by value: about half 1s, a third 2s, 15% 3s", () => {

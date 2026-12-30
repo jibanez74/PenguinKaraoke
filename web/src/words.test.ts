@@ -48,12 +48,12 @@ describe("the words to play with", () => {
 
     mockFetch(() => json(only("mofongo")));
     await refreshWords();
-    expect(drawWord(DEFAULT_SETTINGS, []).word).toBe("mofongo");
+    expect(drawWord(DEFAULT_SETTINGS, [])?.word).toBe("mofongo");
     expect(JSON.parse(localStorage.getItem("singword.words.v1") ?? "")).toEqual(only("mofongo"));
 
     offline();
     await refreshWords();
-    expect(drawWord(DEFAULT_SETTINGS, []).word).toBe("mofongo");
+    expect(drawWord(DEFAULT_SETTINGS, [])?.word).toBe("mofongo");
   });
 
   it.each([

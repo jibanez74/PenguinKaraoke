@@ -67,6 +67,21 @@ func TestWordsAreAddedOnlyToANewDatabase(t *testing.T) {
 	}
 }
 
+func TestTheDatabaseIsInWALMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	s := open(t, path, small)
+	for name, db := range map[string]*sql.DB{"db": s.db, "deal": s.deal} {
+		var mode string
+		// SQLite keeps the old mode, without an error, when it can't switch.
+		if err := db.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+			t.Errorf("%s: journal mode %q, %v", name, mode, err)
+		}
+	}
+	if _, err := os.Stat(path + "-wal"); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestADatabaseThatCantBeFilledStaysEmpty(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "karaoke.db")
 	if _, err := Open(path, []byte(`{"en": {"1": ["love", "Love"]}}`)); err == nil {
@@ -193,7 +208,7 @@ func TestADeletedGameNeverMixesWithTheNext(t *testing.T) {
 	}
 }
 
-func draw(t *testing.T, s *Store, langs []string, dealt map[int64]bool, except int64) Card {
+func draw(t *testing.T, s *Store, langs []string, dealt map[int64]bool, except string) Card {
 	t.Helper()
 	c, err := s.DrawWord(langs, dealt, except)
 	if err != nil {
@@ -207,7 +222,7 @@ func TestNoWordRepeatsUntilItsGroupIsUsedUp(t *testing.T) {
 	sizes := map[int]int{1: 4, 2: 2, 3: 1}
 	seen := map[int]map[string]bool{1: {}, 2: {}, 3: {}}
 	for range 200 { // a new game every time, so only the database remembers
-		c := draw(t, s, []string{"en"}, map[int64]bool{}, 0)
+		c := draw(t, s, []string{"en"}, map[int64]bool{}, "")
 		if len(seen[c.Points]) == sizes[c.Points] {
 			clear(seen[c.Points])
 		}
@@ -224,7 +239,7 @@ func TestDifficultyStaysTheSameAsWordsAreUsed(t *testing.T) {
 	counts := map[int]int{}
 	const draws = 1000 // the 180 English words, five times over
 	for range draws {
-		counts[draw(t, s, []string{"en"}, map[int64]bool{}, 0).Points]++
+		counts[draw(t, s, []string{"en"}, map[int64]bool{}, "").Points]++
 	}
 	for points, want := range tierWeight {
 		if got := counts[points] * 100 / draws; got < want-7 || got > want+7 {
@@ -238,13 +253,13 @@ func TestAGameKeepsItsWordsWhenAnotherMakesThemAvailable(t *testing.T) {
 	dealt := map[int64]bool{}
 	words := map[string]bool{}
 	for range 6 {
-		words[draw(t, s, []string{"en"}, dealt, 0).Word] = true
+		words[draw(t, s, []string{"en"}, dealt, "").Word] = true
 		s.must(t, "UPDATE words SET used_at = NULL")
 	}
 	if len(words) != 6 {
 		t.Errorf("repeated within a game: %v", words)
 	}
-	draw(t, s, []string{"en"}, dealt, 0)
+	draw(t, s, []string{"en"}, dealt, "")
 	if len(dealt) != 1 {
 		t.Errorf("after the whole group the game starts it again, remembering 1 word, not %d", len(dealt))
 	}
@@ -254,14 +269,54 @@ func TestSwappingACardNeverGivesItBack(t *testing.T) {
 	s := newStore(t, `{"en": {"1": ["a", "b"]}, "es": {"3": ["solo"]}}`)
 	for range 20 {
 		dealt := map[int64]bool{}
-		first := draw(t, s, []string{"en"}, dealt, 0)
-		if second := draw(t, s, []string{"en"}, dealt, first.ID); second.ID == first.ID {
+		first := draw(t, s, []string{"en"}, dealt, "")
+		if second := draw(t, s, []string{"en"}, dealt, first.Word); second.ID == first.ID {
 			t.Fatal("swapped for the same card")
 		}
 	}
-	solo := draw(t, s, []string{"es"}, map[int64]bool{}, 0)
-	if _, err := s.DrawWord([]string{"es"}, map[int64]bool{}, solo.ID); !errors.Is(err, ErrNoWords) {
+	solo := draw(t, s, []string{"es"}, map[int64]bool{}, "")
+	if _, err := s.DrawWord([]string{"es"}, map[int64]bool{}, solo.Word); !errors.Is(err, ErrNoWords) {
 		t.Errorf("nothing to swap with, got %v", err)
+	}
+}
+
+func TestSwappingACardNeverGivesTheSameWordInAnotherLanguage(t *testing.T) {
+	s := newStore(t, `{"es": {"1": ["sol", "luz"]}, "pt": {"1": ["Sol", "lua"]}}`)
+	for range 40 {
+		if c := draw(t, s, []string{"es", "pt"}, map[int64]bool{}, "sol"); strings.EqualFold(c.Word, "sol") {
+			t.Fatalf("swapped sol for %q (%s)", c.Word, c.Lang)
+		}
+	}
+}
+
+func TestAGameThatHasHadEveryWordTakesTheUnusedOnesFirst(t *testing.T) {
+	s := newStore(t, `{"en": {"1": ["a", "b", "c"]}}`)
+	for range 20 {
+		s.must(t, "UPDATE words SET used_at = iif(word = 'b', NULL, 1)") // another room made them available, then used a and c
+		dealt := map[int64]bool{1: true, 2: true, 3: true}
+		if c := draw(t, s, []string{"en"}, dealt, ""); c.Word != "b" {
+			t.Fatalf("dealt %q while b was unused", c.Word)
+		}
+		if len(dealt) != 1 {
+			t.Fatalf("the game starts the group again, remembering 1 word, not %d", len(dealt))
+		}
+	}
+}
+
+func TestAGameThatHasHadTheUnusedWordsLeavesThemToOthers(t *testing.T) {
+	s := newStore(t, `{"en": {"1": ["a", "b", "c"]}}`)
+	s.must(t, "UPDATE words SET used_at = iif(word = 'a', NULL, 1)")
+	dealt := map[int64]bool{1: true}
+	first := draw(t, s, []string{"en"}, dealt, "")
+	if n := s.count(t, "SELECT count(*) FROM words WHERE used_at IS NULL"); n != 1 {
+		t.Errorf("%d words available: the group starts again only when every word is used", n)
+	}
+	second := draw(t, s, []string{"en"}, dealt, "")
+	if first.Word == "a" || second.Word == "a" || first.Word == second.Word {
+		t.Errorf("the game repeated a word before it had them all: %q, %q", first.Word, second.Word)
+	}
+	if c := draw(t, s, []string{"en"}, map[int64]bool{}, ""); c.Word != "a" {
+		t.Errorf("another room got %q while a was unused", c.Word)
 	}
 }
 
@@ -269,7 +324,7 @@ func TestAWordAddedByHandIsDealtWithoutARestart(t *testing.T) {
 	s := newStore(t, small)
 	s.must(t, "UPDATE words SET used_at = 1")
 	s.must(t, "INSERT INTO words (word, lang, points) VALUES ('mofongo', 'pt', 3)")
-	if c := draw(t, s, []string{"pt"}, map[int64]bool{}, 0); c.Word != "mofongo" || c.Points != 3 {
+	if c := draw(t, s, []string{"pt"}, map[int64]bool{}, ""); c.Word != "mofongo" || c.Points != 3 {
 		t.Errorf("dealt %+v", c)
 	}
 	if n := s.count(t, "SELECT count(*) FROM words WHERE word = 'mofongo' AND used_at IS NOT NULL"); n != 1 {
@@ -345,8 +400,8 @@ func TestPlayGoesOnWhileSomeoneEditsTheDatabase(t *testing.T) {
 	}
 	dealt := map[int64]bool{}
 	start := time.Now()
-	first := draw(t, s, []string{"en"}, dealt, 0)
-	if second := draw(t, s, []string{"en"}, dealt, 0); second.ID == first.ID {
+	first := draw(t, s, []string{"en"}, dealt, "")
+	if second := draw(t, s, []string{"en"}, dealt, ""); second.ID == first.ID {
 		t.Error("the game repeated its own word")
 	}
 	if took := time.Since(start); took > 900*time.Millisecond {
@@ -367,7 +422,7 @@ func TestConcurrentGamesShareNoWords(t *testing.T) {
 		wg.Go(func() {
 			dealt := map[int64]bool{}
 			for range 8 {
-				c, err := s.DrawWord([]string{"en", "es", "pt"}, dealt, 0)
+				c, err := s.DrawWord([]string{"en", "es", "pt"}, dealt, "")
 				mu.Lock()
 				if err != nil || seen[c.ID] {
 					t.Errorf("%+v dealt twice, or failed: %v", c, err)
@@ -467,6 +522,69 @@ func TestLeaderboard(t *testing.T) {
 	want("scores, highest first", b.Recent[2].Scores, []Score{{"Raissa", 6}, {"Jose I.", 1}})
 	if j, _ := json.Marshal(b); bytes.Contains(j, []byte("@")) {
 		t.Errorf("logins must stay on the server: %s", j)
+	}
+}
+
+func TestGamesSavedOutOfOrder(t *testing.T) {
+	s := newStore(t, small)
+	old, renamed := jose, jose
+	old.Name, old.Picture = "Old name", "https://example.com/old.png"
+	renamed.Name = "Jose I."
+	// The game of day 5 was played with the newest profile, but the two before it are saved later.
+	for _, g := range []Game{
+		game(day(5), "", []GamePlayer{scored(renamed, 0)}, "jose:pass:gold:en:2:Gold"),
+		game(day(4), "", []GamePlayer{scored(jose, 0)}, "jose:pass:ocean:en:2:Ocean"),
+		game(day(2), "", []GamePlayer{scored(old, 0)}, "jose:pass:love:en:1:Love"),
+	} {
+		if err := s.SaveGame(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := s.count(t, "SELECT count(*) FROM players WHERE name = ? AND picture = ? AND first_seen = ? AND last_seen = ?",
+		renamed.Name, renamed.Picture, day(2).UnixMilli(), day(5).UnixMilli()); n != 1 {
+		t.Error("the player must be as last seen, from the first game to the last")
+	}
+	b, err := s.Leaderboard(day(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := b.All.Highlights; h.Word.Word != "gold" || h.Song.Song != "Gold" {
+		t.Errorf("ties go to the latest turn, not the last one saved: %+v, %+v", h.Word, h.Song)
+	}
+}
+
+func TestTheLeaderboardIsOneSnapshot(t *testing.T) {
+	s := newStore(t, small)
+	saved := make(chan error, 1)
+	go func() {
+		defer close(saved)
+		for range 150 {
+			if err := s.SaveGame(game(day(1), "", []GamePlayer{scored(jose, 1)}, "jose:pass:love:en:1:Hello")); err != nil {
+				saved <- err
+				return
+			}
+		}
+	}()
+	for done := false; !done; {
+		select {
+		case err := <-saved:
+			if err != nil {
+				t.Fatal(err)
+			}
+			done = true
+		default:
+		}
+		b, err := s.Leaderboard(day(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b.All.Standings) == 0 {
+			continue
+		}
+		m, a := b.Month.Standings[0], b.All.Standings[0]
+		if a.Games != a.Points || a.Games != a.Passed || a.Games != b.All.Highlights.Song.Times || a != m || len(b.Recent) != min(a.Games, recentGames) {
+			t.Fatalf("numbers from different moments: %+v, %+v, %+v, %d recent", m, a, b.All.Highlights.Song, len(b.Recent))
+		}
 	}
 }
 

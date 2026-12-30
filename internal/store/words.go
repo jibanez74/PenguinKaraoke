@@ -121,8 +121,14 @@ func NotIn(all, some []byte) ([]string, error) {
 // Decks returns every word.
 func (s *Store) Decks() (Decks, error) { return readDecks(s.db) }
 
+// querier is a database or a transaction.
+type querier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
 // each runs a query and calls fn for every row.
-func each(db *sql.DB, fn func(scan func(...any) error) error, query string, args ...any) error {
+func each(db querier, fn func(scan func(...any) error) error, query string, args ...any) error {
 	rows, err := db.Query(query, args...)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
@@ -141,8 +147,8 @@ func each(db *sql.DB, fn func(scan func(...any) error) error, query string, args
 
 type groupSize struct{ total, unused int }
 
-// groups counts the words in each group, leaving out the word with the ID except.
-func (s *Store) groups(except int64) (map[group]groupSize, error) {
+// groups counts the words in each group, leaving out one spelling, in every language.
+func (s *Store) groups(except string) (map[group]groupSize, error) {
 	out := map[group]groupSize{}
 	err := each(s.deal, func(scan func(...any) error) error {
 		var g group
@@ -152,7 +158,7 @@ func (s *Store) groups(except int64) (map[group]groupSize, error) {
 		}
 		out[g] = n
 		return nil
-	}, "SELECT lang, points, count(*), sum(used_at IS NULL) FROM words WHERE id <> ? GROUP BY lang, points", except)
+	}, "SELECT lang, points, count(*), sum(used_at IS NULL) FROM words WHERE word <> ? GROUP BY lang, points", except)
 	return out, err
 }
 
@@ -168,7 +174,7 @@ func (s *Store) makeAvailable(g group) error {
 func (s *Store) PrepareWords(decks [][]string) error {
 	s.dealing.Lock()
 	defer s.dealing.Unlock()
-	groups, err := s.groups(0)
+	groups, err := s.groups("")
 	if err != nil {
 		return err
 	}
@@ -200,8 +206,9 @@ func (s *Store) PrepareWords(decks [][]string) error {
 
 // DrawWord deals an unused word and marks it used. dealt holds the words this game has had, which
 // it won't repeat until the game has been through their whole group, even if another room made the
-// group available again; DrawWord keeps it up to date. except is the ID of a card being swapped, or 0.
-func (s *Store) DrawWord(langs []string, dealt map[int64]bool, except int64) (Card, error) {
+// group available again; DrawWord keeps it up to date. except is the word on a card being swapped, or
+// empty: it isn't dealt in any language, because Spanish and Portuguese share many spellings.
+func (s *Store) DrawWord(langs []string, dealt map[int64]bool, except string) (Card, error) {
 	s.dealing.Lock()
 	defer s.dealing.Unlock()
 	groups, err := s.groups(except)
@@ -212,35 +219,44 @@ func (s *Store) DrawWord(langs []string, dealt map[int64]bool, except int64) (Ca
 	if !ok {
 		return Card{}, ErrNoWords
 	}
-	var all, unused []Card
+	var all []Card
+	unused := map[int64]bool{} // the whole group's, with the word being swapped
 	err = each(s.deal, func(scan func(...any) error) error {
 		c := Card{Lang: g.lang, Points: g.points}
-		var used bool
-		if err := scan(&c.ID, &c.Word, &used); err != nil {
+		var used, swapped bool
+		if err := scan(&c.ID, &c.Word, &used, &swapped); err != nil {
 			return err
 		}
-		all = append(all, c)
 		if !used {
-			unused = append(unused, c)
+			unused[c.ID] = true
+		}
+		if !swapped {
+			all = append(all, c)
 		}
 		return nil
-	}, "SELECT id, word, used_at IS NOT NULL FROM words WHERE lang = ? AND points = ? AND id <> ?", g.lang, g.points, except)
+	}, "SELECT id, word, used_at IS NOT NULL, word = ? FROM words WHERE lang = ? AND points = ?", except, g.lang, g.points)
 	if err != nil {
 		return Card{}, err
 	}
-	isDealt := func(c Card) bool { return dealt[c.ID] }
-	left := slices.DeleteFunc(unused, isDealt)
-	if len(left) == 0 {
-		if err := s.makeAvailable(g); err != nil {
-			log.Printf("words: %v", err) // the game goes on: it still won't repeat its own words
-		}
-		left = slices.DeleteFunc(slices.Clone(all), isDealt)
-	}
-	if len(left) == 0 {
+	// This game running out of the group and every room running out of it are separate things:
+	// after another room makes the group available again, either can happen first.
+	fresh := slices.DeleteFunc(slices.Clone(all), func(c Card) bool { return dealt[c.ID] })
+	if len(fresh) == 0 {
 		for _, c := range all {
 			delete(dealt, c.ID)
 		}
-		left = all
+		fresh = all
+	}
+	left := slices.DeleteFunc(slices.Clone(fresh), func(c Card) bool { return !unused[c.ID] })
+	if len(left) == 0 {
+		if len(unused) == 0 {
+			if err := s.makeAvailable(g); err != nil {
+				log.Printf("words: %v", err) // the game goes on: it still won't repeat its own words
+			}
+		}
+		// If there are unused words, this game has had them all: other rooms get those, and
+		// this one gets a word that's only new to it.
+		left = fresh
 	}
 	if len(left) == 0 {
 		return Card{}, ErrNoWords // deleted by hand since the count
