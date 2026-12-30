@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
+import { errorText } from "../format";
 import { ApiError, endGame } from "./api";
 import styles from "./Room.module.css";
 
@@ -38,7 +39,7 @@ export function EndGame({ roomId, hostGone, onError }: Props) {
             endGame(roomId).catch((e: unknown) => {
               setEnding(false);
               if (e instanceof ApiError && e.status === 409) return; // someone else just ended it
-              onError(e instanceof Error ? e.message : "Couldn't end the game");
+              onError(errorText(e, "Couldn't end the game"));
             });
           }}
         >

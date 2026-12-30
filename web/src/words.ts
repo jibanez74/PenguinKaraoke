@@ -1,9 +1,13 @@
 import decksJson from "./data/decks.json";
+import { isObject } from "./api";
 import { createPersistentStore } from "./store";
 
 export type Lang = "en" | "es" | "pt";
 export type WordLang = Lang | "me";
 export type Points = 1 | 2 | 3;
+
+export const LANGS: readonly Lang[] = ["en", "es", "pt"];
+export const POINTS: readonly Points[] = [1, 2, 3];
 
 export const LANG_NAME: Record<WordLang, string> = {
   en: "English",
@@ -13,10 +17,10 @@ export const LANG_NAME: Record<WordLang, string> = {
 };
 
 /** BCP 47 tags so screen readers pronounce each word in its own language. */
-export const LANG_TAG: Record<WordLang, string | undefined> = { en: "en", es: "es", pt: "pt-BR", me: undefined };
+export const LANG_TAG = { en: "en", es: "es", pt: "pt-BR", me: undefined } as const satisfies Record<WordLang, string | undefined>;
 
 export function decksLabel(langs: readonly Lang[]): string {
-  const picked = (["en", "es", "pt"] as const).filter((l) => langs.includes(l));
+  const picked = LANGS.filter((l) => langs.includes(l));
   if (picked.length === 3) return "All three";
   const [only] = picked;
   if (picked.length === 1 && only) return `${LANG_NAME[only]} only`;
@@ -31,12 +35,11 @@ export type Decks = Record<Lang, Record<Points, string[]>>;
 export const DECKS: Decks = decksJson;
 
 function isDecks(v: unknown): v is Decks {
-  const isObject = (o: unknown): o is Record<string, unknown> => typeof o === "object" && o !== null;
   return (
     isObject(v) &&
-    ["en", "es", "pt"].every((lang) => {
+    LANGS.every((lang) => {
       const deck = v[lang];
-      return isObject(deck) && ["1", "2", "3"].every((pts) => Array.isArray(deck[pts]) && deck[pts].every((w) => typeof w === "string"));
+      return isObject(deck) && POINTS.every((pts) => Array.isArray(deck[pts]) && deck[pts].every((w) => typeof w === "string"));
     })
   );
 }

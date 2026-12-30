@@ -1,4 +1,5 @@
 import { Icon } from "../components/Icon";
+import { Score } from "../components/Score";
 import type { RoomView } from "./api";
 import styles from "./Room.module.css";
 
@@ -16,8 +17,7 @@ export function Results({ room }: { room: RoomView }) {
           <li key={p.login}>
             <span>{p.name}</span>
             <span>
-              {p.score}
-              <span className="visually-hidden"> {p.score === 1 ? "point" : "points"}</span>
+              <Score points={p.score} />
             </span>
           </li>
         ))}

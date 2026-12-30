@@ -4,8 +4,10 @@ import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { Page, Panel } from "../components/Page";
 import pageStyles from "../components/Page.module.css";
+import { errorText, plural } from "../format";
 import { refreshMe, useMe } from "../multi/me";
-import { fetchLeaderboard, highlightCards, passRate, plural, ranked, result, shortDate, type LeaderboardData, type Period } from "./leaderboard-data";
+import { fetchLeaderboard, highlightCards, passRate, ranked, result, shortDate, type LeaderboardData, type Period } from "./leaderboard-data";
+import { SIGN_IN } from "../site";
 import styles from "./Leaderboard.module.css";
 
 const PERIODS: readonly { value: Period; label: string }[] = [
@@ -27,7 +29,7 @@ function useLeaderboard(signedIn: boolean) {
         if (!stale) setState({ data, error: "" });
       },
       (e: unknown) => {
-        if (!stale) setState({ data: null, error: e instanceof Error ? e.message : "Something went wrong" });
+        if (!stale) setState({ data: null, error: errorText(e) });
       },
     );
     return () => {
@@ -50,7 +52,7 @@ export function Leaderboard() {
     <Page title="Leaderboard · Sing the word" heading="Leaderboard" intro="Who's been carrying the mic. Every finished room game counts.">
       {user === null && !unreachable ? (
         <ErrorState compact word="Backstage" title="Sign in with Tailscale" code={401} actions={[{ label: "Play on one phone", icon: "cards", to: "/local" }]}>
-          <p>The leaderboard is for the people who play here. Open the game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet.</p>
+          <p>The leaderboard is for the people who play here. {SIGN_IN}.</p>
         </ErrorState>
       ) : user === null || error ? (
         <ErrorState compact word="Offline" title="Can't load the leaderboard" actions={[{ label: "Try again", icon: "restart", to: user ? retry : () => void refreshMe() }]}>

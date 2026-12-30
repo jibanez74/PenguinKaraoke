@@ -3,6 +3,7 @@ import { InstallPanel } from "../components/InstallPanel";
 import { Page, Panel } from "../components/Page";
 import pageStyles from "../components/Page.module.css";
 import { linkTo } from "../router";
+import { SIGN_IN } from "../site";
 import styles from "./About.module.css";
 
 const TIERS = [
@@ -73,7 +74,7 @@ export function About() {
 
       <div className={pageStyles.grid}>
         <Panel title="Signing in" icon="players">
-          <p>There are no accounts or passwords. Open the game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet, and it knows who you are.</p>
+          <p>There are no accounts or passwords. {SIGN_IN}, and it knows who you are.</p>
           <p>
             Not on Tailscale? The{" "}
             <a className={pageStyles.link} {...linkTo("/local")}>

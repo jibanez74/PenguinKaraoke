@@ -1,5 +1,6 @@
 import { PLAYERS, type Player } from "../game";
 import { Icon } from "./Icon";
+import { Score } from "./Score";
 import styles from "./Scoreboard.module.css";
 
 interface Props {
@@ -27,8 +28,7 @@ export function Scoreboard({ names, scores, singing, otherRole }: Props) {
                 {on ? "Singing now" : otherRole}
               </span>
               <span className={styles.score}>
-                {scores[i]}
-                <span className="visually-hidden"> {scores[i] === 1 ? "point" : "points"}</span>
+                <Score points={scores[i]} />
               </span>
             </li>
           );

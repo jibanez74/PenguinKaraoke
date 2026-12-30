@@ -1,12 +1,11 @@
-import { decksLabel, type Lang } from "../words";
+import { decksLabel, LANGS, type Lang } from "../words";
 import { Icon } from "./Icon";
 import styles from "./DeckChoice.module.css";
 
-const ORDER: Lang[] = ["en", "es", "pt"];
 const COMBOS: Lang[][] = [["en"], ["es"], ["pt"], ["en", "es"], ["en", "pt"], ["es", "pt"], ["en", "es", "pt"]];
 
 const key = (langs: readonly Lang[]) =>
-  ORDER.filter((l) => langs.includes(l)).join(",");
+  LANGS.filter((l) => langs.includes(l)).join(",");
 
 interface Props {
   id: string;

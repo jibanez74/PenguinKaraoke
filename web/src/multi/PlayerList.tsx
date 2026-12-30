@@ -1,5 +1,6 @@
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icon";
+import { Score } from "../components/Score";
 import { decksLabel } from "../words";
 import type { PlayerView } from "./api";
 import styles from "./Room.module.css";
@@ -52,8 +53,7 @@ export function PlayerList({ players, host, me, singing, showScores, label }: Pr
             </span>
             {showScores && (
               <span className={styles.score}>
-                {p.score}
-                <span className="visually-hidden"> {p.score === 1 ? "point" : "points"}</span>
+                <Score points={p.score} />
               </span>
             )}
           </li>

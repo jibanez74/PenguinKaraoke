@@ -1,64 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Recorder } from "./recorder";
-import { IPHONE } from "./test/mic";
+import { IPHONE, promptingMic } from "./test/mic";
 
-let mics: { readyState: string; stop: () => void }[] = [];
-let allow: (() => void)[] = [];
-let recordings = 0;
-
-const answerPrompts = async () => {
-  allow.forEach((yes) => { yes(); });
-  allow = [];
-  await new Promise((r) => setTimeout(r));
-};
-
+let mic: ReturnType<typeof promptingMic>;
 beforeEach(() => {
-  mics = [];
-  allow = [];
-  recordings = 0;
-  const getUserMedia = () =>
-    new Promise((resolve) => {
-      allow.push(() => {
-        const mic = { readyState: "live", stop() { this.readyState = "ended"; } };
-        mics.push(mic);
-        resolve({ getAudioTracks: () => [mic], getTracks: () => [mic] });
-      });
-    });
-  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
-  vi.stubGlobal("MediaRecorder", class {
-    static isTypeSupported = () => true;
-    state = "inactive";
-    start() {
-      this.state = "recording";
-      recordings++;
-    }
-    stop() {
-      this.state = "inactive";
-    }
-  });
+  mic = promptingMic();
 });
 
 it("turns the mic off, and doesn't record, if released while the permission prompt is open", async () => {
   const recorder = new Recorder();
   void recorder.start();
   recorder.release();
-  await answerPrompts();
-  expect(mics.map((m) => m.readyState)).toEqual(["ended"]);
-  expect(recordings).toBe(0);
+  await mic.answerPrompts();
+  expect(mic.mics.map((m) => m.readyState)).toEqual(["ended"]);
+  expect(mic.recordings).toHaveBeenCalledTimes(0);
 });
 
 it("opens one mic when asked twice at once, and can open it again later", async () => {
   const recorder = new Recorder();
   void recorder.prepare();
   void recorder.start();
-  await answerPrompts();
-  expect(mics).toHaveLength(1);
-  expect(recordings).toBe(1);
+  await mic.answerPrompts();
+  expect(mic.mics).toHaveLength(1);
+  expect(mic.recordings).toHaveBeenCalledTimes(1);
   recorder.release();
-  expect(mics[0]?.readyState).toBe("ended");
+  expect(mic.mics[0]?.readyState).toBe("ended");
   void recorder.start();
-  await answerPrompts();
-  expect(mics[1]?.readyState).toBe("live");
+  await mic.answerPrompts();
+  expect(mic.mics[1]?.readyState).toBe("live");
 });
 
 it("asks again after the player blocks the mic", async () => {
@@ -66,8 +35,8 @@ it("asks again after the player blocks the mic", async () => {
   vi.spyOn(navigator.mediaDevices, "getUserMedia").mockRejectedValueOnce(new Error("blocked"));
   await expect(recorder.prepare()).rejects.toThrow("blocked");
   void recorder.start();
-  await answerPrompts();
-  expect(recordings).toBe(1);
+  await mic.answerPrompts();
+  expect(mic.recordings).toHaveBeenCalledTimes(1);
 });
 
 describe("between turns", () => {
@@ -82,24 +51,24 @@ describe("between turns", () => {
     phone(userAgent);
     const recorder = new Recorder();
     void recorder.start();
-    await answerPrompts();
+    await mic.answerPrompts();
     recorder.rest();
-    expect(mics[0]?.readyState).toBe("live");
+    expect(mic.mics[0]?.readyState).toBe("live");
     expect(await recorder.stop()).toBeNull(); // nothing is recording
     expect(await recorder.start()).toBe(true);
-    expect(recordings).toBe(2);
-    expect(mics).toHaveLength(1);
+    expect(mic.recordings).toHaveBeenCalledTimes(2);
+    expect(mic.mics).toHaveLength(1);
     recorder.release();
-    expect(mics[0]?.readyState).toBe("ended");
+    expect(mic.mics[0]?.readyState).toBe("ended");
   });
 
   it("turns the mic off on other devices", async () => {
     phone("Mozilla/5.0 (Linux; Android 16) Chrome/150.0.0.0 Mobile");
     const recorder = new Recorder();
     void recorder.start();
-    await answerPrompts();
+    await mic.answerPrompts();
     recorder.rest();
-    expect(mics[0]?.readyState).toBe("ended");
+    expect(mic.mics[0]?.readyState).toBe("ended");
   });
 
   it("turns the mic off on iPhone if the permission prompt is answered after the turn", async () => {
@@ -107,8 +76,8 @@ describe("between turns", () => {
     const recorder = new Recorder();
     void recorder.start();
     recorder.rest();
-    await answerPrompts();
-    expect(mics.map((m) => m.readyState)).toEqual(["ended"]);
-    expect(recordings).toBe(0);
+    await mic.answerPrompts();
+    expect(mic.mics.map((m) => m.readyState)).toEqual(["ended"]);
+    expect(mic.recordings).toHaveBeenCalledTimes(0);
   });
 });

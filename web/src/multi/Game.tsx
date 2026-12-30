@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { stopSpeaking } from "../api";
+import { speakInBrowser, stopSpeaking } from "../api";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
+import { Score } from "../components/Score";
 import { VerdictPanel } from "../components/VerdictPanel";
 import { WordCard } from "../components/WordCard";
+import { errorText, ptsLabel, secsLabel } from "../format";
 import { settingsStore } from "../game";
 import type { Recorder } from "../recorder";
 import * as sfx from "../sound";
@@ -24,9 +26,6 @@ interface Props {
   onError: (message: string) => void;
 }
 
-const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${String(n)} points`);
-const SPEECH_LANG = { en: "en-US", es: "es-US", pt: "pt-BR" } as const;
-
 export function Game({ room, user, skew, recorder, onError }: Props) {
   const [settings] = usePersistentState(settingsStore);
   const turn = room.turn;
@@ -41,7 +40,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const onSecond = useEffectEvent((s: number) => {
     if (turn?.stage !== "singing") return;
     if (s <= 10) sfx.tick(s <= 5);
-    if ((s === 30 && room.settings.secs > 30) || s === 10 || s === 5) announce(`${String(s)} seconds left.`);
+    if ((s === 30 && room.settings.secs > 30) || s === 10 || s === 5) announce(`${secsLabel(s)} left.`);
   });
   // The clock only runs while there's a countdown on screen, and redraws at most
   // 4 times a second (plus on every new second): smooth enough, easy on batteries.
@@ -86,7 +85,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     try {
       await sendRecording(room.id, n, blob);
     } catch (e) {
-      if (!goneRef.current) onError(e instanceof Error ? e.message : "Couldn't send your recording");
+      if (!goneRef.current) onError(errorText(e, "Couldn't send your recording"));
     }
   }
 
@@ -196,14 +195,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
               const audio = new Audio(url);
               voiceRef.current = audio;
               audio.play().catch(() => {
-                if (voiceRef.current !== audio) return;
-                try {
-                  const u = new SpeechSynthesisUtterance(say);
-                  u.lang = SPEECH_LANG[room.settings.judgeLang];
-                  speechSynthesis.speak(u);
-                } catch {
-                  /* the verdict is on screen anyway */
-                }
+                if (voiceRef.current === audio) speakInBrowser(say, room.settings.judgeLang);
               });
             },
             settings.sound ? (turn.pass ? 900 : 1700) : 0,
@@ -267,7 +259,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         )}
 
         {turn.stage === "verdict" && turn.verdict && (
-          <VerdictPanel verdict={turn.verdict} passed={turn.pass} overruledNote="" sayLang={room.settings.judgeLang === "pt" ? "pt-BR" : room.settings.judgeLang} />
+          <VerdictPanel verdict={turn.verdict} passed={turn.pass} overruledNote="" sayLang={LANG_TAG[room.settings.judgeLang]} />
         )}
         {turn.stage === "verdict" && turn.missed && (
           <p className={styles.notice}>
@@ -281,7 +273,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         {turn.note && turn.stage === "deciding" && <p className={styles.notice}>{turn.note}</p>}
         {turn.stage === "deciding" && msLeft !== null && (
           <p className={styles.note}>
-            {isHost ? "You have" : "The host has"} {Math.ceil(msLeft / 1000) === 1 ? "1 second" : `${String(Math.ceil(msLeft / 1000))} seconds`} to decide, or it counts as a miss.
+            {isHost ? "You have" : "The host has"} {secsLabel(Math.ceil(msLeft / 1000))} to decide, or it counts as a miss.
           </p>
         )}
 
@@ -296,7 +288,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
                   if (room.judge) void stopAndSend(turn.n);
                   else {
                     done(room.id, turn.n).catch((e: unknown) => {
-                      onError(e instanceof Error ? e.message : "Couldn't end the turn");
+                      onError(errorText(e, "Couldn't end the turn"));
                     });
                   }
                 }}
@@ -309,7 +301,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
                 disabled={turn.skipped}
                 onClick={() => {
                   newWord(room.id, turn.n).catch((e: unknown) => {
-                    onError(e instanceof Error ? e.message : "Couldn't get a new word");
+                    onError(errorText(e, "Couldn't get a new word"));
                   });
                 }}
               >
@@ -325,7 +317,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
                 className={styles.wide}
                 onClick={() => {
                   void decide(room.id, turn.n, true).catch((e: unknown) => {
-                    onError(e instanceof Error ? e.message : "Couldn't save");
+                    onError(errorText(e, "Couldn't save"));
                   });
                 }}
               >
@@ -335,7 +327,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
                 icon="cross"
                 onClick={() => {
                   void decide(room.id, turn.n, false).catch((e: unknown) => {
-                    onError(e instanceof Error ? e.message : "Couldn't save");
+                    onError(errorText(e, "Couldn't save"));
                   });
                 }}
               >
@@ -379,8 +371,15 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
                   </span>
                   <span className={styles.result} data-ok={r.pass || undefined}>
                     <Icon name={r.pass ? "check" : "cross"} size="s" />
-                    {r.pass ? `+${String(r.points)}` : r.missed ? "Missed" : "No"}
-                    {r.pass && <span className="visually-hidden"> {r.points === 1 ? "point" : "points"}</span>}
+                    {r.pass ? (
+                      <>
+                        +<Score points={r.points} />
+                      </>
+                    ) : r.missed ? (
+                      "Missed"
+                    ) : (
+                      "No"
+                    )}
                   </span>
                 </li>
               ))}

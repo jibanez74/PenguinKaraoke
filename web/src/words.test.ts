@@ -3,14 +3,11 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { drawWord, DEFAULT_SETTINGS } from "./game";
 import { json, mockFetch, offline } from "./test/fetch";
-import { decksLabel, DECKS, refreshWords, TIER_WEIGHT, wordsStore, type Decks, type Lang, type Points } from "./words";
+import { decksLabel, DECKS, LANGS, POINTS, refreshWords, TIER_WEIGHT, wordsStore, type Decks, type Lang } from "./words";
 
 describe("the decks", () => {
-  const langs: Lang[] = ["en", "es", "pt"];
-  const tiers: Points[] = [1, 2, 3];
-
-  it.each(langs)("%s has words at every value, each listed once, trimmed and short", (lang) => {
-    const all = tiers.flatMap((t) => {
+  it.each(LANGS)("%s has words at every value, each listed once, trimmed and short", (lang) => {
+    const all = POINTS.flatMap((t) => {
       expect(DECKS[lang][t].length).toBeGreaterThan(0);
       return DECKS[lang][t];
     });

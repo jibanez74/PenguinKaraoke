@@ -17,8 +17,7 @@ export interface Health {
   model: string;
 }
 
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null;
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isPoints = (v: unknown): v is Points => v === 1 || v === 2 || v === 3;
 
 function isVerdict(v: unknown): v is Verdict {
@@ -141,6 +140,11 @@ export async function speak(text: string, lang: Lang, useServer: boolean): Promi
       /* fall through to the browser voice */
     }
   }
+  speakInBrowser(text, lang);
+}
+
+/** The browser's own voice, for when the server's can't be had. */
+export function speakInBrowser(text: string, lang: Lang) {
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = SPEECH_LANG[lang];

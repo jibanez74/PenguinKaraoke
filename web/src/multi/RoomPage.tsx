@@ -6,6 +6,7 @@ import { Icon } from "../components/Icon";
 import { SiteHeader } from "../components/SiteHeader";
 import { Recorder } from "../recorder";
 import { linkTo, navigate } from "../router";
+import { SIGN_IN } from "../site";
 import * as sfx from "../sound";
 import { roomEvents, type RoomView, type User } from "./api";
 import { Game } from "./Game";
@@ -120,7 +121,7 @@ export function RoomPage({ id }: { id: string }) {
 
         {user === null && (
           <ErrorState word="Backstage" title="Sign in with Tailscale" code={401} actions={[{ label: "Play on one device", icon: "cards", to: "/local" }]}>
-            <p>Rooms need to know who's playing. Open the game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet, and you'll be signed in automatically.</p>
+            <p>Rooms need to know who's playing. {SIGN_IN}, and you'll be signed in automatically.</p>
           </ErrorState>
         )}
 
