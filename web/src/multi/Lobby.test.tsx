@@ -6,11 +6,11 @@ import { Recorder } from "../recorder";
 import { announcements } from "../test/announcements";
 import { json, mockFetch, type Call } from "../test/fetch";
 import { onIphone, promptingMic, stubMic } from "../test/mic";
-import { ana, jose, raissa, roomView } from "../test/rooms";
-import type { RoomSettings, RoomView, User } from "./api";
+import { ana, jose, raissa, roomView, seenBy } from "../test/rooms";
+import type { RoomSettings, RoomView } from "./api";
 import { Lobby } from "./Lobby";
 
-const lobby = (room: RoomView, user: User) => render(<Lobby room={room} user={user} recorder={new Recorder()} onError={vi.fn()} onLeft={vi.fn()} />);
+const lobby = (room: RoomView, user: { id: number }) => render(<Lobby room={seenBy(user, room)} recorder={new Recorder()} onError={vi.fn()} onLeft={vi.fn()} />);
 const status = () => screen.getByRole("status");
 
 describe("the next step", () => {
@@ -95,7 +95,7 @@ describe("changing the rules", () => {
   it("goes by the last change, not by older news that arrives while it's sent", async () => {
     const answers: (() => void)[] = [];
     const calls = mockFetch(() => new Promise((ok) => answers.push(() => { ok(new Response(null, { status: 204 })); })));
-    const props = { user: jose, recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
+    const props = { recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
     const { rerender } = render(<Lobby room={roomView()} {...props} />);
     const answer = (i: number) => act(async () => { answers[i]?.(); await new Promise((r) => setTimeout(r)); });
     await change("Time per card", "30");
@@ -119,7 +119,7 @@ describe("changing the rules", () => {
 
   it("starts from the room's newest rules, whoever set them", async () => {
     const calls = mockFetch(() => new Response(null, { status: 204 }));
-    const props = { user: jose, recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
+    const props = { recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
     const { rerender } = render(<Lobby room={roomView()} {...props} />);
     await change("Time per card", "30");
     rerender(<Lobby room={roomView({ settings: { ...roomView().settings, secs: 90 } })} {...props} />);
@@ -130,7 +130,7 @@ describe("changing the rules", () => {
 
 describe("removing players", () => {
   const room = roomView({}, [jose, raissa, ana]);
-  room.players = room.players.map((p) => ({ ...p, online: p.login !== ana.login }));
+  room.players = room.players.map((p) => ({ ...p, online: p.id !== ana.id }));
   const removes = () => screen.queryAllByRole("button", { name: /^Remove/ });
 
   it("is for the host, and only players who are offline", async () => {
@@ -138,7 +138,7 @@ describe("removing players", () => {
     lobby(room, jose);
     expect(removes().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove Ana"]);
     await userEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
-    expect(calls[0]).toMatchObject({ url: "/api/rooms/abcd23/remove", init: { body: JSON.stringify({ login: ana.login }) } });
+    expect(calls[0]).toMatchObject({ url: "/api/rooms/abcd23/remove", init: { body: JSON.stringify({ player: ana.id }) } });
   });
 
   it("says who went, and leaves the keyboard at the player list", async () => {
@@ -166,7 +166,7 @@ it("names the player list once and reads each player's tags as a phrase", () => 
 it("a mic prompt left open when the game starts doesn't stop the turn's recording", async () => {
   const { mics, answerPrompts } = promptingMic();
   const recorder = new Recorder();
-  const { unmount } = render(<Lobby room={roomView()} user={jose} recorder={recorder} onError={vi.fn()} onLeft={vi.fn()} />);
+  const { unmount } = render(<Lobby room={roomView()} recorder={recorder} onError={vi.fn()} onLeft={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
   unmount(); // the game starts, and it's José's turn
   const started = recorder.start();
@@ -182,7 +182,7 @@ it.each([
   if (iphone) onIphone();
   const mics = stubMic();
   const recorder = new Recorder();
-  const { unmount } = render(<Lobby room={roomView()} user={jose} recorder={recorder} onError={vi.fn()} onLeft={vi.fn()} />);
+  const { unmount } = render(<Lobby room={roomView()} recorder={recorder} onError={vi.fn()} onLeft={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
   expect(await screen.findByText("Microphone ready")).toBeDefined();
   expect(screen.queryByText(/^It stays on until the game ends/) !== null).toBe(iphone);

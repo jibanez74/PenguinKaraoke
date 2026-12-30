@@ -66,6 +66,31 @@ func expect(t *testing.T, what string, got, want int, body string) {
 	}
 }
 
+func TestLoginsStayOnTheServer(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
+	srv := api(t, h)
+	sub, stop, _ := h.Watch(id, raissa)
+	defer stop()
+	check := func(when string) {
+		t.Helper()
+		_, me := call(t, srv, jose, "GET", "/api/me", nil)
+		list, _ := json.Marshal(h.summaries())
+		for what, sent := range map[string]string{"who's signed in": me, "the room": string(<-sub.C), "the room list": string(list)} {
+			if strings.Contains(sent, "@") {
+				t.Errorf("%s, %s has a login: %s", when, what, sent)
+			}
+		}
+	}
+	check("in the lobby")
+	_ = h.Start(id, jose)
+	waitFor(t, h, id, "singing", stage(StageSinging))
+	_ = h.Submit(id, jose, 1, []byte("x"), "audio/webm")
+	waitFor(t, h, id, "a finished round", func(v RoomView) bool { return len(v.Rounds) > 0 })
+	check("during a game")
+	_ = h.End(id, jose)
+	check("after it")
+}
+
 func TestSpeechErrorsStayInTheLog(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{available: true, pass: true, speakErr: errors.New("quota of org-123 exceeded")}, DefaultSettings())
 	_ = h.Start(id, jose)
@@ -89,7 +114,7 @@ func TestHTTPRoomLifecycle(t *testing.T) {
 	if body != "null" {
 		t.Errorf("me, signed out = %s", body)
 	}
-	if _, body = call(t, srv, jose, "GET", "/api/me", nil); !strings.Contains(body, jose.Login) {
+	if _, body = call(t, srv, jose, "GET", "/api/me", nil); !strings.Contains(body, jose.Name) {
 		t.Errorf("me = %s", body)
 	}
 	code, body = call(t, srv, nobody, "POST", "/api/rooms", map[string]string{"name": "x"})
@@ -114,7 +139,7 @@ func TestHTTPRoomLifecycle(t *testing.T) {
 		{"join", raissa, "POST", room + "/join", nil, 204},
 		{"join, then leave", ana, "POST", room + "/join", nil, 204},
 		{"leave", ana, "POST", room + "/leave", nil, 204},
-		{"read", ana, "GET", room, nil, 200},
+		{"read", ana, "GET", room, nil, 204},
 		{"read, signed out", nobody, "GET", room, nil, 401},
 		{"read, unknown room", raissa, "GET", "/api/rooms/nope", nil, 404},
 		{"unknown room", raissa, "POST", "/api/rooms/nope/join", nil, 404},
@@ -123,8 +148,8 @@ func TestHTTPRoomLifecycle(t *testing.T) {
 		{"settings", jose, "PUT", room + "/settings", Settings{Langs: []string{"es"}, Secs: 30, Target: 10, JudgeLang: "es"}, 204},
 		{"own decks", raissa, "PUT", room + "/my-decks", map[string][]string{"langs": {"pt"}}, 204},
 		{"own decks, not a player", ana, "PUT", room + "/my-decks", map[string][]string{"langs": {"pt"}}, 403},
-		{"remove, guest", raissa, "POST", room + "/remove", map[string]string{"login": ana.Login}, 403},
-		{"remove", jose, "POST", room + "/remove", map[string]string{"login": ana.Login}, 204},
+		{"remove, guest", raissa, "POST", room + "/remove", map[string]int{"player": anaID}, 403},
+		{"remove", jose, "POST", room + "/remove", map[string]int{"player": anaID}, 204},
 		{"start, guest", raissa, "POST", room + "/start", nil, 403},
 		{"start", jose, "POST", room + "/start", nil, 204},
 		{"join mid-game", ana, "POST", room + "/join", nil, 409},

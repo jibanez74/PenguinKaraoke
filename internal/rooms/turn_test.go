@@ -20,7 +20,7 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 	_ = h.Start(id, jose)
 
 	v := waitFor(t, h, id, "first turn ready", stage(StageReady))
-	if v.Turn.Singer != jose.Login || v.Turn.Word != "" {
+	if v.Turn.Singer != joseID || v.Turn.Word != "" {
 		t.Fatalf("José goes first and the word stays hidden while getting ready: %+v", v.Turn)
 	}
 	if err := h.Submit(id, raissa, 1, []byte("x"), "audio/webm"); err == nil {
@@ -54,7 +54,7 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 	}
 
 	v = waitFor(t, h, id, "Raissa's turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.N == 2 })
-	if v.Turn.Singer != raissa.Login {
+	if v.Turn.Singer != raissaID {
 		t.Fatalf("turns alternate: %+v", v.Turn)
 	}
 
@@ -70,11 +70,11 @@ func TestTurnsJudgeAndWin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if v.Phase != Finished || v.Winner == "" {
+	if v.Phase != Finished || v.Winner == 0 {
 		t.Fatalf("someone should have won: %+v", v)
 	}
 	for _, p := range v.Players {
-		if p.Login == v.Winner && p.Score < 10 {
+		if p.ID == v.Winner && p.Score < 10 {
 			t.Fatalf("winner below target: %+v", p)
 		}
 	}
@@ -105,7 +105,7 @@ func TestDroppedPlayerMisses(t *testing.T) {
 	if !v.Turn.Missed || v.Turn.Pass || v.Players[0].Score != 0 || v.Turn.Note != "dropped off" {
 		t.Fatalf("offline singer gets a miss: %+v", v.Turn)
 	}
-	waitFor(t, h, id, "Raissa's turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.Singer == raissa.Login })
+	waitFor(t, h, id, "Raissa's turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.Singer == raissaID })
 }
 
 func TestLongGoneSingerMissesWithoutWaiting(t *testing.T) {
@@ -118,7 +118,7 @@ func TestLongGoneSingerMissesWithoutWaiting(t *testing.T) {
 		t.Fatalf("got %+v", v.Turn)
 	}
 	waitFor(t, h, id, "Raissa to sing", func(v RoomView) bool {
-		return v.Turn != nil && v.Turn.Singer == raissa.Login && v.Turn.Stage == StageSinging
+		return v.Turn != nil && v.Turn.Singer == raissaID && v.Turn.Stage == StageSinging
 	})
 }
 
@@ -196,7 +196,7 @@ func TestAnyPlayerDecidesOnceTheHostIsGone(t *testing.T) {
 	if err := h.Decide(id, raissa, 1, true); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := h.Room(id); v.Host != raissa.Login || v.Players[0].Score == 0 {
+	if v, _ := h.Room(id); v.Host != raissaID || v.Players[0].Score == 0 {
 		t.Fatalf("José scores, and Raissa hosts now: %+v", v)
 	}
 }
@@ -257,7 +257,7 @@ func TestNothingFromAnEndedGameReachesTheNext(t *testing.T) {
 	_ = h.End(id, jose)
 	_ = h.Start(id, jose)
 	v := waitFor(t, h, id, "singing again", stage(StageSinging))
-	if v.Turn.Singer != jose.Login || v.Turn.N == old {
+	if v.Turn.Singer != joseID || v.Turn.N == old {
 		t.Fatalf("same singer, but a turn number of its own: %+v", v.Turn)
 	}
 	h.timeout(id, old, StageSinging) // as the first game's timer would

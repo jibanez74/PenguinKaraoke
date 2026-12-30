@@ -12,14 +12,13 @@ import type { Recorder } from "../recorder";
 import * as sfx from "../sound";
 import { usePersistentState } from "../store";
 import { LANG_NAME, LANG_TAG } from "../words";
-import { decide, done, mayHost, newWord, sendRecording, speechUrl, type RoomView, type User } from "./api";
+import { decide, done, mayHost, newWord, sendRecording, speechUrl, type RoomView } from "./api";
 import { EndGame } from "./EndGame";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
 
 interface Props {
   room: RoomView;
-  user: User;
   /** Server clock minus this device's clock, in ms. */
   skew: number;
   recorder: Recorder;
@@ -28,13 +27,13 @@ interface Props {
 
 const MIC_BLOCKED = "The microphone is blocked, so the judge can't hear you. Allow it in your browser's site settings, or sing anyway: when you tap Done, the host decides.";
 
-export function Game({ room, user, skew, recorder, onError }: Props) {
+export function Game({ room, skew, recorder, onError }: Props) {
   const [settings] = usePersistentState(settingsStore);
   const turn = room.turn;
-  const isSinger = turn?.singer === user.login;
-  const isHost = room.host === user.login;
-  const mayDecide = turn?.stage === "deciding" && mayHost(room, user);
-  const nameOf = (login: string) => room.players.find((p) => p.login === login)?.name ?? "Someone";
+  const isSinger = turn !== undefined && turn.singer === room.you;
+  const isHost = room.host === room.you;
+  const mayDecide = turn?.stage === "deciding" && mayHost(room);
+  const nameOf = (id: number) => room.players.find((p) => p.id === id)?.name ?? "Someone";
   const singer = turn ? nameOf(turn.singer) : "";
 
   const [now, setNow] = useState(0);
@@ -387,7 +386,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
           <Icon name="trophy" size="s" /> Scores
           {room.settings.target > 0 && <span className={styles.sub}>first to {room.settings.target}</span>}
         </h2>
-        <PlayerList players={room.players} host={room.host} me={user.login} singing={turn.singer} showScores label="Scores, in turn order" />
+        <PlayerList players={room.players} host={room.host} you={room.you} singing={turn.singer} showScores label="Scores, in turn order" />
         {room.rounds.length > 0 && (
           <>
             <h3 className={styles.h3}>
@@ -420,7 +419,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
             </ol>
           </>
         )}
-        {mayHost(room, user) && <EndGame roomId={room.id} hostGone={!isHost} onError={onError} />}
+        {mayHost(room) && <EndGame roomId={room.id} hostGone={!isHost} onError={onError} />}
       </aside>
     </div>
   );

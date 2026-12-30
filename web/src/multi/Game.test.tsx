@@ -7,7 +7,7 @@ import type { RoomView, TurnView } from "./api";
 import { announcements } from "../test/announcements";
 import { json, mockFetch, type Call } from "../test/fetch";
 import { onIphone, promptingMic, stubMic } from "../test/mic";
-import { ana, jose, raissa, roomView } from "../test/rooms";
+import { ana, jose, raissa, roomView, seenBy } from "../test/rooms";
 import { Game } from "./Game";
 
 const verdict = { heard: "", sang: true, word_found: true, real_song: true, song: "", artist: "", pass: true, say: "Point!" };
@@ -15,12 +15,12 @@ const verdict = { heard: "", sang: true, word_found: true, real_song: true, song
 const room = (turn: Partial<TurnView>, over: Partial<RoomView> = {}): RoomView =>
   roomView({
     phase: "playing",
-    turn: { n: 1, singer: jose.login, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false, ...turn },
+    turn: { n: 1, singer: jose.id, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false, ...turn },
     ...over,
   });
 
 const recorder = new Recorder();
-const game = (r: RoomView, user = jose) => <Game room={r} user={user} skew={0} recorder={recorder} onError={vi.fn()} />;
+const game = (r: RoomView, user = jose) => <Game room={seenBy(user, r)} skew={0} recorder={recorder} onError={vi.fn()} />;
 
 beforeEach(() => {
   vi.spyOn(recorder, "start").mockResolvedValue(true);
@@ -59,9 +59,9 @@ it.each([
     expect(pause).not.toHaveBeenCalled();
     if (ends) unmount();
     else {
-      rerender(game(room({ n: 2, singer: raissa.login, stage: "ready", word: "" })));
+      rerender(game(room({ n: 2, singer: raissa.id, stage: "ready", word: "" })));
       expect(pause).not.toHaveBeenCalled();
-      rerender(game(room({ n: 2, singer: raissa.login })));
+      rerender(game(room({ n: 2, singer: raissa.id })));
     }
     await act(() => vi.advanceTimersByTimeAsync(10));
     expect(pause).toHaveBeenCalledOnce();
@@ -79,7 +79,7 @@ it("offers End game to the host, and to players only once the host is gone", () 
   expect(end()).toBeNull();
   rerender(game(room({}, { hostGone: true }), raissa));
   expect(end()).not.toBeNull();
-  rerender(game(room({}, { hostGone: true }), { login: "leo@example.com", name: "Leo" }));
+  rerender(game(room({}, { hostGone: true }), { id: 9, name: "Leo" }));
   expect(end()).toBeNull();
 });
 
@@ -136,7 +136,7 @@ it("starts recording again after StrictMode's extra unmount", () => {
 it("turns the mic off when your turn ended while you were reconnecting", () => {
   const release = vi.spyOn(recorder, "release");
   const { rerender } = render(game(room({})));
-  rerender(game(room({ n: 2, singer: raissa.login, stage: "ready", word: "" })));
+  rerender(game(room({ n: 2, singer: raissa.id, stage: "ready", word: "" })));
   expect(release).toHaveBeenCalled();
 });
 
@@ -150,7 +150,7 @@ it("says it's recording only when it is", async () => {
 it("doesn't say it's recording on your next turn before the mic is on again", async () => {
   const { rerender } = render(game(room({})));
   expect(await screen.findByText("Recording")).toBeDefined();
-  rerender(game(room({ n: 2, singer: raissa.login })));
+  rerender(game(room({ n: 2, singer: raissa.id })));
   vi.spyOn(recorder, "start").mockReturnValue(new Promise(() => undefined)); // the mic takes a while
   rerender(game(room({ n: 3 })));
   await act(() => Promise.resolve());
@@ -170,7 +170,7 @@ it.each([
     }),
   );
   const { rerender } = render(game(room({})));
-  rerender(game(room({ n: 2, singer: raissa.login })));
+  rerender(game(room({ n: 2, singer: raissa.id })));
   rerender(game(room({ n: 3 })));
   expect(await screen.findByText("Recording")).toBeDefined();
   await act(() => {
@@ -188,7 +188,7 @@ it.each([
   const mics = stubMic();
   const calls = mockFetch(() => new Response(null, { status: 204 }));
   const own = new Recorder();
-  const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={own} onError={vi.fn()} />;
+  const show = (turn: Partial<TurnView>) => <Game room={room(turn)} skew={0} recorder={own} onError={vi.fn()} />;
   const { rerender, unmount } = render(show({ stage: "ready", word: "" }));
   for (const n of [1, 3]) {
     rerender(show({ n, stage: "ready", word: "" }));
@@ -197,7 +197,7 @@ it.each([
     rerender(show({ n, stage: "sending" }));
     await vi.waitFor(() => { expect(calls).toHaveLength(n === 1 ? 1 : 2); });
     expect(mics.at(-1)?.readyState).toBe(iphone ? "live" : "ended");
-    rerender(show({ n: n + 1, singer: raissa.login }));
+    rerender(show({ n: n + 1, singer: raissa.id }));
   }
   expect(mics).toHaveLength(opened);
   unmount();
@@ -206,7 +206,7 @@ it.each([
 
 describe("Done", () => {
   const onError = vi.fn();
-  const own = () => <Game room={room({})} user={jose} skew={0} recorder={new Recorder()} onError={onError} />;
+  const own = () => <Game room={room({})} skew={0} recorder={new Recorder()} onError={onError} />;
   const tapDone = async () => {
     const button = screen.getByRole("button", { name: /^Done/ });
     button.focus();
@@ -237,7 +237,7 @@ describe("Done", () => {
     stubMic();
     const calls = mockFetch(({ url }) => (url.endsWith("/new-word") ? new Response(null, { status: 204 }) : new Promise(() => undefined)));
     const recorder = new Recorder();
-    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} skew={0} recorder={recorder} onError={onError} />;
     const { rerender } = render(show({}));
     await act(() => vi.advanceTimersByTimeAsync(0));
     fireEvent.click(screen.getByRole("button", { name: "New word" }));
@@ -253,7 +253,7 @@ describe("Done", () => {
     const mics = stubMic();
     mockFetch(() => new Promise(() => undefined));
     const recorder = new Recorder();
-    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} skew={0} recorder={recorder} onError={onError} />;
     const { rerender } = render(show({}));
     await act(() => vi.advanceTimersByTimeAsync(0));
     await tapDone();
@@ -277,7 +277,7 @@ describe("Done", () => {
     stubMic();
     const calls = mockFetch(() => json({}, 502));
     const recorder = new Recorder();
-    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} skew={0} recorder={recorder} onError={onError} />;
     const { rerender } = render(show({}));
     await act(() => vi.advanceTimersByTimeAsync(0));
     await tapDone();
@@ -304,7 +304,7 @@ describe("Done", () => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error("blocked"));
     const calls = mockFetch(() => new Response(null, { status: 204 }));
     const recorder = new Recorder();
-    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} skew={0} recorder={recorder} onError={onError} />;
     const { rerender } = render(show({}));
     await act(() => vi.advanceTimersByTimeAsync(0));
     rerender(show({ stage: "sending" }));

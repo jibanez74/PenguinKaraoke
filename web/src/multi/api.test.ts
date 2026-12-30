@@ -4,8 +4,8 @@ import { ApiError, createRoom, decide, me, roomEvents, roomGone, sendRecording, 
 
 describe("me", () => {
   it("returns the signed-in user", async () => {
-    mockFetch(() => json({ login: "jose@example.com", name: "José", picture: 42 }));
-    expect(await me()).toEqual({ login: "jose@example.com", name: "José", picture: undefined });
+    mockFetch(() => json({ name: "José", picture: 42 }));
+    expect(await me()).toEqual({ name: "José", picture: undefined });
   });
 
   it.each([

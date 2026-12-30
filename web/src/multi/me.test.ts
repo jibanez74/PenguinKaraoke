@@ -7,14 +7,14 @@ beforeEach(resetMeForTests);
 
 describe("useMe", () => {
   it("asks the server once for every component on the page", async () => {
-    const calls = mockFetch(() => json({ login: "jose@tail.net", name: "José" }));
+    const calls = mockFetch(() => json({ name: "José" }));
     const a = renderHook(() => useMe());
     const b = renderHook(() => useMe());
     expect(a.result.current.user).toBeUndefined();
     await waitFor(() => {
       expect(b.result.current.user?.name).toBe("José");
     });
-    expect(a.result.current).toEqual({ user: { login: "jose@tail.net", name: "José", picture: undefined }, unreachable: false });
+    expect(a.result.current).toEqual({ user: { name: "José", picture: undefined }, unreachable: false });
     expect(calls).toHaveLength(1);
   });
 

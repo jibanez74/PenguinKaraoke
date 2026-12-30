@@ -130,13 +130,12 @@ func (h *Hub) Create(u auth.User, name string, s Settings) (string, error) {
 		id = newID()
 	}
 	now := h.now()
-	host := &Player{User: u}
 	r := &room{
 		id: id, name: name, host: u.Login, created: now, idleSince: now, phase: Lobby, settings: s,
-		players: []*Player{host}, dealt: map[int64]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
+		dealt: map[int64]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
 	}
 	h.rooms[id] = r
-	h.offline(r, host) // until they open its stream
+	h.offline(r, r.add(u)) // until they open its stream
 	h.changed(r)
 	return id, nil
 }
@@ -174,14 +173,13 @@ func (h *Hub) Join(id string, u auth.User) error {
 	if len(r.players) >= MaxPlayers {
 		return ErrFull
 	}
-	p := &Player{User: u}
+	p := r.add(u)
 	h.offline(r, p)
 	for s := range r.subs {
 		if s.login == u.Login {
 			p.online++
 		}
 	}
-	r.players = append(r.players, p)
 	h.changed(r)
 	return nil
 }
@@ -197,12 +195,12 @@ func (h *Hub) Leave(id string, u auth.User) error {
 	if r.phase == Playing {
 		return ErrLocked
 	}
-	h.dropPlayer(r, u.Login)
+	h.dropPlayer(r, r.idOf(u.Login))
 	return nil
 }
 
 // Remove takes out a player who went away without leaving; host only, between games.
-func (h *Hub) Remove(id string, u auth.User, login string) error {
+func (h *Hub) Remove(id string, u auth.User, player int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r, err := h.get(id)
@@ -215,22 +213,22 @@ func (h *Hub) Remove(id string, u auth.User, login string) error {
 	if r.phase == Playing {
 		return ErrLocked
 	}
-	if p := r.player(login); p != nil && p.online > 0 {
+	if p := r.byID(player); p != nil && p.online > 0 {
 		return errors.New("only players who are offline can be removed")
 	}
 	r.host = u.Login
-	h.dropPlayer(r, login)
+	h.dropPlayer(r, player)
 	return nil
 }
 
 // dropPlayer takes a player out of the room, which goes with its last player. Caller holds the lock.
-func (h *Hub) dropPlayer(r *room, login string) {
-	r.players = slices.DeleteFunc(r.players, func(p *Player) bool { return p.Login == login })
+func (h *Hub) dropPlayer(r *room, id int) {
+	r.players = slices.DeleteFunc(r.players, func(p *Player) bool { return p.ID == id })
 	if len(r.players) == 0 {
 		h.remove(r)
 		return
 	}
-	if r.host == login {
+	if r.player(r.host) == nil {
 		r.host = r.players[0].Login
 	}
 	h.changed(r)

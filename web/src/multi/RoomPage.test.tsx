@@ -5,7 +5,7 @@ import { announcements } from "../test/announcements";
 import { refuse, source, stubEventSource } from "../test/eventsource";
 import { json, mockFetch } from "../test/fetch";
 import { onIphone, stubMic } from "../test/mic";
-import { ana, jose, raissa, roomView } from "../test/rooms";
+import { ana, jose, raissa, roomView, seenBy } from "../test/rooms";
 import { resetMeForTests } from "./me";
 import { RoomPage } from "./RoomPage";
 
@@ -25,7 +25,7 @@ it.each([
   mockFetch(({ url }) => (url === "/api/me" ? json(raissa) : json({}, status)));
   render(<RoomPage id="abcd23" />);
   await screen.findByText("Opening the room…");
-  send(roomView());
+  send(seenBy(raissa, roomView()));
   act(refuse);
   expect(await screen.findByText(text)).toBeDefined();
   expect(screen.queryByRole("heading", { name: "Friday" }) !== null).toBe(status === 502);
@@ -37,14 +37,14 @@ it("announces the winner even if they've left since", async () => {
   mockFetch(() => json(raissa));
   render(<RoomPage id="abcd23" />);
   await screen.findByText("Opening the room…");
-  send(roomView({ phase: "playing", turn: { n: 1, singer: jose.login, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false } }));
+  send(seenBy(raissa, roomView({ phase: "playing", turn: { n: 1, singer: jose.id, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false } })));
   const { results } = roomView({ phase: "finished" });
-  send(roomView({ phase: "finished", winner: jose.login, results }, [raissa, ana]));
+  send(seenBy(raissa, roomView({ phase: "finished", winner: jose.id, results }, [raissa, ana])));
   await vi.waitFor(() => { expect(said).toContain("José wins the game!"); });
 });
 
 it.each([
-  ["you're no longer in the room", roomView({}, [jose, ana])],
+  ["you're no longer in the room", seenBy(raissa, roomView({}, [jose, ana]))],
   ["the room is gone", { gone: true }],
 ])("turns an iPhone's mic off when %s", async (_, after) => {
   onIphone();
@@ -52,12 +52,12 @@ it.each([
   mockFetch(() => json(raissa));
   render(<RoomPage id="abcd23" />);
   await screen.findByText("Opening the room…");
-  send(roomView());
+  send(seenBy(raissa, roomView()));
   await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
   await screen.findByText("Microphone ready");
-  send(roomView({ phase: "playing", turn: { n: 1, singer: jose.login, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false } }));
+  send(seenBy(raissa, roomView({ phase: "playing", turn: { n: 1, singer: jose.id, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false } })));
   expect(mics.map((m) => m.readyState)).toEqual(["live"]);
-  send(roomView());
+  send(seenBy(raissa, roomView()));
   expect(mics[0]?.readyState).toBe("ended"); // the game is over
   await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
   await screen.findByText("Microphone ready");

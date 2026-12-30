@@ -83,8 +83,10 @@ func (h *Hub) WatchRooms() (*Sub, func()) {
 
 // Caller holds the lock.
 func (h *Hub) changed(r *room) {
-	if msg, err := json.Marshal(h.view(r)); err == nil {
-		for s := range r.subs {
+	v := h.view(r)
+	for s := range r.subs {
+		v.You = r.idOf(s.login)
+		if msg, err := json.Marshal(v); err == nil {
 			send(s, msg)
 		}
 	}

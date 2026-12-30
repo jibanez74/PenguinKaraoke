@@ -16,7 +16,7 @@ function show(user: object | null, reply: () => Response) {
   render(<Leaderboard />);
   return calls;
 }
-const jose = { login: "jose@tail.net", name: "José" };
+const jose = { name: "José" };
 
 it("asks visitors to sign in, without asking for the numbers", async () => {
   const calls = show(null, () => json({}));

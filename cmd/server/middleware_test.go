@@ -24,7 +24,7 @@ func TestSignInAndSecurityHeaders(t *testing.T) {
 	// httptest listens on loopback, which is where Tailscale Serve connects from.
 	req.Header.Set("Tailscale-User-Login", "jose@example.com")
 	req.Header.Set("Tailscale-User-Name", "José")
-	if _, body = do(t, req); !strings.Contains(body, `"login":"jose@example.com"`) || !strings.Contains(body, "José") {
+	if _, body = do(t, req); body != `{"name":"José"}` {
 		t.Errorf("signed in: %s", body)
 	}
 }

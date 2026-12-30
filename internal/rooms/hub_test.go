@@ -61,6 +61,9 @@ func newTestHub(t *testing.T, j *fakeJudge) *Hub {
 	return h
 }
 
+// The players in a lobby, numbered in the order they join; Ana only if her test lets her in.
+const joseID, raissaID, anaID = 1, 2, 3
+
 // lobby makes a hub with a room that José hosts and Raissa has joined.
 func lobby(t *testing.T, j *fakeJudge, s Settings) (*Hub, string) {
 	t.Helper()
@@ -76,7 +79,7 @@ func lobby(t *testing.T, j *fakeJudge, s Settings) (*Hub, string) {
 }
 
 func singerOf(v RoomView) auth.User {
-	if v.Turn != nil && v.Turn.Singer == raissa.Login {
+	if v.Turn != nil && v.Turn.Singer == raissaID {
 		return raissa
 	}
 	return jose
@@ -171,7 +174,7 @@ func TestLobbyHostAndLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, _ := h.Room(id)
-	if v.Name != "Friday night" || v.Host != jose.Login || len(v.Players) != 1 {
+	if v.Name != "Friday night" || v.Host != joseID || len(v.Players) != 1 {
 		t.Fatalf("new room: %+v", v)
 	}
 	if err := h.Start(id, jose); err == nil {
@@ -207,7 +210,7 @@ func TestHostLeavesLobbyAndEmptyRoomGoes(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
 	_ = h.Leave(id, jose)
 	v, _ := h.Room(id)
-	if v.Host != raissa.Login {
+	if v.Host != raissaID {
 		t.Fatalf("host passes on: %+v", v)
 	}
 	_ = h.Leave(id, raissa)
@@ -220,7 +223,7 @@ func TestAnyPlayerRunsTheRoomOnceTheHostIsGone(t *testing.T) {
 	for name, act := range map[string]func(h *Hub, id string, u auth.User) error{
 		"start":           func(h *Hub, id string, u auth.User) error { return h.Start(id, u) },
 		"change rules":    func(h *Hub, id string, u auth.User) error { return h.UpdateSettings(id, u, DefaultSettings()) },
-		"remove the host": func(h *Hub, id string, u auth.User) error { return h.Remove(id, u, jose.Login) },
+		"remove the host": func(h *Hub, id string, u auth.User) error { return h.Remove(id, u, joseID) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, id := lobby(t, &fakeJudge{}, DefaultSettings())
@@ -239,7 +242,7 @@ func TestAnyPlayerRunsTheRoomOnceTheHostIsGone(t *testing.T) {
 			if err := act(h, id, raissa); err != nil {
 				t.Fatal(err)
 			}
-			if v, _ := h.Room(id); v.Host != raissa.Login {
+			if v, _ := h.Room(id); v.Host != raissaID {
 				t.Fatalf("whoever does it becomes the host: %+v", v)
 			}
 		})
@@ -259,26 +262,42 @@ func TestAHostWhoNeverOpensTheRoomIsGoneToo(t *testing.T) {
 	toldHostIsGone(t, sub)
 }
 
+func TestEachViewerIsToldWhichPlayerTheyAre(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	for _, tc := range []struct {
+		u    auth.User
+		want int
+	}{{jose, joseID}, {raissa, raissaID}, {ana, 0}} {
+		sub, stop, _ := h.Watch(id, tc.u)
+		var v RoomView
+		_ = json.Unmarshal(<-sub.C, &v)
+		if v.You != tc.want {
+			t.Errorf("%s is told %d, want %d", tc.u.Name, v.You, tc.want)
+		}
+		stop()
+	}
+}
+
 func TestRemovingPlayers(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
 	_ = h.Join(id, ana)
 	_, stop, _ := h.Watch(id, raissa)
 	defer stop()
-	if err := h.Remove(id, raissa, ana.Login); !errors.Is(err, ErrNotHost) {
+	if err := h.Remove(id, raissa, anaID); !errors.Is(err, ErrNotHost) {
 		t.Fatalf("only the host can, got %v", err)
 	}
-	if err := h.Remove(id, jose, raissa.Login); err == nil {
+	if err := h.Remove(id, jose, raissaID); err == nil {
 		t.Fatal("someone who's here can't be removed")
 	}
-	if err := h.Remove(id, jose, ana.Login); err != nil {
+	if err := h.Remove(id, jose, anaID); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := h.Room(id); len(v.Players) != 2 || v.Players[1].Login != raissa.Login {
+	if v, _ := h.Room(id); len(v.Players) != 2 || v.Players[1].ID != raissaID {
 		t.Fatalf("only Ana goes: %+v", v.Players)
 	}
 	_ = h.Join(id, ana)
 	_ = h.Start(id, jose)
-	if err := h.Remove(id, jose, ana.Login); !errors.Is(err, ErrLocked) {
+	if err := h.Remove(id, jose, anaID); !errors.Is(err, ErrLocked) {
 		t.Fatalf("not during a game, got %v", err)
 	}
 }

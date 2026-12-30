@@ -8,13 +8,12 @@ import { isAppleMobile } from "../pwa";
 import { Recorder } from "../recorder";
 import { TARGETS, targetLabel, timeLabel, TIMES } from "../rules";
 import { LANG_NAME, LANG_TAG, LANGS } from "../words";
-import { join, leave, mayHost, removePlayer, saveSettings, setMyDecks, start, type RoomSettings, type RoomView, type User } from "./api";
+import { join, leave, mayHost, removePlayer, saveSettings, setMyDecks, start, type RoomSettings, type RoomView } from "./api";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
 
 interface Props {
   room: RoomView;
-  user: User;
   recorder: Recorder;
   onError: (message: string) => void;
   onLeft: () => void;
@@ -55,12 +54,12 @@ function useRules(room: RoomView, onError: (m: string) => void) {
   };
 }
 
-function NextStep({ room, user, onError }: { room: RoomView; user: User; onError: (message: string) => void }) {
-  const isHost = room.host === user.login;
-  const canHost = mayHost(room, user);
-  const isPlayer = room.players.some((p) => p.login === user.login);
+function NextStep({ room, onError }: { room: RoomView; onError: (message: string) => void }) {
+  const isHost = room.host === room.you;
+  const canHost = mayHost(room);
+  const isPlayer = room.you !== undefined;
   const again = room.phase === "finished";
-  const host = room.players.find((p) => p.login === room.host)?.name ?? "The host";
+  const host = room.players.find((p) => p.id === room.host)?.name ?? "The host";
   const count = room.players.length;
   const canStart = count >= 2;
 
@@ -175,9 +174,9 @@ function Microphone({ recorder }: { recorder: Recorder }) {
   );
 }
 
-export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
-  const canHost = mayHost(room, user);
-  const me = room.players.find((p) => p.login === user.login);
+export function Lobby({ room, recorder, onError, onLeft }: Props) {
+  const canHost = mayHost(room);
+  const me = room.players.find((p) => p.id === room.you);
   const s = room.settings;
   const [copied, setCopied] = useState(false);
   const update = useRules(room, onError);
@@ -186,7 +185,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
 
   return (
     <>
-      <NextStep room={room} user={user} onError={onError} />
+      <NextStep room={room} onError={onError} />
       <div className={styles.columns}>
         <section className={styles.panel} aria-labelledby="players-title">
           <h2 id="players-title" ref={playersRef} tabIndex={-1} className={styles.h2}>
@@ -195,13 +194,13 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
           <PlayerList
             players={room.players}
             host={room.host}
-            me={user.login}
+            you={room.you}
             showScores={room.phase === "finished"}
             onRemove={
               canHost
                 ? (player) => {
                     void attempt(async () => {
-                      await removePlayer(room.id, player.login);
+                      await removePlayer(room.id, player.id);
                       announce(`${player.name} removed.`);
                       playersRef.current?.focus(); // their Remove button is going away
                     }, onError);

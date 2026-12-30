@@ -269,7 +269,7 @@ Keep the Tailscale app on while playing: the game needs it to reach the server. 
 
 | Header | What it holds | What the game uses it for |
 |---|---|---|
-| `Tailscale-User-Login` | The login, usually an email address | The player's ID |
+| `Tailscale-User-Login` | The login, usually an email address | Recognising returning players. It stays on the server: rooms tell players apart by number |
 | `Tailscale-User-Name` | The display name, like "José Ibáñez" | The name everyone sees |
 | `Tailscale-User-Profile-Pic` | A link to the account's photo (from Google, GitHub and so on) | The player's avatar |
 

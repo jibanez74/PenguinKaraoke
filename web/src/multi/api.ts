@@ -2,7 +2,6 @@
 import { errorMessage, recordingForm, type Verdict } from "../api";
 
 export interface User {
-  login: string;
   name: string;
   picture?: string;
 }
@@ -15,6 +14,8 @@ export interface RoomSettings {
 }
 
 export interface PlayerView extends User {
+  /** Their number in this room. The host, the winner and singers are given by it too. */
+  id: number;
   score: number;
   /** Decks for this player's own turns; missing means the room's. */
   langs?: RoomSettings["langs"];
@@ -25,7 +26,7 @@ export type Stage = "ready" | "singing" | "sending" | "judging" | "deciding" | "
 
 export interface TurnView {
   n: number;
-  singer: string;
+  singer: number;
   word: string;
   lang: "en" | "es" | "pt" | "";
   points: 1 | 2 | 3;
@@ -40,7 +41,7 @@ export interface TurnView {
 
 export interface RoundView {
   n: number;
-  singer: string;
+  singer: number;
   word: string;
   lang: "en" | "es" | "pt";
   points: 1 | 2 | 3;
@@ -53,7 +54,9 @@ export interface RoundView {
 export interface RoomView {
   id: string;
   name: string;
-  host: string;
+  host: number;
+  /** This player's own ID; missing for someone who's only watching. */
+  you?: number;
   /** Offline for long enough that any player may do the host's part. */
   hostGone: boolean;
   phase: "lobby" | "playing" | "finished";
@@ -61,7 +64,7 @@ export interface RoomView {
   players: PlayerView[];
   turn?: TurnView;
   rounds: RoundView[];
-  winner?: string;
+  winner?: number;
   /** The finished game's players and scores, whoever has left or joined since. */
   results?: PlayerView[];
   judge: boolean;
@@ -77,11 +80,11 @@ export interface RoomSummary {
   created: number;
 }
 
-/** Whether this player may do the host's part. Once the host is gone any player may, and becomes the host by doing it. */
-export const mayHost = (room: RoomView, user: User) => room.host === user.login || (room.hostGone && room.players.some((p) => p.login === user.login));
+/** Whether you may do the host's part. Once the host is gone any player may, and becomes the host by doing it. */
+export const mayHost = (room: RoomView) => room.host === room.you || (room.hostGone && room.you !== undefined);
 
 /** Who won the finished game, even if they've left since. */
-export const winnerOf = (room: RoomView) => room.results?.find((p) => p.login === room.winner);
+export const winnerOf = (room: RoomView) => room.results?.find((p) => p.id === room.winner);
 
 export class ApiError extends Error {
   status: number;
@@ -111,8 +114,8 @@ export async function me(): Promise<User | null | "unreachable"> {
   try {
     const res = await call("GET", "/api/me");
     const u = (await res.json()) as unknown;
-    if (typeof u === "object" && u !== null && "login" in u && typeof u.login === "string" && "name" in u && typeof u.name === "string") {
-      return { login: u.login, name: u.name, picture: "picture" in u && typeof u.picture === "string" ? u.picture : undefined };
+    if (typeof u === "object" && u !== null && "name" in u && typeof u.name === "string") {
+      return { name: u.name, picture: "picture" in u && typeof u.picture === "string" ? u.picture : undefined };
     }
     return null;
   } catch (e) {
@@ -138,7 +141,7 @@ export const roomGone = (id: string) =>
   );
 export const join = (id: string) => call("POST", `${room(id)}/join`);
 export const leave = (id: string) => call("POST", `${room(id)}/leave`);
-export const removePlayer = (id: string, login: string) => call("POST", `${room(id)}/remove`, { login });
+export const removePlayer = (id: string, player: number) => call("POST", `${room(id)}/remove`, { player });
 export const start = (id: string) => call("POST", `${room(id)}/start`);
 export const endGame = (id: string) => call("POST", `${room(id)}/end`);
 export const setMyDecks = (id: string, langs: RoomSettings["langs"] | null) => call("PUT", `${room(id)}/my-decks`, { langs: langs ?? [] });
