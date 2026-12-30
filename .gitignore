@@ -37,3 +37,7 @@ coverage.out
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# The database, with players' logins in it
+/data/*
+!/data/.gitkeep

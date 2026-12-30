@@ -38,8 +38,13 @@ services:
     depends_on:
       tailscale:
         condition: service_healthy
+    # Your own user, so you can open the database in ./data without sudo.
+    user: "${GAME_UID:-1000}:${GAME_GID:-1000}"
+    volumes:
+      - ./data:/data
     environment:
       ADDR: 127.0.0.1:8080
+      DB_PATH: /data/karaoke.db
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       JUDGE_MODEL: ${JUDGE_MODEL:-}

@@ -30,6 +30,7 @@ import (
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 	"github.com/jibanez74/PenguinKaraoke/internal/ratelimit"
 	"github.com/jibanez74/PenguinKaraoke/internal/rooms"
+	"github.com/jibanez74/PenguinKaraoke/internal/store"
 	"github.com/jibanez74/PenguinKaraoke/internal/strutil"
 	"github.com/jibanez74/PenguinKaraoke/web"
 )
@@ -44,6 +45,7 @@ func env(key, def string) string {
 type server struct {
 	judge judge.Config
 	tts   judge.SpeakConfig
+	store *store.Store
 }
 
 func init() {
@@ -76,12 +78,61 @@ func healthcheck() int {
 	return 0
 }
 
+func dbPath() string { return env("DB_PATH", "data/karaoke.db") }
+
+// command runs `penguin-karaoke <name>` and returns the exit code.
+func command(name string, out io.Writer) int {
+	var err error
+	switch name {
+	case "healthcheck":
+		return healthcheck()
+	case "export-words": // make db-export-words
+		var words []byte
+		if words, err = store.ExportWords(dbPath()); err == nil {
+			_, err = out.Write(words)
+		}
+	case "reset-db": // make db-reset
+		err = resetDB(out)
+	default:
+		err = fmt.Errorf("unknown command %q: use healthcheck, export-words or reset-db", name)
+	}
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	return 0
+}
+
+func resetDB(out io.Writer) error {
+	old, err := store.Reset(dbPath(), time.Now())
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "%s is a new database with the same words. The old one, with the stats, is now %s.\n", dbPath(), old); err != nil {
+		return err
+	}
+	words, err := store.ExportWords(dbPath())
+	if err != nil {
+		return err
+	}
+	missing, err := store.NotIn(web.DecksJSON, words)
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "In decks.json but not in your database, so add any you want: %s.\n", strings.Join(missing, ", "))
+	return err
+}
+
 func main() {
 	loadDotEnv(".env")
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(healthcheck())
+	if len(os.Args) > 1 {
+		os.Exit(command(os.Args[1], os.Stdout))
 	}
 	s := newServer()
+	var err error
+	if s.store, err = store.Open(dbPath(), web.DecksJSON); err != nil {
+		log.Fatal(err)
+	}
 
 	idCfg := auth.Config{DevUser: os.Getenv("DEV_USER"), AllowDevHeader: env("DEV_USER_HEADER", "off") == "on"}
 	if idCfg.DevUser != "" || idCfg.AllowDevHeader {
@@ -108,6 +159,10 @@ func main() {
 	defer stop()
 	srv := &http.Server{Handler: s.handler(hub, identify, frontEnd()), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	if err := serve(ctx, srv, ln, hub.Close, drainFor); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+	hub.FinishSaving()
+	if err := s.store.Close(); err != nil {
 		log.Printf("shutdown: %v", err)
 	}
 }
@@ -149,18 +204,13 @@ func newServer() *server {
 	return s
 }
 
-func (s *server) newHub() *rooms.Hub {
-	deck, err := rooms.LoadDeck(web.DecksJSON)
-	if err != nil {
-		log.Fatal(err)
-	}
-	return rooms.NewHub(deck, judgeAdapter{s})
-}
+func (s *server) newHub() *rooms.Hub { return rooms.NewHub(s.store, judgeAdapter{s}) }
 
 func (s *server) handler(hub *rooms.Hub, identify func(*http.Request) (auth.User, bool), site fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	hub.Routes(mux, identify)
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("GET /api/words", s.words)
 	paid := newPaidLimits()
 	mux.HandleFunc("POST /api/judge", limited(paid.judge, identify, "judging", s.handleJudge))
 	mux.HandleFunc("POST /api/speak", limited(paid.speak, identify, "spoken verdict", s.handleSpeak))
@@ -203,6 +253,18 @@ func limited(l *ratelimit.Limiter, identify func(*http.Request) (auth.User, bool
 
 func (s *server) health(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"judge": s.judge.APIKey != "", "tts": s.tts.APIKey != "", "model": s.judge.Model})
+}
+
+// words is every word, for the one-device game, which also works signed out.
+func (s *server) words(w http.ResponseWriter, _ *http.Request) {
+	decks, err := s.store.Decks()
+	if err != nil {
+		log.Printf("words: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "the words can't be read right now")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, decks)
 }
 
 const maxWordRunes = 60

@@ -1,4 +1,4 @@
-import { audit, expect, player, test } from "./fixtures.ts";
+import { audit, expect, mockLeaderboard, player, test } from "./fixtures.ts";
 
 const PAGES = [
   { link: "Home", path: "/", heading: "Sing the word" },
@@ -15,6 +15,7 @@ for (const { name, viewport, scheme } of [
     const { page, context } = await player(browser, "jose@tail.net", "José");
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: scheme });
+    await mockLeaderboard(page);
     await page.goto("/");
     const menu = page.getByRole("navigation", { name: "Main" });
 
@@ -28,6 +29,7 @@ for (const { name, viewport, scheme } of [
       await expect(page).toHaveURL(p.path);
       await expect(page.getByRole("heading", { level: 1, name: p.heading })).toBeVisible();
       await expect(menu.getByRole("link", { name: p.link })).toHaveAttribute("aria-current", "page");
+      if (p.link === "Leaderboard") await expect(page.getByRole("heading", { name: "Standings" })).toBeVisible();
       await audit(page, `${p.link} (${name})`);
     }
 

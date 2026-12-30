@@ -1,5 +1,5 @@
 import { createPersistentStore } from "./store";
-import { DECKS, TIER_WEIGHT, type Lang, type Points, type WordLang } from "./words";
+import { TIER_WEIGHT, wordsStore, type Lang, type Points, type WordLang } from "./words";
 
 export interface Settings {
   names: [string, string];
@@ -99,11 +99,15 @@ export const customValue = (s: Settings, w: string): Points => s.customPoints[w.
 
 interface Card { word: string; lang: WordLang; pts: Points }
 
+/** The cards to draw from. Never empty while there is any word at all: with nothing in the decks picked, it's English, then the rest. */
 function pool(s: Settings, langs: readonly Lang[] = s.langs): Card[] {
   const p: Card[] = [];
-  langs.forEach((l) => { ([1, 2, 3] as Points[]).forEach((pts) => { DECKS[l][pts].forEach((word) => p.push({ word, lang: l, pts })); }); });
+  const decks = wordsStore.get();
+  const add = (from: readonly Lang[]) => { from.forEach((l) => { ([1, 2, 3] as Points[]).forEach((pts) => { decks[l][pts].forEach((word) => p.push({ word, lang: l, pts })); }); }); };
+  add(langs);
   customWords(s.custom).forEach((word) => p.push({ word, lang: "me", pts: customValue(s, word) }));
-  if (!p.length) ([1, 2, 3] as Points[]).forEach((pts) => { DECKS.en[pts].forEach((word) => p.push({ word, lang: "en", pts })); });
+  if (!p.length) add(["en"]);
+  if (!p.length) add(["es", "pt"]);
   const seen = new Set<string>();
   return p.filter((c) => {
     const k = `${c.lang}:${c.word.toLowerCase()}`;
@@ -120,20 +124,28 @@ export function sampleWords(s: Settings, n: number, langs?: readonly Lang[]): st
 
 const key = (c: Card) => `${c.lang}:${c.word}`;
 
-/** Weighted by value (hard cards are rarer); reshuffles once every word has been used. */
-export function drawWord(s: Settings, used: string[], current = "", langs?: readonly Lang[]): Card & { used: string[] } {
-  const p = pool(s, langs);
-  let nextUsed = used;
-  let left = p.filter((c) => !used.includes(key(c)) && c.word !== current);
-  if (!left.length) {
-    nextUsed = [];
-    left = p.filter((c) => c.word !== current);
-    if (!left.length) left = p;
-  }
-  const tiers = ([1, 2, 3] as Points[]).filter((t) => left.some((c) => c.pts === t));
+/**
+ * Weighted by value (hard cards are rarer). Cards are used up by group, one deck's cards of one value, and a
+ * group starts again once all of it has been used: the same rule as rooms (internal/store/words.go).
+ * Null when there are no words anywhere.
+ */
+export function drawWord(s: Settings, used: string[], current = "", langs?: readonly Lang[]): (Card & { used: string[] }) | null {
+  const all = pool(s, langs);
+  if (!all.length) return null;
+  const others = all.filter((c) => c.word !== current);
+  const p = others.length ? others : all;
+  const tiers = ([1, 2, 3] as Points[]).filter((t) => p.some((c) => c.pts === t));
   let roll = Math.random() * tiers.reduce((sum, t) => sum + TIER_WEIGHT[t], 0);
   const tier = tiers.find((t) => (roll -= TIER_WEIGHT[t]) < 0) ?? tiers[tiers.length - 1];
-  const options = left.filter((c) => c.pts === tier);
-  const card = pick(options);
-  return { ...card, used: [...nextUsed, key(card)] };
+  const { lang } = pick(p.filter((c) => c.pts === tier)); // so a bigger deck comes up more
+  const inGroup = (c: Card) => c.pts === tier && c.lang === lang;
+  const group = p.filter(inGroup);
+  const left = group.filter((c) => !used.includes(key(c)));
+  if (left.length) {
+    const card = pick(left);
+    return { ...card, used: [...used, key(card)] };
+  }
+  const again = new Set(all.filter(inGroup).map(key));
+  const card = pick(group);
+  return { ...card, used: [...used.filter((k) => !again.has(k)), key(card)] };
 }

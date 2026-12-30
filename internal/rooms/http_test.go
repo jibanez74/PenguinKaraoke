@@ -231,3 +231,23 @@ func TestCloseEndsEveryStream(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPLeaderboard(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	srv := api(t, h)
+	code, body := call(t, srv, auth.User{}, "GET", "/api/leaderboard?since=0", nil)
+	expect(t, "signed out", code, 401, body)
+	code, body = call(t, srv, jose, "GET", "/api/leaderboard", nil)
+	expect(t, "no month", code, 400, body)
+	code, body = call(t, srv, jose, "GET", "/api/leaderboard?since=0", nil)
+	expect(t, "signed in", code, 200, body)
+	if !strings.Contains(body, `"recent":[]`) {
+		t.Errorf("leaderboard = %s", body)
+	}
+	_ = h.store.Close()
+	code, body = call(t, srv, jose, "GET", "/api/leaderboard?since=0", nil)
+	expect(t, "broken database", code, 500, body)
+	if strings.Contains(body, "sql") {
+		t.Errorf("the database's own error got out: %s", body)
+	}
+}
