@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useAnnouncement } from "../announcer";
 import { Recorder } from "../recorder";
 import { json, mockFetch } from "../test/fetch";
+import { onIphone, stubMic } from "../test/mic";
 import { ana, jose, raissa, roomView } from "../test/rooms";
 import type { RoomView, User } from "./api";
 import { Lobby } from "./Lobby";
@@ -96,4 +97,21 @@ it("a mic prompt left open when the game starts doesn't stop the turn's recordin
   });
   expect(await started).toBe(true);
   expect(mics.map((m) => m.readyState)).toEqual(["ended", "live"]);
+});
+
+it.each([
+  ["stays on for the game on iPhone, and says so", true],
+  ["goes off until your turn elsewhere", false],
+])("a mic allowed in the lobby %s", async (_, iphone) => {
+  if (iphone) onIphone();
+  const mics = stubMic();
+  const recorder = new Recorder();
+  const { unmount } = render(<Lobby room={roomView()} user={jose} recorder={recorder} onError={vi.fn()} onLeft={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
+  expect(await screen.findByText("Microphone ready")).toBeDefined();
+  expect(screen.queryByText(/^It stays on until the game ends/) !== null).toBe(iphone);
+  unmount(); // the game starts
+  expect(mics[0]?.readyState).toBe(iphone ? "live" : "ended");
+  expect(await recorder.start()).toBe(true);
+  expect(mics).toHaveLength(iphone ? 1 : 2);
 });

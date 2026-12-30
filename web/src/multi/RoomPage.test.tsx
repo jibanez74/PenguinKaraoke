@@ -1,0 +1,41 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it } from "vitest";
+import { source, stubEventSource } from "../test/eventsource";
+import { json, mockFetch } from "../test/fetch";
+import { onIphone, stubMic } from "../test/mic";
+import { ana, jose, raissa, roomView } from "../test/rooms";
+import { resetMeForTests } from "./me";
+import { RoomPage } from "./RoomPage";
+
+stubEventSource();
+beforeEach(resetMeForTests);
+
+const send = (data: unknown) => {
+  act(() => {
+    source().onmessage?.({ data: JSON.stringify(data) });
+  });
+};
+
+it.each([
+  ["you're no longer in the room", roomView({}, [jose, ana])],
+  ["the room is gone", { gone: true }],
+])("turns an iPhone's mic off when %s", async (_, after) => {
+  onIphone();
+  const mics = stubMic();
+  mockFetch(() => json(raissa));
+  render(<RoomPage id="abcd23" />);
+  await screen.findByText("Opening the room…");
+  send(roomView());
+  await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
+  await screen.findByText("Microphone ready");
+  send(roomView({ phase: "playing", turn: { n: 1, singer: jose.login, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false } }));
+  expect(mics.map((m) => m.readyState)).toEqual(["live"]);
+  send(roomView());
+  expect(mics[0]?.readyState).toBe("ended"); // the game is over
+  await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
+  await screen.findByText("Microphone ready");
+  expect(mics[1]?.readyState).toBe("live");
+  send(after);
+  expect(mics[1]?.readyState).toBe("ended");
+});

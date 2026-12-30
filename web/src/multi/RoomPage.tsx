@@ -85,6 +85,10 @@ export function RoomPage({ id }: { id: string }) {
 
   const notFound = data?.gone === true || (status === "closed" && !room);
   const isPlayer = !!(room && signedIn && room.players.some((p) => p.login === signedIn.login));
+  // The mic can stay on between turns, but not once you're out of the room or the room is gone.
+  useEffect(() => {
+    if (!isPlayer) recorder.release();
+  }, [isPlayer, recorder]);
   // A player whose phone locks drops off, and their turn becomes a miss.
   useWakeLock(isPlayer && room.phase === "playing");
   const title = room ? `${room.name} · Sing the word` : "Room · Sing the word";

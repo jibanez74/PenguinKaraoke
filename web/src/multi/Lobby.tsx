@@ -3,6 +3,7 @@ import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { DeckChoice } from "../components/DeckChoice";
 import { Icon } from "../components/Icon";
+import { isAppleMobile } from "../pwa";
 import { Recorder } from "../recorder";
 import { LANG_NAME } from "../words";
 import { join, leave, saveSettings, setMyDecks, start, type RoomSettings, type RoomView, type User } from "./api";
@@ -93,20 +94,25 @@ function NextStep({ room, user, onError }: { room: RoomView; user: User; onError
   );
 }
 
+const MIC_STAYS_ON = "It stays on until the game ends, so your iPhone or iPad doesn't keep asking. Only your turns are recorded.";
+
 function Microphone({ recorder }: { recorder: Recorder }) {
   const [mic, setMic] = useState<"unknown" | "ready" | "blocked">("unknown");
   // A permission prompt left open is the game's to ask again, not ours to answer later.
   useEffect(
     () => () => {
-      recorder.release();
+      recorder.rest();
     },
     [recorder],
   );
   if (mic === "ready") {
     return (
-      <p className={styles.micReady}>
-        <Icon name="check" size="s" /> Microphone ready
-      </p>
+      <div className={styles.field}>
+        <p className={styles.micReady}>
+          <Icon name="check" size="s" /> Microphone ready
+        </p>
+        {isAppleMobile() && <p className={styles.note}>{MIC_STAYS_ON}</p>}
+      </div>
     );
   }
   return (
@@ -120,9 +126,9 @@ function Microphone({ recorder }: { recorder: Recorder }) {
           recorder.prepare().then(
             (stream) => {
               if (!stream) return;
-              recorder.release(); // permission is remembered; the mic stays off until your turn
+              recorder.rest(); // until your turn
               setMic("ready");
-              announce("Microphone ready.");
+              announce(isAppleMobile() ? `Microphone ready. ${MIC_STAYS_ON}` : "Microphone ready.");
             },
             () => {
               setMic("blocked");

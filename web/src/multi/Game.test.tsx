@@ -4,6 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { settingsStore } from "../game";
 import { Recorder } from "../recorder";
 import type { RoomView, TurnView } from "./api";
+import { mockFetch } from "../test/fetch";
+import { onIphone, stubMic } from "../test/mic";
 import { jose, raissa, roomView } from "../test/rooms";
 import { Game } from "./Game";
 
@@ -145,4 +147,28 @@ it.each([
     return Promise.resolve();
   });
   expect(screen.queryByText("Recording")).not.toBeNull();
+});
+
+it.each([
+  ["once a game on iPhone", true, 1],
+  ["every turn elsewhere, where the permission is remembered", false, 2],
+])("opens the mic %s", async (_, iphone, opened) => {
+  if (iphone) onIphone();
+  const mics = stubMic();
+  const calls = mockFetch(() => new Response(null, { status: 204 }));
+  const own = new Recorder();
+  const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={own} onError={vi.fn()} />;
+  const { rerender, unmount } = render(show({ stage: "ready", word: "" }));
+  for (const n of [1, 3]) {
+    rerender(show({ n, stage: "ready", word: "" }));
+    rerender(show({ n }));
+    expect(await screen.findByText("Recording")).toBeDefined();
+    rerender(show({ n, stage: "sending" }));
+    await vi.waitFor(() => { expect(calls).toHaveLength(n === 1 ? 1 : 2); });
+    expect(mics.at(-1)?.readyState).toBe(iphone ? "live" : "ended");
+    rerender(show({ n: n + 1, singer: raissa.login }));
+  }
+  expect(mics).toHaveLength(opened);
+  unmount();
+  expect(mics.map((m) => m.readyState)).not.toContain("live");
 });

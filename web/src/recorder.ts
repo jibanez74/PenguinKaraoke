@@ -1,4 +1,8 @@
-// The mic stream stays open between rounds, so the browser asks for permission only once.
+// The one-phone game keeps the mic stream open between rounds, so the browser asks for permission only once.
+// Rooms turn it off between turns, except on iPhone and iPad: a home screen app there asks again about a
+// minute after the mic goes off, but not while it's on (https://bugs.webkit.org/show_bug.cgi?id=215884).
+
+import { isAppleMobile } from "./pwa";
 
 const TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4", "audio/webm"];
 
@@ -14,9 +18,13 @@ export class Recorder {
     return typeof window !== "undefined" && "MediaRecorder" in window && "mediaDevices" in navigator;
   }
 
+  private live(): boolean {
+    return this.stream?.getAudioTracks().some((t) => t.readyState !== "ended") ?? false;
+  }
+
   /** Opens the mic. Null if release() was called before the player answered the permission prompt. */
   prepare(): Promise<MediaStream | null> {
-    if (this.stream?.getAudioTracks().some((t) => t.readyState !== "ended")) return Promise.resolve(this.stream);
+    if (this.live()) return Promise.resolve(this.stream);
     // Callers share one request: a second stream would never be stopped.
     this.opening ??= this.open();
     return this.opening;
@@ -88,6 +96,13 @@ export class Recorder {
     this.chunks = [];
   }
 
+  /** Between turns: stops recording, and turns the mic off where that won't bring the permission prompt back. */
+  rest() {
+    if (this.live() && isAppleMobile()) this.discard();
+    else this.release();
+  }
+
+  /** Turns the mic off. */
   release() {
     this.releases++;
     this.opening = null;
