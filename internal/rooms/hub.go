@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -131,7 +132,7 @@ func (h *Hub) Create(u auth.User, name string, s Settings) (string, error) {
 	now := h.now()
 	h.rooms[id] = &room{
 		id: id, name: name, host: u.Login, created: now, idleSince: now, phase: Lobby, settings: s,
-		players: []*Player{{User: u}}, dealt: map[int64]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
+		players: []*Player{{User: u, offlineSince: now}}, dealt: map[int64]bool{}, subs: map[*Sub]bool{}, speech: map[int]*speechJob{},
 	}
 	h.changed(h.rooms[id])
 	return id, nil
@@ -170,7 +171,7 @@ func (h *Hub) Join(id string, u auth.User) error {
 	if len(r.players) >= MaxPlayers {
 		return ErrFull
 	}
-	p := &Player{User: u}
+	p := &Player{User: u, offlineSince: h.now()}
 	for s := range r.subs {
 		if s.login == u.Login {
 			p.online++
@@ -192,22 +193,43 @@ func (h *Hub) Leave(id string, u auth.User) error {
 	if r.phase == Playing {
 		return ErrLocked
 	}
-	kept := r.players[:0]
-	for _, p := range r.players {
-		if p.Login != u.Login {
-			kept = append(kept, p)
-		}
+	h.dropPlayer(r, u.Login)
+	return nil
+}
+
+// Remove takes out a player who went away without leaving; host only, between games.
+func (h *Hub) Remove(id string, u auth.User, login string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, err := h.get(id)
+	if err != nil {
+		return err
 	}
-	r.players = kept
+	if err := h.mayHost(r, u); err != nil {
+		return err
+	}
+	if r.phase == Playing {
+		return ErrLocked
+	}
+	if p := r.player(login); p != nil && p.online > 0 {
+		return errors.New("only players who are offline can be removed")
+	}
+	r.host = u.Login
+	h.dropPlayer(r, login)
+	return nil
+}
+
+// dropPlayer takes a player out of the room, which goes with its last player. Caller holds the lock.
+func (h *Hub) dropPlayer(r *room, login string) {
+	r.players = slices.DeleteFunc(r.players, func(p *Player) bool { return p.Login == login })
 	if len(r.players) == 0 {
 		h.remove(r)
-		return nil
+		return
 	}
-	if r.host == u.Login {
+	if r.host == login {
 		r.host = r.players[0].Login
 	}
 	h.changed(r)
-	return nil
 }
 
 // UpdateSettings changes the rules; host only, between games.
@@ -222,13 +244,13 @@ func (h *Hub) UpdateSettings(id string, u auth.User, s Settings) error {
 	if err != nil {
 		return err
 	}
-	if r.host != u.Login {
-		return ErrNotHost
+	if err := h.mayHost(r, u); err != nil {
+		return err
 	}
 	if r.phase == Playing {
 		return ErrLocked
 	}
-	r.settings = s
+	r.host, r.settings = u.Login, s
 	h.changed(r)
 	return nil
 }

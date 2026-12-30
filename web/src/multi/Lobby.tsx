@@ -8,7 +8,7 @@ import { isAppleMobile } from "../pwa";
 import { Recorder } from "../recorder";
 import { TARGETS, targetLabel, timeLabel, TIMES } from "../rules";
 import { LANG_NAME, LANG_TAG, LANGS } from "../words";
-import { join, leave, saveSettings, setMyDecks, start, type RoomSettings, type RoomView, type User } from "./api";
+import { join, leave, mayHost, removePlayer, saveSettings, setMyDecks, start, type RoomSettings, type RoomView, type User } from "./api";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
 
@@ -30,6 +30,7 @@ async function attempt(fn: () => Promise<unknown>, onError: (m: string) => void)
 
 function NextStep({ room, user, onError }: { room: RoomView; user: User; onError: (message: string) => void }) {
   const isHost = room.host === user.login;
+  const canHost = mayHost(room, user);
   const isPlayer = room.players.some((p) => p.login === user.login);
   const again = room.phase === "finished";
   const host = room.players.find((p) => p.login === room.host)?.name ?? "The host";
@@ -41,6 +42,9 @@ function NextStep({ room, user, onError }: { room: RoomView; user: User; onError
   if (!isPlayer) {
     title = again ? "Join the next game" : "Join to play";
     text = `${host} starts the game when everyone's in.`;
+  } else if (!isHost && canHost) {
+    title = "The host is offline";
+    text = "Any player can start the game or change the rules. Whoever does becomes the host.";
   } else if (!isHost) {
     title = "You're in";
     text = `Waiting for ${host} to ${again ? "start a new game" : "start the game"}.`;
@@ -72,7 +76,7 @@ function NextStep({ room, user, onError }: { room: RoomView; user: User; onError
           Join this room
         </Button>
       )}
-      {isHost && (
+      {canHost && (
         <Button
           variant="primary"
           size="big"
@@ -145,7 +149,7 @@ function Microphone({ recorder }: { recorder: Recorder }) {
 }
 
 export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
-  const isHost = room.host === user.login;
+  const canHost = mayHost(room, user);
   const me = room.players.find((p) => p.login === user.login);
   const s = room.settings;
   const [copied, setCopied] = useState(false);
@@ -162,7 +166,19 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
           <h2 id="players-title" className={styles.h2}>
             <Icon name="players" size="s" /> Players ({room.players.length})
           </h2>
-          <PlayerList players={room.players} host={room.host} me={user.login} showScores={room.phase === "finished"} />
+          <PlayerList
+            players={room.players}
+            host={room.host}
+            me={user.login}
+            showScores={room.phase === "finished"}
+            onRemove={
+              canHost
+                ? (login) => {
+                    void attempt(() => removePlayer(room.id, login), onError);
+                  }
+                : undefined
+            }
+          />
           <div className={styles.share}>
             <label htmlFor="room-link">Invite link</label>
             <div className={styles.row}>
@@ -224,7 +240,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
           <h2 id="rules-title" className={styles.h2}>
             <Icon name="sliders" size="s" /> Rules
           </h2>
-          {isHost ? (
+          {canHost ? (
             <div className={styles.form}>
               <fieldset className={styles.group} aria-describedby="decks-hint">
                 <legend>

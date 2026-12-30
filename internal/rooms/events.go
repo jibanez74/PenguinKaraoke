@@ -100,7 +100,7 @@ func (h *Hub) lobbyChanged() {
 func (h *Hub) refresh(r *room) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.rooms[r.id] == r && r.phase == Playing {
+	if h.rooms[r.id] == r {
 		h.changed(r)
 	}
 }

@@ -54,7 +54,7 @@ export interface RoomView {
   id: string;
   name: string;
   host: string;
-  /** Offline for long enough that any player may end the game. */
+  /** Offline for long enough that any player may do the host's part. */
   hostGone: boolean;
   phase: "lobby" | "playing" | "finished";
   settings: RoomSettings;
@@ -62,6 +62,8 @@ export interface RoomView {
   turn?: TurnView;
   rounds: RoundView[];
   winner?: string;
+  /** The finished game's players and scores, whoever has left or joined since. */
+  results?: PlayerView[];
   judge: boolean;
   serverNow: number;
 }
@@ -74,6 +76,9 @@ export interface RoomSummary {
   players: string[];
   created: number;
 }
+
+/** Whether this player may do the host's part. Once the host is gone any player may, and becomes the host by doing it. */
+export const mayHost = (room: RoomView, user: User) => room.host === user.login || (room.hostGone && room.players.some((p) => p.login === user.login));
 
 export class ApiError extends Error {
   status: number;
@@ -130,6 +135,7 @@ export const roomGone = (id: string) =>
   );
 export const join = (id: string) => call("POST", `${room(id)}/join`);
 export const leave = (id: string) => call("POST", `${room(id)}/leave`);
+export const removePlayer = (id: string, login: string) => call("POST", `${room(id)}/remove`, { login });
 export const start = (id: string) => call("POST", `${room(id)}/start`);
 export const endGame = (id: string) => call("POST", `${room(id)}/end`);
 export const setMyDecks = (id: string, langs: RoomSettings["langs"] | null) => call("PUT", `${room(id)}/my-decks`, { langs: langs ?? [] });

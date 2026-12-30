@@ -25,6 +25,7 @@ type room struct {
 	turns          int // never restarts, so late requests and timers from an ended game can't match a new turn
 	rounds         []Round
 	winner         string
+	results        []PlayerView // of the game that just finished: its players can leave, and others join
 	next           int
 	dealt          map[int64]bool // the words this game has had
 	started        time.Time
@@ -40,7 +41,7 @@ type Player struct {
 	// Langs are this player's own decks; empty means the room's.
 	Langs  []string `json:"langs,omitempty"`
 	online int
-	// offlineSince is when their last stream closed; zero if they never opened one.
+	// offlineSince is when their last stream closed, or when they joined if they never opened one.
 	offlineSince time.Time
 }
 

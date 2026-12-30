@@ -17,6 +17,8 @@ describe("the next step", () => {
     ["a visitor", roomView(), ana, "Join to play", "José starts the game when everyone's in."],
     ["a guest", roomView(), raissa, "You're in", "Waiting for José to start the game."],
     ["a guest after a game", roomView({ phase: "finished" }), raissa, "You're in", "Waiting for José to start a new game."],
+    ["a player once the host is gone", roomView({ hostGone: true }), raissa, "The host is offline", "Any player can start the game or change the rules. Whoever does becomes the host."],
+    ["a visitor once the host is gone", roomView({ hostGone: true }), ana, "Join to play", "José starts the game when everyone's in."],
     ["the host with enough players", roomView(), jose, "Ready when you are", "2 players are in. Once the game starts, nobody else can join until it's over."],
   ])("tells %s what happens next", (_, room, user, title, text) => {
     lobby(room, user);
@@ -56,6 +58,35 @@ describe("the next step", () => {
     lobby(roomView({ phase: "finished" }), jose);
     await userEvent.click(screen.getByRole("button", { name: "Play again" }));
     expect(calls[0]?.url).toBe("/api/rooms/abcd23/start");
+  });
+});
+
+it.each([
+  ["the host", roomView(), jose, true],
+  ["a guest", roomView(), raissa, false],
+  ["a guest once the host is gone", roomView({ hostGone: true }), raissa, true],
+])("lets %s run the room, or not", (_, room, user, runs) => {
+  lobby(room, user);
+  expect(screen.queryByRole("button", { name: "Start the game" }) !== null).toBe(runs);
+  expect(screen.queryByLabelText("Time per card") !== null).toBe(runs);
+});
+
+describe("removing players", () => {
+  const room = roomView({}, [jose, raissa, ana]);
+  room.players = room.players.map((p) => ({ ...p, online: p.login !== ana.login }));
+  const removes = () => screen.queryAllByRole("button", { name: /^Remove/ });
+
+  it("is for the host, and only players who are offline", async () => {
+    const calls = mockFetch(() => new Response(null, { status: 204 }));
+    lobby(room, jose);
+    expect(removes().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove Ana"]);
+    await userEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
+    expect(calls[0]).toMatchObject({ url: "/api/rooms/abcd23/remove", init: { body: JSON.stringify({ login: ana.login }) } });
+  });
+
+  it("isn't for guests", () => {
+    lobby(room, raissa);
+    expect(removes()).toEqual([]);
   });
 });
 
