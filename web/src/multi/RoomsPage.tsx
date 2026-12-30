@@ -4,8 +4,10 @@ import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { Page, Panel } from "../components/Page";
 import pageStyles from "../components/Page.module.css";
+import { errorText } from "../format";
 import { usePwa } from "../pwa";
 import { linkTo, navigate, roomPath } from "../router";
+import { SIGN_IN } from "../site";
 import { createRoom, join, roomsEvents, type RoomSummary } from "./api";
 import { refreshMe, useMe } from "./me";
 import styles from "./RoomsPage.module.css";
@@ -26,7 +28,7 @@ async function joinAndOpen(id: string): Promise<string> {
     navigate(roomPath(id));
     return "";
   } catch (e) {
-    return e instanceof Error ? e.message : "Couldn't join that room";
+    return errorText(e, "Couldn't join that room");
   }
 }
 
@@ -39,9 +41,7 @@ async function createAndOpen(_prev: { error: string }, form: FormData): Promise<
     navigate(roomPath(id));
     return { error: "" };
   } catch (e) {
-    return {
-      error: e instanceof Error ? e.message : "Couldn't create the room",
-    };
+    return { error: errorText(e, "Couldn't create the room") };
   }
 }
 
@@ -94,7 +94,7 @@ export function RoomsPage() {
         )}
         {user === null && !unreachable && (
           <ErrorState compact word="Backstage" title="Sign in with Tailscale" code={401} actions={[onePhone]}>
-            <p>Rooms need to know who's playing. Open the game at its Tailscale address (the one that ends in .ts.net) on a device signed in to your tailnet, and you'll be signed in automatically.</p>
+            <p>Rooms need to know who's playing. {SIGN_IN}, and you'll be signed in automatically.</p>
             <p>The one-phone game works without signing in.</p>
           </ErrorState>
         )}

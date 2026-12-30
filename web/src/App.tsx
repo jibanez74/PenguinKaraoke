@@ -18,6 +18,7 @@ import {
   type Saved,
   type Settings,
 } from "./game";
+import { errorText, ptsLabel, secsLabel } from "./format";
 import { Recorder } from "./recorder";
 import { usePersistentState } from "./store";
 import * as sfx from "./sound";
@@ -61,8 +62,6 @@ function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Ver
 const NO_WORDS = "There are no words to draw. Add some of your own in Game setup.";
 
 const nonEmpty = (s: string | undefined) => (s === "" ? undefined : s);
-const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
-const secsLabel = (s: number) => (s === 1 ? "1 second" : `${s} seconds`);
 
 export default function App() {
   const [settings, setSettings] = usePersistentState(settingsStore);
@@ -286,7 +285,7 @@ export default function App() {
       if (abortRef.current === ctl) abortRef.current = null;
       endRoll();
       if (ctl.signal.aborted) return;
-      const note = `The judge couldn't rule: ${e instanceof Error ? e.message : String(e)}. You two decide this one.`;
+      const note = `The judge couldn't rule: ${errorText(e, String(e))}. You two decide this one.`;
       setTurn({ ...t, note });
       goTo("manual");
       announce(`${note} Choose Sang it or Missed.`);
@@ -303,7 +302,7 @@ export default function App() {
     announce(
       <>
         {v.pass ? `${ptsLabel(t.pts)} for ${singer}!` : "No points this time."} The judge says:{" "}
-        <span lang={settings.judgeLang === "pt" ? "pt-BR" : settings.judgeLang}>{v.say}</span>
+        <span lang={LANG_TAG[settings.judgeLang]}>{v.say}</span>
       </>,
     );
     // The judge speaks once the fanfare or sad trombone has had its moment.
@@ -573,7 +572,7 @@ export default function App() {
               verdict={verdict}
               passed={passed}
               overruledNote={overruled ? `Overruled by the players: ${passed ? `${ptsLabel(turn.pts)} given` : `${ptsLabel(turn.pts)} taken back`}.` : ""}
-              sayLang={settings.judgeLang === "pt" ? "pt-BR" : settings.judgeLang}
+              sayLang={LANG_TAG[settings.judgeLang]}
             />
           )}
 

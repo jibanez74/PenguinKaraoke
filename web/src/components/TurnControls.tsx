@@ -1,4 +1,5 @@
 import type { Ref } from "react";
+import { ptsLabel } from "../format";
 import { Button } from "./Button";
 import styles from "./TurnControls.module.css";
 
@@ -23,8 +24,6 @@ interface Props {
   onOverrule: () => void;
   onReplay: () => void;
 }
-
-const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
 
 export function TurnControls({
   phase,

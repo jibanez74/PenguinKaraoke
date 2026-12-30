@@ -1,5 +1,6 @@
 import { PLAYERS, playerName, type Settings } from "../game";
-import { LANG_NAME, type Lang } from "../words";
+import { TARGETS, TIMES } from "../rules";
+import { LANG_NAME, LANG_TAG, LANGS, type Lang } from "../words";
 import { Button } from "./Button";
 import { CustomWords } from "./CustomWords";
 import { DeckChoice } from "./DeckChoice";
@@ -18,10 +19,6 @@ interface Props {
   onRemoveWord: (word: string) => void;
   onTestSound: () => void;
 }
-
-const LANGS: Lang[] = ["en", "es", "pt"];
-const SECONDS = [30, 45, 60, 90, 120];
-const TARGETS = [10, 15, 20, 30, 0];
 
 export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProblem, customList, onAddWords, onCyclePoints, onRemoveWord, onTestSound }: Props) {
   const rename = (i: number, value: string) => {
@@ -70,7 +67,7 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
               <label htmlFor="judge-lang">Judge speaks in</label>
               <select id="judge-lang" value={settings.judgeLang} disabled={!judgeUsable} onChange={(e) => { set("judgeLang", e.target.value as Lang); }}>
                 {LANGS.map((l) => (
-                  <option key={l} value={l} lang={l === "pt" ? "pt-BR" : l}>
+                  <option key={l} value={l} lang={LANG_TAG[l]}>
                     {LANG_NAME[l]}
                   </option>
                 ))}
@@ -90,7 +87,7 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
           </legend>
           <div className={styles.chips}>
             {LANGS.map((l) => (
-              <label key={l} className={styles.chip} lang={l === "pt" ? "pt-BR" : l}>
+              <label key={l} className={styles.chip} lang={LANG_TAG[l]}>
                 <input
                   type="checkbox"
                   checked={settings.langs.includes(l)}
@@ -126,9 +123,9 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
               <Icon name="timer" size="s" /> Time per card
             </label>
             <select id="seconds" value={settings.secs} onChange={(e) => { set("secs", +e.target.value); }}>
-              {SECONDS.map((s) => (
-                <option key={s} value={s}>
-                  {s === 60 ? "1 minute" : s === 120 ? "2 minutes" : `${s} seconds`}
+              {TIMES.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
                 </option>
               ))}
             </select>
@@ -139,8 +136,8 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
             </label>
             <select id="target" value={settings.target} onChange={(e) => { set("target", +e.target.value); }}>
               {TARGETS.map((t) => (
-                <option key={t} value={t}>
-                  {t ? `${t} points` : "No limit"}
+                <option key={t.value} value={t.value}>
+                  {t.label}
                 </option>
               ))}
             </select>

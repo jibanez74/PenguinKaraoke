@@ -1,7 +1,8 @@
 // The leaderboard as GET /api/leaderboard sends it (internal/store/leaderboard.go), and how it reads on the page.
 import type { IconName } from "../components/Icon";
 import { ApiError } from "../multi/api";
-import { errorMessage } from "../api";
+import { errorMessage, isObject } from "../api";
+import { plural } from "../format";
 import { LANG_NAME, LANG_TAG, type Lang } from "../words";
 
 export type Period = "month" | "all";
@@ -44,7 +45,6 @@ export interface Board {
 
 export type LeaderboardData = Record<Period, Board> & { recent: RecentGame[] };
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isBoard = (v: unknown) => isObject(v) && Array.isArray(v.standings) && isObject(v.highlights);
 const isLeaderboard = (v: unknown): v is LeaderboardData => isObject(v) && isBoard(v.month) && isBoard(v.all) && Array.isArray(v.recent);
 
@@ -75,7 +75,6 @@ export function result(g: RecentGame): string {
 
 const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
 export const shortDate = (ms: number) => day.format(new Date(ms));
-export const plural = (n: number, word: string) => `${String(n)} ${n === 1 ? word : `${word}s`}`;
 
 export interface HighlightCard {
   icon: IconName;

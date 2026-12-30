@@ -572,6 +572,8 @@ web/src/router.ts     The small History API router
 web/src/App.tsx       The one-device game
 web/src/game.ts       One-device game rules: dealing, scoring, settings
 web/src/words.ts      Deck types, language names, point weights
+web/src/rules.ts      The rules to choose from (time, target), for both ways to play
+web/src/format.ts     Counts ("3 points") and error messages as text
 web/src/sound.ts      Sound effects, made with the Web Audio API
 web/src/recorder.ts   Microphone recording
 web/src/store.ts      Saved state (useSyncExternalStore)

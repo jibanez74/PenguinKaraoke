@@ -1,5 +1,6 @@
 import { useActionState, useOptimistic } from "react";
 import { useFormStatus } from "react-dom";
+import { splitWords } from "../game";
 import type { Points } from "../words";
 import styles from "./CustomWords.module.css";
 import { Icon } from "./Icon";
@@ -18,12 +19,6 @@ interface AddState {
   message: string;
 }
 
-const split = (text: string) =>
-  text
-    .split(/[\n,]+/)
-    .map((w) => w.trim())
-    .filter((w) => w && w.length <= 60);
-
 function AddButton({ judgeAvailable }: { judgeAvailable: boolean }) {
   const { pending } = useFormStatus();
   return (
@@ -41,7 +36,7 @@ export function CustomWords({ words, points, judgeAvailable, onAdd, onCyclePoint
   const [state, addAction] = useActionState<AddState, FormData>(async (_prev, form) => {
     const entry = form.get("words");
     const known = new Set(words.map((w) => w.toLowerCase()));
-    const fresh = [...new Set(split(typeof entry === "string" ? entry : ""))].filter((w) => !known.has(w.toLowerCase()));
+    const fresh = [...new Set(splitWords(typeof entry === "string" ? entry : ""))].filter((w) => !known.has(w.toLowerCase()));
     if (!fresh.length) return { message: "Those words are already in your list." };
     addOptimistic(fresh);
     await onAdd(fresh);

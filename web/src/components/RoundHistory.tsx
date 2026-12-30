@@ -3,6 +3,7 @@ import { roundPoints } from "../game";
 import { LANG_NAME, LANG_TAG } from "../words";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { Score } from "./Score";
 import styles from "./RoundHistory.module.css";
 
 interface Props {
@@ -24,7 +25,6 @@ export function RoundHistory({ rounds, names, showWhoDecided, canUndo, onUndo, o
       {rounds.length ? (
         <ol className={styles.list} role="list" aria-label="Rounds played, newest first">
           {rounds.map((r) => {
-            const pts = roundPoints(r);
             return (
               <li key={r.id} className={styles.round}>
                 <span>
@@ -39,8 +39,7 @@ export function RoundHistory({ rounds, names, showWhoDecided, canUndo, onUndo, o
                   <Icon name={r.ok ? "check" : "cross"} size="s" />
                   {r.ok ? (
                     <>
-                      +{pts}
-                      <span className="visually-hidden"> {pts === 1 ? "point" : "points"}</span>
+                      +<Score points={roundPoints(r)} />
                     </>
                   ) : (
                     "Missed"

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useAnnouncement } from "../announcer";
 import { Recorder } from "../recorder";
 import { json, mockFetch } from "../test/fetch";
-import { onIphone, stubMic } from "../test/mic";
+import { onIphone, promptingMic, stubMic } from "../test/mic";
 import { ana, jose, raissa, roomView } from "../test/rooms";
 import type { RoomView, User } from "./api";
 import { Lobby } from "./Lobby";
@@ -67,34 +67,13 @@ it("names the player list once and reads each player's tags as a phrase", () => 
 });
 
 it("a mic prompt left open when the game starts doesn't stop the turn's recording", async () => {
-  const allow: (() => void)[] = [];
-  const mics: { readyState: string }[] = [];
-  const getUserMedia = () =>
-    new Promise((resolve) => {
-      allow.push(() => {
-        const mic = { readyState: "live", stop() { this.readyState = "ended"; } };
-        mics.push(mic);
-        resolve({ getAudioTracks: () => [mic], getTracks: () => [mic] });
-      });
-    });
-  vi.spyOn(Recorder, "supported").mockReturnValue(true);
-  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
-  vi.stubGlobal("MediaRecorder", class {
-    static isTypeSupported = () => true;
-    state = "inactive";
-    start() { this.state = "recording"; }
-    stop() { this.state = "inactive"; }
-  });
-
+  const { mics, answerPrompts } = promptingMic();
   const recorder = new Recorder();
   const { unmount } = render(<Lobby room={roomView()} user={jose} recorder={recorder} onError={vi.fn()} onLeft={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "Allow microphone" }));
   unmount(); // the game starts, and it's José's turn
   const started = recorder.start();
-  await act(async () => {
-    allow.forEach((yes) => { yes(); });
-    await new Promise((r) => setTimeout(r));
-  });
+  await act(answerPrompts);
   expect(await started).toBe(true);
   expect(mics.map((m) => m.readyState)).toEqual(["ended", "live"]);
 });

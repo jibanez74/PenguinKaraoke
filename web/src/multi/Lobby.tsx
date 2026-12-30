@@ -3,9 +3,11 @@ import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { DeckChoice } from "../components/DeckChoice";
 import { Icon } from "../components/Icon";
+import { errorText } from "../format";
 import { isAppleMobile } from "../pwa";
 import { Recorder } from "../recorder";
-import { LANG_NAME } from "../words";
+import { TARGETS, targetLabel, timeLabel, TIMES } from "../rules";
+import { LANG_NAME, LANG_TAG, LANGS } from "../words";
 import { join, leave, saveSettings, setMyDecks, start, type RoomSettings, type RoomView, type User } from "./api";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
@@ -18,16 +20,11 @@ interface Props {
   onLeft: () => void;
 }
 
-const LANGS = ["en", "es", "pt"] as const;
-const SECONDS = [30, 45, 60, 90, 120];
-const TARGETS = [10, 15, 20, 30, 0];
-const secsLabel = (s: number) => (s === 60 ? "1 minute" : s === 120 ? "2 minutes" : `${String(s)} seconds`);
-
 async function attempt(fn: () => Promise<unknown>, onError: (m: string) => void) {
   try {
     await fn();
   } catch (e) {
-    onError(e instanceof Error ? e.message : "Something went wrong");
+    onError(errorText(e));
   }
 }
 
@@ -238,7 +235,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                 </p>
                 <div className={styles.chips}>
                   {LANGS.map((l) => (
-                    <label key={l} className={styles.chip} lang={l === "pt" ? "pt-BR" : l}>
+                    <label key={l} className={styles.chip} lang={LANG_TAG[l]}>
                       <input
                         type="checkbox"
                         checked={s.langs.includes(l)}
@@ -265,9 +262,9 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                       update({ secs: +e.target.value });
                     }}
                   >
-                    {SECONDS.map((n) => (
-                      <option key={n} value={n}>
-                        {secsLabel(n)}
+                    {TIMES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
                       </option>
                     ))}
                   </select>
@@ -284,8 +281,8 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                     }}
                   >
                     {TARGETS.map((t) => (
-                      <option key={t} value={t}>
-                        {t ? `${String(t)} points` : "No limit"}
+                      <option key={t.value} value={t.value}>
+                        {t.label}
                       </option>
                     ))}
                   </select>
@@ -305,7 +302,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
                   }}
                 >
                   {LANGS.map((l) => (
-                    <option key={l} value={l} lang={l === "pt" ? "pt-BR" : l}>
+                    <option key={l} value={l} lang={LANG_TAG[l]}>
                       {LANG_NAME[l]}
                     </option>
                   ))}
@@ -317,9 +314,9 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
               <dt>Word decks</dt>
               <dd>{s.langs.map((l) => LANG_NAME[l]).join(", ")}, unless a player picks their own</dd>
               <dt>Time per card</dt>
-              <dd>{secsLabel(s.secs)}</dd>
+              <dd>{timeLabel(s.secs)}</dd>
               <dt>Play to</dt>
-              <dd>{s.target ? `${String(s.target)} points` : "No limit"}</dd>
+              <dd>{targetLabel(s.target)}</dd>
               <dt>Judge speaks in</dt>
               <dd>{LANG_NAME[s.judgeLang]}</dd>
             </dl>
