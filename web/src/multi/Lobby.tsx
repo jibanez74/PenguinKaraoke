@@ -28,23 +28,27 @@ async function attempt(fn: () => Promise<unknown>, onError: (m: string) => void)
 }
 
 /**
- * Changes to the rules, sent one at a time. Each is made to the rules as the last one left them, because the room's
- * own copy arrives a moment later, and going by that would undo the change before.
+ * Changes to the rules, sent one at a time. Each is made to the room's newest rules, which may come from another tab,
+ * plus what was just saved here: the room's own copy of that arrives a moment later, and going by the room alone
+ * would undo it.
  */
 function useRules(room: RoomView, onError: (m: string) => void) {
-  const rulesRef = useRef(room.settings);
+  const roomRulesRef = useRef(room.settings);
+  const savedRef = useRef<Partial<RoomSettings>>({});
   const waitingRef = useRef(0);
   const queueRef = useRef(Promise.resolve());
   useEffect(() => {
-    if (!waitingRef.current) rulesRef.current = room.settings;
+    roomRulesRef.current = room.settings;
+    if (!waitingRef.current) savedRef.current = {}; // nothing on its way: go by the room again
   }, [room.settings]);
 
   return (change: (rules: RoomSettings) => Partial<RoomSettings>) => {
     waitingRef.current++;
     const send = async () => {
-      const rules = { ...rulesRef.current, ...change(rulesRef.current) };
-      await saveSettings(room.id, rules);
-      rulesRef.current = rules;
+      const rules = { ...roomRulesRef.current, ...savedRef.current };
+      const changed = change(rules);
+      await saveSettings(room.id, { ...rules, ...changed });
+      savedRef.current = { ...savedRef.current, ...changed };
     };
     queueRef.current = queueRef.current
       .then(() => attempt(send, onError))

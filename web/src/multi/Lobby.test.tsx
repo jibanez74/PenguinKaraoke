@@ -75,16 +75,23 @@ it.each([
 describe("changing the rules", () => {
   const change = (label: string, value: string) => userEvent.selectOptions(screen.getByLabelText(label), value);
   const sent = (calls: Call[]) => calls.map((c) => JSON.parse(c.init.body as string) as RoomSettings);
+  const props = { recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
+  /** Each request waits until the test answers it. */
+  const slowServer = () => {
+    const answers: ((res: Response) => void)[] = [];
+    const calls = mockFetch(() => new Promise((ok) => answers.push(ok)));
+    const answer = (i: number, res = new Response(null, { status: 204 })) => act(async () => { answers[i]?.(res); await new Promise((r) => setTimeout(r)); });
+    return { calls, answer };
+  };
 
   it("keeps the first of two quick changes, and sends them in order", async () => {
-    const answers: (() => void)[] = [];
-    const calls = mockFetch(() => new Promise((ok) => answers.push(() => { ok(new Response(null, { status: 204 })); })));
+    const { calls, answer } = slowServer();
     lobby(roomView(), jose);
     await change("Time per card", "30");
     await userEvent.click(screen.getByRole("checkbox", { name: "Español" }));
     await change("Play to", "10");
     expect(calls).toHaveLength(1); // the others wait for its answer
-    for (let i = 0; i < 3; i++) await act(async () => { answers[i]?.(); await new Promise((r) => setTimeout(r)); });
+    for (let i = 0; i < 3; i++) await answer(i);
     expect(sent(calls)).toMatchObject([
       { secs: 30, langs: ["en"] },
       { secs: 30, langs: ["en", "es"] },
@@ -93,11 +100,8 @@ describe("changing the rules", () => {
   });
 
   it("goes by the last change, not by older news that arrives while it's sent", async () => {
-    const answers: (() => void)[] = [];
-    const calls = mockFetch(() => new Promise((ok) => answers.push(() => { ok(new Response(null, { status: 204 })); })));
-    const props = { recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
+    const { calls, answer } = slowServer();
     const { rerender } = render(<Lobby room={roomView()} {...props} />);
-    const answer = (i: number) => act(async () => { answers[i]?.(); await new Promise((r) => setTimeout(r)); });
     await change("Time per card", "30");
     await change("Play to", "10");
     await answer(0);
@@ -117,9 +121,21 @@ describe("changing the rules", () => {
     expect(sent(calls)[1]).toEqual({ ...roomView().settings, target: 10 });
   });
 
+  it.each([
+    ["saved", new Response(null, { status: 204 }), 30],
+    ["refused", json({ error: "no" }, 400), 60],
+  ])("keeps a change from another tab that arrives before this one's is %s", async (_, res, secs) => {
+    const { calls, answer } = slowServer();
+    const { rerender } = render(<Lobby room={roomView()} {...props} />);
+    await change("Time per card", "30");
+    rerender(<Lobby room={roomView({ settings: { ...roomView().settings, target: 10 } })} {...props} />);
+    await answer(0, res);
+    await change("Judge speaks in", "es");
+    expect(sent(calls)[1]).toMatchObject({ secs, target: 10, judgeLang: "es" });
+  });
+
   it("starts from the room's newest rules, whoever set them", async () => {
     const calls = mockFetch(() => new Response(null, { status: 204 }));
-    const props = { recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
     const { rerender } = render(<Lobby room={roomView()} {...props} />);
     await change("Time per card", "30");
     rerender(<Lobby room={roomView({ settings: { ...roomView().settings, secs: 90 } })} {...props} />);
