@@ -40,8 +40,9 @@ export class Recorder {
     }
   }
 
-  async start(): Promise<void> {
-    if (!(await this.prepare()) || !this.stream) return;
+  /** False if release() was called before the recording could start. */
+  async start(): Promise<boolean> {
+    if (!(await this.prepare()) || !this.stream) return false;
     this.discard();
     const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
     this.chunks = [];
@@ -50,6 +51,7 @@ export class Recorder {
       if (e.data.size) this.chunks.push(e.data);
     };
     this.rec.start(1000);
+    return true;
   }
 
   pause() {
