@@ -85,7 +85,7 @@ export function RoomPage({ id }: { id: string }) {
   };
 
   const notFound = data?.gone === true || status === "gone";
-  const isPlayer = !!(room && signedIn && room.players.some((p) => p.login === signedIn.login));
+  const isPlayer = room?.you !== undefined;
   // The mic can stay on between turns, but not once you're out of the room or the room is gone.
   useEffect(() => {
     if (!isPlayer) recorder.release();
@@ -172,14 +172,13 @@ export function RoomPage({ id }: { id: string }) {
             {room.phase === "playing" ? (
               <>
                 {!isPlayer && <p className={styles.notice}>This game started before you arrived, so you're watching. You can join when it's over.</p>}
-                <Game room={room} user={signedIn} skew={data?.skew ?? 0} recorder={recorder} onError={showError} />
+                <Game room={room} skew={data?.skew ?? 0} recorder={recorder} onError={showError} />
               </>
             ) : (
               <>
                 {room.phase === "finished" && <Results room={room} />}
                 <Lobby
                   room={room}
-                  user={signedIn}
                   recorder={recorder}
                   onError={showError}
                   onLeft={() => {

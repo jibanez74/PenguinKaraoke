@@ -24,7 +24,7 @@ const (
 // Turn is the turn in progress.
 type Turn struct {
 	N       int            `json:"n"`
-	Singer  string         `json:"singer"`
+	Singer  int            `json:"singer"`
 	Word    string         `json:"word"`
 	Lang    string         `json:"lang"`
 	Points  int            `json:"points"`
@@ -47,7 +47,7 @@ func (h *Hub) beginTurn(r *room) {
 		log.Printf("words: dealing the spare card: %v", err)
 		c = store.Card{Word: "love", Lang: "en", Points: 1}
 	}
-	r.turn = &Turn{N: r.turns, Singer: singer.Login, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady}
+	r.turn = &Turn{N: r.turns, Singer: singer.ID, Word: c.Word, Lang: c.Lang, Points: c.Points, Stage: StageReady}
 	h.stage(r, StageReady, h.ReadyFor)
 	h.changed(r)
 }
@@ -75,13 +75,13 @@ func (h *Hub) timeout(id string, n int, stage string) {
 	}
 	switch stage {
 	case StageReady:
-		if h.gone(r.player(r.turn.Singer)) {
+		if h.gone(r.byID(r.turn.Singer)) {
 			h.miss(r, "dropped off") // nobody has to wait out their whole turn
 			break
 		}
 		h.stage(r, StageSinging, time.Duration(r.settings.Secs)*h.Second)
 	case StageSinging:
-		singer := r.player(r.turn.Singer)
+		singer := r.byID(r.turn.Singer)
 		switch {
 		case singer == nil || singer.online == 0:
 			h.miss(r, "dropped off")
@@ -109,7 +109,7 @@ func (h *Hub) miss(r *room, why string) {
 // Caller holds the lock.
 func (h *Hub) score(r *room) {
 	t := r.turn
-	if p := r.player(t.Singer); p != nil && t.Pass {
+	if p := r.byID(t.Singer); p != nil && t.Pass {
 		p.Score += t.Points
 	}
 	round := Round{N: t.N, Singer: t.Singer, Word: t.Word, Lang: t.Lang, Points: t.Points, Pass: t.Pass, Missed: t.Missed}
@@ -132,7 +132,7 @@ func (h *Hub) singerTurn(id string, u auth.User, n int) (*room, error) {
 	if r.phase != Playing || r.turn == nil || r.turn.N != n {
 		return nil, ErrNotNow
 	}
-	if r.turn.Singer != u.Login {
+	if r.turn.Singer != r.idOf(u.Login) {
 		return nil, errors.New("it's not your turn")
 	}
 	return r, nil
@@ -150,7 +150,7 @@ func (h *Hub) NewWord(id string, u auth.User, n int) error {
 	if t.Skipped || (t.Stage != StageReady && t.Stage != StageSinging) {
 		return ErrNotNow
 	}
-	c, err := h.store.DrawWord(r.langsFor(r.player(t.Singer)), r.dealt, t.Word)
+	c, err := h.store.DrawWord(r.langsFor(r.byID(t.Singer)), r.dealt, t.Word)
 	if err != nil {
 		return wordsError(err)
 	}

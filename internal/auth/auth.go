@@ -15,7 +15,8 @@ import (
 
 // User is a signed-in player.
 type User struct {
-	Login   string `json:"login"`
+	// Login is usually an email address, so it's never sent to anyone. Rooms tell players apart by number.
+	Login   string `json:"-"`
 	Name    string `json:"name"`
 	Picture string `json:"picture,omitempty"`
 }
@@ -71,11 +72,16 @@ func fromPair(s string) (User, bool) {
 	if login == "" {
 		return User{}, false
 	}
-	name = clean(name, 60)
-	if name == "" {
-		name, _, _ = strings.Cut(login, "@")
+	return User{Login: login, Name: nameFor(login, name)}, true
+}
+
+// nameFor is what others see. Without a name of their own, it's the login without the address part.
+func nameFor(login, name string) string {
+	if name = clean(name, 60); name != "" && name != login {
+		return name
 	}
-	return User{Login: login, Name: name}, true
+	name, _, _ = strings.Cut(login, "@")
+	return name
 }
 
 // FromRequest returns the visitor's identity, if there is a trustworthy one.
@@ -87,10 +93,7 @@ func FromRequest(r *http.Request, cfg Config) (User, bool) {
 	}
 	if isLoopback(r.RemoteAddr) {
 		if login := clean(r.Header.Get("Tailscale-User-Login"), 120); login != "" {
-			u := User{Login: login, Name: clean(r.Header.Get("Tailscale-User-Name"), 60)}
-			if u.Name == "" {
-				u.Name, _, _ = strings.Cut(login, "@")
-			}
+			u := User{Login: login, Name: nameFor(login, r.Header.Get("Tailscale-User-Name"))}
 			if pic := strings.TrimSpace(r.Header.Get("Tailscale-User-Profile-Pic")); pic != "" {
 				if p, err := url.Parse(pic); err == nil && p.Scheme == "https" && p.Host != "" {
 					u.Picture = p.String()

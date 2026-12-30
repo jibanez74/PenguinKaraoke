@@ -14,7 +14,7 @@ export function Results({ room }: { room: RoomView }) {
       </h2>
       <ol className={styles.standings} aria-label="Final scores">
         {standings.map((p) => (
-          <li key={p.login}>
+          <li key={p.id}>
             <span>{p.name}</span>
             <span>
               <Score points={p.score} />

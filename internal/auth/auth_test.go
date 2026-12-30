@@ -29,9 +29,12 @@ func TestNameFallbackAndPictureFilter(t *testing.T) {
 	r.RemoteAddr = "[::1]:4000"
 	r.Header.Set("Tailscale-User-Login", "raissa@example.com")
 	r.Header.Set("Tailscale-User-Profile-Pic", "javascript:alert(1)")
-	u, ok := FromRequest(r, Config{})
-	if !ok || u.Name != "raissa" || u.Picture != "" {
-		t.Fatalf("got %+v %v", u, ok)
+	for _, name := range []string{"", "raissa@example.com"} {
+		r.Header.Set("Tailscale-User-Name", name)
+		u, ok := FromRequest(r, Config{})
+		if !ok || u.Name != "raissa" || u.Picture != "" {
+			t.Fatalf("named %q: got %+v %v", name, u, ok)
+		}
 	}
 }
 

@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 async function showRooms(join: () => Response) {
-  const calls = mockFetch(({ url }) => (url === "/api/me" ? json({ login: "raissa@tail.net", name: "Raissa" }) : join()));
+  const calls = mockFetch(({ url }) => (url === "/api/me" ? json({ name: "Raissa" }) : join()));
   render(<RoomsPage />);
   await screen.findByRole("heading", { name: "Open rooms" });
   act(() => {

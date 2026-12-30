@@ -9,7 +9,7 @@ import (
 
 func (h *Hub) logTurn(r *room) {
 	t := r.turn
-	done := store.Turn{Player: t.Singer, Word: t.Word, Lang: t.Lang, Points: t.Points, NewWord: t.Skipped, Result: store.Fail, DecidedBy: store.ByHost, Ended: h.now()}
+	done := store.Turn{Player: r.byID(t.Singer).Login, Word: t.Word, Lang: t.Lang, Points: t.Points, NewWord: t.Skipped, Result: store.Fail, DecidedBy: store.ByHost, Ended: h.now()}
 	if t.Pass {
 		done.Result = store.Pass
 	}
@@ -28,11 +28,14 @@ func (h *Hub) save(r *room, early bool) {
 		return
 	}
 	g := store.Game{
-		Room: r.name, Host: r.host, Winner: r.winner, Started: r.started, Ended: h.now(),
+		Room: r.name, Host: r.host, Started: r.started, Ended: h.now(),
 		Langs: r.settings.Langs, Secs: r.settings.Secs, Target: r.settings.Target, EndedEarly: early, Turns: r.log,
 	}
 	for _, p := range r.players {
 		g.Players = append(g.Players, store.GamePlayer{User: p.User, Score: p.Score})
+		if p.ID == r.winner {
+			g.Winner = p.Login
+		}
 	}
 	h.saving.Go(func() { h.saveGame(g) })
 }

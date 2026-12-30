@@ -37,7 +37,7 @@ func (h *Hub) Start(id string, u auth.User) error {
 	}
 	r.dealt, r.log, r.started = map[int64]bool{}, nil, h.now()
 	r.host = u.Login
-	r.phase, r.rounds, r.winner, r.results, r.next, r.turn = Playing, nil, "", nil, 0, nil
+	r.phase, r.rounds, r.winner, r.results, r.next, r.turn = Playing, nil, 0, nil, 0, nil
 	r.speech = map[int]*speechJob{}
 	h.beginTurn(r)
 	return nil
@@ -92,7 +92,7 @@ func (h *Hub) gone(p *Player) bool {
 }
 
 // finish ends the game and saves it. Caller holds the lock.
-func (h *Hub) finish(r *room, winner string, early bool) {
+func (h *Hub) finish(r *room, winner int, early bool) {
 	r.phase, r.winner, r.results, r.turn = Finished, winner, r.playerViews(), nil
 	h.save(r, early)
 }
@@ -107,7 +107,7 @@ func (h *Hub) advance(r *room) {
 			}
 		}
 		if best != nil {
-			h.finish(r, best.Login, false)
+			h.finish(r, best.ID, false)
 			return
 		}
 	}

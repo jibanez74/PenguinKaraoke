@@ -50,8 +50,8 @@ func TestAWonGameIsSavedOnce(t *testing.T) {
 	sung := 0
 	for i, p := range b.Standings {
 		sung += p.Sung
-		if p.Games != 1 || p.Name != v.Players[i].Name || p.Points != v.Players[i].Score || (p.Wins == 1) != (v.Winner == v.Players[i].Login) {
-			t.Errorf("saved %+v, played %+v (winner %s)", p, v.Players[i], v.Winner)
+		if p.Games != 1 || p.Name != v.Players[i].Name || p.Points != v.Players[i].Score || (p.Wins == 1) != (v.Winner == v.Players[i].ID) {
+			t.Errorf("saved %+v, played %+v (winner %d)", p, v.Players[i], v.Winner)
 		}
 	}
 	if sung != len(v.Rounds) || b.Highlights.Song == nil || b.Highlights.Song.Times != sung {

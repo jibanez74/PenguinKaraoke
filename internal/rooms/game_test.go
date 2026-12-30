@@ -36,7 +36,7 @@ func TestPlayersPickTheirOwnDecks(t *testing.T) {
 			want = "pt"
 		}
 		if v.Turn.Lang != want {
-			t.Fatalf("turn %d for %s dealt %q (%s), want %s", n, v.Turn.Singer, v.Turn.Word, v.Turn.Lang, want)
+			t.Fatalf("turn %d for player %d dealt %q (%s), want %s", n, v.Turn.Singer, v.Turn.Word, v.Turn.Lang, want)
 		}
 		if n == 2 {
 			_ = h.NewWord(id, singer, n)
@@ -69,7 +69,7 @@ func TestEndGame(t *testing.T) {
 	if err := h.End(id, jose); err != nil {
 		t.Fatal(err)
 	}
-	if v, _ := h.Room(id); v.Phase != Finished || v.Winner != jose.Login || v.Turn != nil || len(v.Rounds) != 1 {
+	if v, _ := h.Room(id); v.Phase != Finished || v.Winner != joseID || v.Turn != nil || len(v.Rounds) != 1 {
 		t.Fatalf("the leader wins and the rounds stay: %+v", v)
 	}
 
@@ -88,7 +88,7 @@ func TestEndGame(t *testing.T) {
 	if err := h.End(id, raissa); err != nil {
 		t.Fatalf("any player can end it once the host is gone, got %v", err)
 	}
-	if v, _ := h.Room(id); v.Winner != "" || v.Host != raissa.Login {
+	if v, _ := h.Room(id); v.Winner != 0 || v.Host != raissaID {
 		t.Fatalf("nobody scored, so nobody wins, and Raissa hosts now: %+v", v)
 	}
 	if err := h.Start(id, raissa); err != nil {
@@ -102,7 +102,7 @@ func TestResultsStayWhenPlayersLeave(t *testing.T) {
 	_ = h.Leave(id, jose) // who won
 	_ = h.Join(id, ana)
 	v, _ := h.Room(id)
-	if len(v.Results) != 2 || v.Results[0].Name != jose.Name || v.Results[0].Score == 0 || v.Winner != jose.Login {
+	if len(v.Results) != 2 || v.Results[0].Name != jose.Name || v.Results[0].Score == 0 || v.Winner != joseID {
 		t.Fatalf("the results are the finished game's: %+v", v)
 	}
 	if err := h.Start(id, raissa); err != nil {
@@ -116,19 +116,19 @@ func TestResultsStayWhenPlayersLeave(t *testing.T) {
 func TestLeader(t *testing.T) {
 	for _, tc := range []struct {
 		scores [3]int
-		want   string
+		want   int
 	}{
-		{[3]int{0, 0, 0}, ""},
-		{[3]int{2, 5, 1}, raissa.Login},
-		{[3]int{4, 4, 1}, ""},
-		{[3]int{4, 4, 6}, ana.Login},
+		{[3]int{0, 0, 0}, 0},
+		{[3]int{2, 5, 1}, raissaID},
+		{[3]int{4, 4, 1}, 0},
+		{[3]int{4, 4, 6}, anaID},
 	} {
 		r := &room{}
 		for i, u := range []auth.User{jose, raissa, ana} {
-			r.players = append(r.players, &Player{User: u, Score: tc.scores[i]})
+			r.add(u).Score = tc.scores[i]
 		}
 		if got := r.leader(); got != tc.want {
-			t.Errorf("leader of %v = %q, want %q", tc.scores, got, tc.want)
+			t.Errorf("leader of %v = %d, want %d", tc.scores, got, tc.want)
 		}
 	}
 }
@@ -192,7 +192,7 @@ func TestAGameEveryoneLeftEndsAndIsSaved(t *testing.T) {
 	_ = h.Submit(id, jose, n, []byte("x"), "audio/webm")
 	stop()
 	v := waitFor(t, h, id, "the game to end", func(v RoomView) bool { return v.Phase == Finished })
-	if v.Winner != jose.Login {
+	if v.Winner != joseID {
 		t.Errorf("the leader wins: %+v", v)
 	}
 	if len(v.Rounds) != 1 {

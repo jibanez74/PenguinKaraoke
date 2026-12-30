@@ -82,13 +82,9 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	}))
 	// A browser can't tell why its live stream was refused, so it asks here whether the room is gone.
 	mux.HandleFunc("GET /api/rooms/{id}", withUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
-		v, err := h.Room(r.PathValue("id"))
-		if err != nil {
-			fail(w, err)
-			return
-		}
 		w.Header().Set("Cache-Control", "no-store")
-		httpx.JSON(w, http.StatusOK, v)
+		_, err := h.Room(r.PathValue("id"))
+		answer(w, err)
 	}))
 	mux.HandleFunc("GET /api/rooms/{id}/events", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 		sub, stop, err := h.Watch(r.PathValue("id"), u)
@@ -110,9 +106,9 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 	mux.HandleFunc("POST /api/rooms/{id}/start", action(func(id string, u auth.User, _ *http.Request) error { return h.Start(id, u) }))
 	mux.HandleFunc("POST /api/rooms/{id}/end", action(func(id string, u auth.User, _ *http.Request) error { return h.End(id, u) }))
 	mux.HandleFunc("POST /api/rooms/{id}/remove", withUser(withBody(func(r *http.Request, u auth.User, in struct {
-		Login string `json:"login"`
+		Player int `json:"player"`
 	}) error {
-		return h.Remove(r.PathValue("id"), u, in.Login)
+		return h.Remove(r.PathValue("id"), u, in.Player)
 	})))
 	mux.HandleFunc("PUT /api/rooms/{id}/settings", withUser(withBody(func(r *http.Request, u auth.User, s Settings) error {
 		return h.UpdateSettings(r.PathValue("id"), u, s)

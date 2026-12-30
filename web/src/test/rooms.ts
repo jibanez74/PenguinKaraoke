@@ -1,16 +1,17 @@
 import type { RoomView } from "../multi/api";
 
-export const jose = { login: "jose@example.com", name: "José" };
-export const raissa = { login: "raissa@example.com", name: "Raissa" };
-export const ana = { login: "ana@example.com", name: "Ana" };
+export const jose = { id: 1, name: "José" };
+export const raissa = { id: 2, name: "Raissa" };
+export const ana = { id: 3, name: "Ana" };
 
-/** A room hosted by José, in the lobby with José and Raissa, unless `over` says otherwise. */
+/** A room hosted by José, in the lobby with José and Raissa, as José sees it, unless `over` says otherwise. */
 export function roomView(over: Partial<RoomView> = {}, players = [jose, raissa]): RoomView {
   const views = players.map((u) => ({ ...u, score: 0, online: true }));
   return {
     id: "abcd23",
     name: "Friday",
-    host: jose.login,
+    host: jose.id,
+    you: jose.id,
     hostGone: false,
     phase: "lobby",
     settings: { langs: ["en"], secs: 60, target: 0, judgeLang: "en" },
@@ -22,3 +23,6 @@ export function roomView(over: Partial<RoomView> = {}, players = [jose, raissa])
     ...over,
   };
 }
+
+/** The room as sent to `user`, who may be only watching. */
+export const seenBy = (user: { id: number }, room: RoomView): RoomView => ({ ...room, you: room.players.find((p) => p.id === user.id)?.id });

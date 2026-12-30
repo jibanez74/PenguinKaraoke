@@ -4,13 +4,13 @@ import { GameSetup } from "./components/GameSetup";
 import { DEFAULT_SETTINGS } from "./game";
 import { Lobby } from "./multi/Lobby";
 import { Recorder } from "./recorder";
-import { jose, roomView } from "./test/rooms";
+import { roomView } from "./test/rooms";
 
 const noop = vi.fn();
 const setup = () => (
   <GameSetup settings={DEFAULT_SETTINGS} set={noop} judgeAvailable judgeUsable micProblem="" customList={[]} onAddWords={noop} onCyclePoints={noop} onRemoveWord={noop} onTestSound={noop} />
 );
-const lobby = () => <Lobby room={roomView()} user={jose} recorder={new Recorder()} onError={noop} onLeft={noop} />;
+const lobby = () => <Lobby room={roomView()} recorder={new Recorder()} onError={noop} onLeft={noop} />;
 
 it.each([
   ["the one-device game", setup],
