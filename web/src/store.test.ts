@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createPersistentStore, usePersistentState } from "./store";
+import { savedElsewhere } from "./test/otherTab";
 
 const defaults = { sound: true, volume: 0.7 };
 const fresh = (key = "test.store") => createPersistentStore(key, defaults);
@@ -34,20 +35,30 @@ describe("createPersistentStore", () => {
     const store = fresh();
     const seen = vi.fn();
     store.subscribe(seen);
-    localStorage.setItem("test.store", JSON.stringify({ sound: false }));
-    dispatchEvent(new StorageEvent("storage", { key: "other.key" }));
+    savedElsewhere("other.key", { sound: false });
     expect(seen).not.toHaveBeenCalled();
-    dispatchEvent(new StorageEvent("storage", { key: "test.store" }));
+    savedElsewhere("test.store", { sound: false });
     expect(store.get().sound).toBe(false);
     expect(seen).toHaveBeenCalledOnce();
   });
 
+  it("picks them up while no page uses it, so the next change doesn't undo them", () => {
+    const store = fresh();
+    store.subscribe(vi.fn())();
+    store.set(defaults);
+    savedElsewhere("test.store", { sound: false });
+    store.set((s) => ({ ...s, volume: 0.1 }));
+    expect(JSON.parse(localStorage.getItem("test.store") ?? "")).toEqual({ sound: false, volume: 0.1 });
+  });
+
   it("keeps working when storage is full or blocked", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const setItem = vi.fn(() => {
       throw new DOMException("full", "QuotaExceededError");
     });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem, clear: vi.fn() });
     const store = fresh();
     store.set({ sound: false, volume: 0 });
+    expect(setItem).toHaveBeenCalledOnce();
     expect(store.get()).toEqual({ sound: false, volume: 0 });
   });
 

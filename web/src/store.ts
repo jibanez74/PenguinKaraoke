@@ -39,6 +39,9 @@ export function createPersistentStore<T extends object>(key: string, defaults: T
     value = read();
     notify();
   };
+  // Always, not only while a page is subscribed: the value outlives the page, and would be saved over a newer one.
+  // There's no window while prerendering.
+  if (typeof window !== "undefined") addEventListener("storage", onStorage);
 
   return {
     defaults,
@@ -54,10 +57,8 @@ export function createPersistentStore<T extends object>(key: string, defaults: T
     },
     subscribe(onChange) {
       listeners.add(onChange);
-      if (listeners.size === 1) addEventListener("storage", onStorage);
       return () => {
         listeners.delete(onChange);
-        if (listeners.size === 0) removeEventListener("storage", onStorage);
       };
     },
   };

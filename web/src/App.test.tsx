@@ -5,15 +5,7 @@ import { DEFAULT_SETTINGS, EMPTY_GAME, gameStore, settingsStore, type Saved } fr
 import { Recorder } from "./recorder";
 import { json, mockFetch } from "./test/fetch";
 import { stubMic } from "./test/mic";
-
-/** Another tab saves the game. */
-const savedElsewhere = (game: Saved) => {
-  const key = "singword.game.v1";
-  act(() => {
-    localStorage.setItem(key, JSON.stringify(game));
-    dispatchEvent(new StorageEvent("storage", { key }));
-  });
-};
+import { GAME_KEY, savedElsewhere } from "./test/otherTab";
 
 it.each([
   ["stays off if you leave while a card is being picked", true, 0],
@@ -96,7 +88,7 @@ describe("reloading before Next is tapped", () => {
   it("leaves the verdict alone when another tab starts a new game", async () => {
     gameStore.set(EMPTY_GAME);
     await singToVerdict();
-    savedElsewhere(EMPTY_GAME);
+    savedElsewhere(GAME_KEY, EMPTY_GAME);
     expect(screen.getByText(/^\d points? for Player 1!$/)).toBeDefined();
     expect(screen.getByRole("button", { name: "Next turn" })).toBeDefined();
   });
@@ -106,7 +98,7 @@ describe("reloading before Next is tapped", () => {
     await open();
     fireEvent.click(screen.getByRole("button", { name: "Draw a card" }));
     await act(() => vi.advanceTimersByTimeAsync(5000));
-    savedElsewhere(EMPTY_GAME);
+    savedElsewhere(GAME_KEY, EMPTY_GAME);
     expect(document.title).toContain("Player 1 is singing");
   });
 
@@ -146,20 +138,20 @@ describe("a win on screen while the game goes on in another tab", () => {
     ["takes back the last round", { ...won, scores: [won.scores[0] - 1, 3], hist: [], open: false }, "Player 1"],
     ["is already on a verdict of the next game", { ...won, scores: [1, 0] }, "Player 2"],
   ])("goes away when that tab %s", (_, game, next) => {
-    savedElsewhere(game);
+    savedElsewhere(GAME_KEY, game);
     expect(playAgain()).toBeNull();
     expect(screen.getByText(`${next}, you're up. Draw a card.`)).toBeDefined();
   });
 
   it("lets you draw the next card once it's gone", async () => {
-    savedElsewhere(EMPTY_GAME);
+    savedElsewhere(GAME_KEY, EMPTY_GAME);
     fireEvent.click(drawCard());
     await act(() => Promise.resolve());
     expect(document.title).toContain("Player 1 is singing");
   });
 
   it("changes to the new winner when that game has been won too", () => {
-    savedElsewhere({ ...won, scores: [3, won.scores[0]], turn: 1 });
+    savedElsewhere(GAME_KEY, { ...won, scores: [3, won.scores[0]], turn: 1 });
     expect(screen.getByRole("heading", { name: "Player 2 wins!" })).toBeDefined();
     expect(document.title).toContain("Player 2 wins!");
   });
@@ -171,17 +163,17 @@ describe("a win on screen while the game goes on in another tab", () => {
 
   it("moves the keyboard from Play again to Draw a card", () => {
     playAgain()?.focus();
-    savedElsewhere(EMPTY_GAME);
+    savedElsewhere(GAME_KEY, EMPTY_GAME);
     expect(document.activeElement).toBe(drawCard());
   });
 
   it("leaves the keyboard where it is if it wasn't on Play again", () => {
-    savedElsewhere(EMPTY_GAME);
+    savedElsewhere(GAME_KEY, EMPTY_GAME);
     expect(document.activeElement).toBe(document.body);
   });
 
   it("tells screen readers why it went", async () => {
-    savedElsewhere(EMPTY_GAME);
+    savedElsewhere(GAME_KEY, EMPTY_GAME);
     expect(await screen.findByText("The game has moved on in another tab.")).toBeDefined();
   });
 
