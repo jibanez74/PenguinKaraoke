@@ -107,6 +107,20 @@ func TestDroppedPlayerMisses(t *testing.T) {
 	waitFor(t, h, id, "Raissa's turn", func(v RoomView) bool { return v.Turn != nil && v.Turn.Singer == raissa.Login })
 }
 
+func TestLongGoneSingerMissesWithoutWaiting(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
+	h.Second, h.HostGrace = time.Minute, 0
+	_, stop, _ := h.Watch(id, raissa)
+	defer stop()
+	_ = h.Start(id, jose)
+	if v := waitFor(t, h, id, "José's turn to be over", stage(StageVerdict)); v.Turn.Note != "dropped off" || !v.Turn.Missed {
+		t.Fatalf("got %+v", v.Turn)
+	}
+	waitFor(t, h, id, "Raissa to sing", func(v RoomView) bool {
+		return v.Turn != nil && v.Turn.Singer == raissa.Login && v.Turn.Stage == StageSinging
+	})
+}
+
 func TestOnlineButNoRecordingMisses(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{available: true, pass: true}, DefaultSettings())
 	_, stop, _ := h.Watch(id, jose)

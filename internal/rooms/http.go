@@ -101,56 +101,33 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 
 	action := func(fn func(id string, u auth.User, r *http.Request) error) http.HandlerFunc {
 		return withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
-			if err := fn(r.PathValue("id"), u, r); err != nil {
-				fail(w, err)
-				return
-			}
-			w.WriteHeader(http.StatusNoContent)
+			answer(w, fn(r.PathValue("id"), u, r))
 		})
 	}
 	mux.HandleFunc("POST /api/rooms/{id}/join", action(func(id string, u auth.User, _ *http.Request) error { return h.Join(id, u) }))
 	mux.HandleFunc("POST /api/rooms/{id}/leave", action(func(id string, u auth.User, _ *http.Request) error { return h.Leave(id, u) }))
 	mux.HandleFunc("POST /api/rooms/{id}/start", action(func(id string, u auth.User, _ *http.Request) error { return h.Start(id, u) }))
 	mux.HandleFunc("POST /api/rooms/{id}/end", action(func(id string, u auth.User, _ *http.Request) error { return h.End(id, u) }))
-	mux.HandleFunc("PUT /api/rooms/{id}/settings", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
-		var s Settings
-		if !httpx.ReadJSON(w, r, maxBody, &s) {
-			return
-		}
-		if err := h.UpdateSettings(r.PathValue("id"), u, s); err != nil {
-			fail(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	mux.HandleFunc("PUT /api/rooms/{id}/my-decks", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
-		var in struct {
-			Langs []string `json:"langs"`
-		}
-		if !httpx.ReadJSON(w, r, maxBody, &in) {
-			return
-		}
-		if err := h.SetMyDecks(r.PathValue("id"), u, in.Langs); err != nil {
-			fail(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
+	mux.HandleFunc("POST /api/rooms/{id}/remove", withUser(withBody(func(r *http.Request, u auth.User, in struct {
+		Login string `json:"login"`
+	}) error {
+		return h.Remove(r.PathValue("id"), u, in.Login)
+	})))
+	mux.HandleFunc("PUT /api/rooms/{id}/settings", withUser(withBody(func(r *http.Request, u auth.User, s Settings) error {
+		return h.UpdateSettings(r.PathValue("id"), u, s)
+	})))
+	mux.HandleFunc("PUT /api/rooms/{id}/my-decks", withUser(withBody(func(r *http.Request, u auth.User, in struct {
+		Langs []string `json:"langs"`
+	}) error {
+		return h.SetMyDecks(r.PathValue("id"), u, in.Langs)
+	})))
 	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/new-word", action(func(id string, u auth.User, r *http.Request) error { return h.NewWord(id, u, turnN(r)) }))
 	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/done", action(func(id string, u auth.User, r *http.Request) error { return h.Done(id, u, turnN(r)) }))
-	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/decide", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
-		var in struct {
-			Pass bool `json:"pass"`
-		}
-		if !httpx.ReadJSON(w, r, maxBody, &in) {
-			return
-		}
-		if err := h.Decide(r.PathValue("id"), u, turnN(r), in.Pass); err != nil {
-			fail(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}))
+	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/decide", withUser(withBody(func(r *http.Request, u auth.User, in struct {
+		Pass bool `json:"pass"`
+	}) error {
+		return h.Decide(r.PathValue("id"), u, turnN(r), in.Pass)
+	})))
 	mux.HandleFunc("POST /api/rooms/{id}/turns/{n}/recording", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 		rec, ok := httpx.ReadRecording(w, r)
 		if !ok {
@@ -211,6 +188,25 @@ func stream(w http.ResponseWriter, r *http.Request, sub *Sub, closing <-chan str
 			flusher.Flush()
 		}
 	}
+}
+
+// withBody handles an action that takes a JSON body.
+func withBody[T any](fn func(r *http.Request, u auth.User, in T) error) func(http.ResponseWriter, *http.Request, auth.User) {
+	return func(w http.ResponseWriter, r *http.Request, u auth.User) {
+		var in T
+		if httpx.ReadJSON(w, r, maxBody, &in) {
+			answer(w, fn(r, u, in))
+		}
+	}
+}
+
+// answer ends an action that has nothing to send back.
+func answer(w http.ResponseWriter, err error) {
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func fail(w http.ResponseWriter, err error) {

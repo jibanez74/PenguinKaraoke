@@ -12,7 +12,7 @@ import type { Recorder } from "../recorder";
 import * as sfx from "../sound";
 import { usePersistentState } from "../store";
 import { LANG_NAME, LANG_TAG } from "../words";
-import { decide, done, newWord, sendRecording, speechUrl, type RoomView, type User } from "./api";
+import { decide, done, mayHost, newWord, sendRecording, speechUrl, type RoomView, type User } from "./api";
 import { EndGame } from "./EndGame";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
@@ -33,7 +33,6 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const turn = room.turn;
   const isSinger = turn?.singer === user.login;
   const isHost = room.host === user.login;
-  const canEnd = isHost || (room.hostGone && room.players.some((p) => p.login === user.login));
   const nameOf = (login: string) => room.players.find((p) => p.login === login)?.name ?? "Someone";
   const singer = turn ? nameOf(turn.singer) : "";
 
@@ -394,7 +393,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
             </ol>
           </>
         )}
-        {canEnd && <EndGame roomId={room.id} hostGone={!isHost} onError={onError} />}
+        {mayHost(room, user) && <EndGame roomId={room.id} hostGone={!isHost} onError={onError} />}
       </aside>
     </div>
   );

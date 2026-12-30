@@ -109,6 +109,8 @@ func TestHTTPRoomLifecycle(t *testing.T) {
 		{"settings", jose, "PUT", room + "/settings", Settings{Langs: []string{"es"}, Secs: 30, Target: 10, JudgeLang: "es"}, 204},
 		{"own decks", raissa, "PUT", room + "/my-decks", map[string][]string{"langs": {"pt"}}, 204},
 		{"own decks, not a player", ana, "PUT", room + "/my-decks", map[string][]string{"langs": {"pt"}}, 403},
+		{"remove, guest", raissa, "POST", room + "/remove", map[string]string{"login": ana.Login}, 403},
+		{"remove", jose, "POST", room + "/remove", map[string]string{"login": ana.Login}, 204},
 		{"start, guest", raissa, "POST", room + "/start", nil, 403},
 		{"start", jose, "POST", room + "/start", nil, 204},
 		{"join mid-game", ana, "POST", room + "/join", nil, 409},

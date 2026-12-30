@@ -16,8 +16,8 @@ func (h *Hub) Start(id string, u auth.User) error {
 	if err != nil {
 		return err
 	}
-	if r.host != u.Login {
-		return ErrNotHost
+	if err := h.mayHost(r, u); err != nil {
+		return err
 	}
 	if r.phase == Playing {
 		return ErrNotNow
@@ -36,7 +36,8 @@ func (h *Hub) Start(id string, u auth.User) error {
 		p.Score = 0
 	}
 	r.dealt, r.log, r.started = map[int64]bool{}, nil, h.now()
-	r.phase, r.rounds, r.winner, r.next, r.turn = Playing, nil, "", 0, nil
+	r.host = u.Login
+	r.phase, r.rounds, r.winner, r.results, r.next, r.turn = Playing, nil, "", nil, 0, nil
 	r.speech = map[int]*speechJob{}
 	h.beginTurn(r)
 	return nil
@@ -52,7 +53,6 @@ func wordsError(err error) error {
 }
 
 // End stops the game early; a turn without a verdict doesn't count. It's the host's call.
-// Once the host is gone it's any player's, who becomes the host so the room can go on.
 func (h *Hub) End(id string, u auth.User) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -60,26 +60,41 @@ func (h *Hub) End(id string, u auth.User) error {
 	if err != nil {
 		return err
 	}
+	if err := h.mayHost(r, u); err != nil {
+		return err
+	}
+	if r.phase != Playing {
+		return ErrNotNow
+	}
+	r.host = u.Login
+	h.finish(r, r.leader(), true)
+	h.changed(r)
+	return nil
+}
+
+// mayHost is whether u may do what's up to the host. Once the host is gone it's up to any player,
+// who becomes the host by doing it, so the room can go on.
+func (h *Hub) mayHost(r *room, u auth.User) error {
 	if r.player(u.Login) == nil {
 		return ErrNotPlayer
 	}
 	if r.host != u.Login && !h.hostGone(r) {
 		return ErrNotHost
 	}
-	if r.phase != Playing {
-		return ErrNotNow
-	}
-	r.host = u.Login
-	r.phase, r.winner, r.turn = Finished, r.leader(), nil
-	h.save(r, true)
-	h.changed(r)
 	return nil
 }
 
-// hostGone is whether the host has been offline too long for a refresh or a signal blip.
-func (h *Hub) hostGone(r *room) bool {
-	p := r.player(r.host)
+func (h *Hub) hostGone(r *room) bool { return h.gone(r.player(r.host)) }
+
+// gone is whether a player has been offline too long for a refresh or a signal blip.
+func (h *Hub) gone(p *Player) bool {
 	return p == nil || (p.online == 0 && h.now().Sub(p.offlineSince) >= h.HostGrace)
+}
+
+// finish ends the game and saves it. Caller holds the lock.
+func (h *Hub) finish(r *room, winner string, early bool) {
+	r.phase, r.winner, r.results, r.turn = Finished, winner, r.playerViews(), nil
+	h.save(r, early)
 }
 
 // advance goes on after a verdict: to a win, the next turn, or the end of a game all the players left.
@@ -92,8 +107,7 @@ func (h *Hub) advance(r *room) {
 			}
 		}
 		if best != nil {
-			r.phase, r.winner, r.turn = Finished, best.Login, nil
-			h.save(r, false)
+			h.finish(r, best.Login, false)
 			return
 		}
 	}
@@ -103,8 +117,7 @@ func (h *Hub) advance(r *room) {
 			h.stage(r, StageVerdict, wait) // then look again
 			return
 		}
-		r.phase, r.winner, r.turn = Finished, r.leader(), nil
-		h.save(r, true)
+		h.finish(r, r.leader(), true)
 		return
 	}
 	h.beginTurn(r)

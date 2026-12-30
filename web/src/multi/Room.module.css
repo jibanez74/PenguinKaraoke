@@ -299,7 +299,9 @@
 
   .player {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-2) var(--space-3);

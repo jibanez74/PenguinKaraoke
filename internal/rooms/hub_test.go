@@ -97,6 +97,23 @@ func waitFor(t *testing.T, h *Hub, id string, what string, cond func(RoomView) b
 	return v
 }
 
+// toldHostIsGone waits until a room's stream says that the host is gone.
+func toldHostIsGone(t *testing.T, sub *Sub) {
+	t.Helper()
+	for deadline := time.After(3 * time.Second); ; {
+		var v RoomView
+		select {
+		case msg := <-sub.C:
+			_ = json.Unmarshal(msg, &v)
+		case <-deadline:
+			t.Fatal("players are never told the host is gone")
+		}
+		if v.HostGone {
+			return
+		}
+	}
+}
+
 func stage(s string) func(RoomView) bool {
 	return func(v RoomView) bool { return v.Turn != nil && v.Turn.Stage == s }
 }
@@ -195,6 +212,60 @@ func TestHostLeavesLobbyAndEmptyRoomGoes(t *testing.T) {
 	_ = h.Leave(id, raissa)
 	if _, err := h.Room(id); !errors.Is(err, ErrNotFound) {
 		t.Fatal("empty room should be removed")
+	}
+}
+
+func TestAnyPlayerRunsTheRoomOnceTheHostIsGone(t *testing.T) {
+	for name, act := range map[string]func(h *Hub, id string, u auth.User) error{
+		"start":           func(h *Hub, id string, u auth.User) error { return h.Start(id, u) },
+		"change rules":    func(h *Hub, id string, u auth.User) error { return h.UpdateSettings(id, u, DefaultSettings()) },
+		"remove the host": func(h *Hub, id string, u auth.User) error { return h.Remove(id, u, jose.Login) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+			h.HostGrace = 100 * time.Millisecond
+			sub, stop, _ := h.Watch(id, raissa)
+			defer stop()
+			_, stopHost, _ := h.Watch(id, jose)
+			stopHost()
+			if err := act(h, id, raissa); !errors.Is(err, ErrNotHost) {
+				t.Fatalf("a refresh or a blip doesn't hand over the room, got %v", err)
+			}
+			toldHostIsGone(t, sub)
+			if err := act(h, id, ana); !errors.Is(err, ErrNotPlayer) {
+				t.Fatalf("visitors can't, got %v", err)
+			}
+			if err := act(h, id, raissa); err != nil {
+				t.Fatal(err)
+			}
+			if v, _ := h.Room(id); v.Host != raissa.Login {
+				t.Fatalf("whoever does it becomes the host: %+v", v)
+			}
+		})
+	}
+}
+
+func TestRemovingPlayers(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	_ = h.Join(id, ana)
+	_, stop, _ := h.Watch(id, raissa)
+	defer stop()
+	if err := h.Remove(id, raissa, ana.Login); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("only the host can, got %v", err)
+	}
+	if err := h.Remove(id, jose, raissa.Login); err == nil {
+		t.Fatal("someone who's here can't be removed")
+	}
+	if err := h.Remove(id, jose, ana.Login); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := h.Room(id); len(v.Players) != 2 || v.Players[1].Login != raissa.Login {
+		t.Fatalf("only Ana goes: %+v", v.Players)
+	}
+	_ = h.Join(id, ana)
+	_ = h.Start(id, jose)
+	if err := h.Remove(id, jose, ana.Login); !errors.Is(err, ErrLocked) {
+		t.Fatalf("not during a game, got %v", err)
 	}
 }
 

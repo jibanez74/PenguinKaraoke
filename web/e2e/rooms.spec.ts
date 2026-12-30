@@ -123,6 +123,14 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
     await expect(raissa.getByRole("button", { name: "Leave room" })).toBeVisible();
   });
 
+  await test.step("the host can take out the player who left, whose score stays in the results", async () => {
+    await expect(raissa.getByRole("button", { name: "Remove Ana" })).toHaveCount(0);
+    await audit(jose, "game over, a player offline");
+    await jose.getByRole("button", { name: "Remove Ana" }).click();
+    await expect(raissa.getByRole("heading", { name: "Players (2)" })).toBeVisible();
+    await expect(raissa.getByRole("list", { name: "Final scores" }).getByRole("listitem")).toHaveCount(3);
+  });
+
   await test.step("the finished game is on the leaderboard, for signed-in players only", async () => {
     await raissa.goto("/leaderboard");
     await expect(raissa.getByRole("row")).toHaveCount(4); // the heading and three players

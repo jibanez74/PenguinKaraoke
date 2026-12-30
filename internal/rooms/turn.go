@@ -75,6 +75,10 @@ func (h *Hub) timeout(id string, n int, stage string) {
 	}
 	switch stage {
 	case StageReady:
+		if h.gone(r.player(r.turn.Singer)) {
+			h.miss(r, "dropped off") // nobody has to wait out their whole turn
+			break
+		}
 		h.stage(r, StageSinging, time.Duration(r.settings.Secs)*h.Second)
 	case StageSinging:
 		singer := r.player(r.turn.Singer)

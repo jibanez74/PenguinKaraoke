@@ -1,7 +1,6 @@
 package rooms
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -82,18 +81,7 @@ func TestEndGame(t *testing.T) {
 	if err := h.End(id, raissa); !errors.Is(err, ErrNotHost) {
 		t.Fatalf("a refresh or a blip doesn't hand over the game, got %v", err)
 	}
-	for deadline := time.After(3 * time.Second); ; {
-		var v RoomView
-		select {
-		case msg := <-sub.C:
-			_ = json.Unmarshal(msg, &v)
-		case <-deadline:
-			t.Fatal("players are never told the host is gone")
-		}
-		if v.HostGone {
-			break
-		}
-	}
+	toldHostIsGone(t, sub)
 	if err := h.End(id, ana); !errors.Is(err, ErrNotPlayer) {
 		t.Fatalf("watchers can't end it, got %v", err)
 	}
@@ -105,6 +93,23 @@ func TestEndGame(t *testing.T) {
 	}
 	if err := h.Start(id, raissa); err != nil {
 		t.Fatalf("the room can go on without the old host: %v", err)
+	}
+}
+
+func TestResultsStayWhenPlayersLeave(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{}, DefaultSettings())
+	playAndEnd(t, h, id, 1)
+	_ = h.Leave(id, jose) // who won
+	_ = h.Join(id, ana)
+	v, _ := h.Room(id)
+	if len(v.Results) != 2 || v.Results[0].Name != jose.Name || v.Results[0].Score == 0 || v.Winner != jose.Login {
+		t.Fatalf("the results are the finished game's: %+v", v)
+	}
+	if err := h.Start(id, raissa); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := h.Room(id); v.Results != nil {
+		t.Fatalf("a new game has no results yet: %+v", v.Results)
 	}
 }
 
