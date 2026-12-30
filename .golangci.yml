@@ -27,7 +27,7 @@ linters:
       # Tests repeat their inputs on purpose, and the judge's MIME table, schema and request
       # literals mirror OpenAI's JSON, where constants for "type" or "string" would only hide it.
       - linters: [goconst]
-        path: (_test\.go|internal/judge/judge\.go|internal/openaitest/)
+        path: (_test\.go|internal/judge/|internal/openaitest/)
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
