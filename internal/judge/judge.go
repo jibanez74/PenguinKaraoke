@@ -166,7 +166,7 @@ func Judge(ctx context.Context, cfg Config, r Request) (*Verdict, error) {
 	if err := respond(ctx, cfg, body, &v); err != nil {
 		return nil, err
 	}
-	if v.Pass && !(v.Sang && v.WordFound) {
+	if v.Pass && (!v.Sang || !v.WordFound) {
 		return nil, errors.New("the judge contradicted itself: a pass without singing or the word")
 	}
 	return &v, nil
