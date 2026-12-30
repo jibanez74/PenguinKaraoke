@@ -115,7 +115,11 @@ func TestServeGivesUpAfterTheDrainTime(t *testing.T) {
 func TestServeReportsAListenerThatFails(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	_ = ln.Close()
-	if err := serve(context.Background(), &http.Server{}, ln, func() {}, time.Second); err == nil {
+	closed := false
+	if err := serve(context.Background(), &http.Server{}, ln, func() { closed = true }, time.Second); err == nil {
 		t.Error("serve on a closed listener returned no error")
+	}
+	if !closed {
+		t.Error("the hub was left open, so saving a game could hold up the exit forever")
 	}
 }

@@ -72,6 +72,7 @@ func serve(ctx context.Context, srv *http.Server, ln net.Listener, closeStreams 
 	go func() { failed <- srv.Serve(ln) }()
 	select {
 	case err := <-failed:
+		closeStreams() // Shutdown never runs, and the hub retries unsaved games until it's closed
 		return err
 	case <-ctx.Done():
 	}

@@ -36,10 +36,22 @@ func Reset(path string, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.Rename(fresh, path); err != nil {
-		return "", fmt.Errorf("the old database is now %s, but the new one couldn't take its place: %w", old, err)
+	if err := replace(fresh, path, old); err != nil {
+		return "", err
 	}
 	return old, nil
+}
+
+// replace moves the new database to path, or puts the old one back there if it can't.
+func replace(fresh, path, old string) error {
+	err := os.Rename(fresh, path)
+	if err == nil {
+		return nil
+	}
+	if back := os.Rename(old, path); back != nil {
+		return fmt.Errorf("the old database is now %s, but the new one couldn't take its place: %w", old, errors.Join(err, back))
+	}
+	return fmt.Errorf("the new database couldn't take the old one's place, so nothing changed: %w", err)
 }
 
 // retire renames a database that nothing has open, and returns its new name.

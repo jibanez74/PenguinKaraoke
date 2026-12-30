@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,5 +49,19 @@ func TestReset(t *testing.T) {
 	_ = s.Close()
 	if left, _ := filepath.Glob(path + "?*"); len(left) != 0 {
 		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestAFailedResetPutsTheOldDatabaseBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "karaoke.db")
+	old := path + ".old"
+	if err := os.WriteFile(old, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := replace(path+".missing", path, old); err == nil {
+		t.Fatal("replaced the database with a file that doesn't exist")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "old" {
+		t.Errorf("the old database isn't back in its place: %q", b)
 	}
 }
