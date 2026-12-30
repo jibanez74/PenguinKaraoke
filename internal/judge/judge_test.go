@@ -67,10 +67,10 @@ func TestJudgeSendsAudioAndParsesVerdict(t *testing.T) {
 	}
 }
 
-func TestPassNeedsSingingAndTheWord(t *testing.T) {
+func TestAPassWithoutSingingOrTheWordIsNoRuling(t *testing.T) {
 	fake, cfg := openaitest.Start(t)
 	for name, tc := range map[string]struct {
-		sang, wordFound, realSong, want bool
+		sang, wordFound, realSong, ok bool
 	}{
 		"all three":              {true, true, true, true},
 		"spoken":                 {false, true, true, false},
@@ -79,11 +79,8 @@ func TestPassNeedsSingingAndTheWord(t *testing.T) {
 	} {
 		fake.SetVerdict(judge.Verdict{Sang: tc.sang, WordFound: tc.wordFound, RealSong: tc.realSong, Pass: true})
 		v, err := judge.Judge(ctx, cfg, judge.Request{Audio: []byte("x"), MIME: "audio/webm", Word: "sol"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if v.Pass != tc.want {
-			t.Errorf("%s: pass = %v, want %v", name, v.Pass, tc.want)
+		if (err == nil) != tc.ok || (tc.ok && !v.Pass) {
+			t.Errorf("%s: %+v, %v", name, v, err)
 		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jibanez74/PenguinKaraoke/internal/auth"
 	"github.com/jibanez74/PenguinKaraoke/internal/httpx"
+	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 )
 
 // Routes registers the multiplayer API. identify returns the signed-in user.
@@ -146,8 +147,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 				fail(w, err)
 				return
 			}
-			log.Printf("speech: %v", err)
-			httpx.Error(w, http.StatusBadGateway, err.Error())
+			httpx.UpstreamError(r.Context(), w, "speech", err, judge.SpeakFailed)
 			return
 		}
 		w.Header().Set("Content-Type", "audio/mpeg")

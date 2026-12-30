@@ -80,6 +80,9 @@ export interface RoomSummary {
 /** Whether this player may do the host's part. Once the host is gone any player may, and becomes the host by doing it. */
 export const mayHost = (room: RoomView, user: User) => room.host === user.login || (room.hostGone && room.players.some((p) => p.login === user.login));
 
+/** Who won the finished game, even if they've left since. */
+export const winnerOf = (room: RoomView) => room.results?.find((p) => p.login === room.winner);
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -89,7 +92,7 @@ export class ApiError extends Error {
 }
 
 /** No answer at all, or an error from the server or from Tailscale, which answers for it while it restarts: worth another try. */
-export const isServerDown = (e: unknown) => !(e instanceof ApiError) || e.status >= 500;
+const isServerDown = (e: unknown) => !(e instanceof ApiError) || e.status >= 500;
 
 async function call(method: string, path: string, body?: unknown): Promise<Response> {
   const init: RequestInit = { method };

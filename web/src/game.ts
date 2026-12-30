@@ -64,7 +64,7 @@ export const EMPTY_GAME: Saved = { scores: [0, 0], turn: 0, hist: [], used: [], 
 /** Who has won, once the last round is scored. */
 export const winnerOf = (g: Saved, target: number): Player | null => (g.open && target > 0 && g.scores[g.turn] >= target ? g.turn : null);
 
-/** Ends the open turn, unless another tab already has. */
+/** Ends the open turn, if there is one. */
 export const nextTurn = (g: Saved): Saved => (g.open ? { ...g, turn: other(g.turn), open: false } : g);
 
 /** Saved in the browser. Keys unchanged since the first version, so old saves still load. */

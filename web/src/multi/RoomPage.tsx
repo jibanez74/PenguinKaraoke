@@ -8,7 +8,7 @@ import { Recorder } from "../recorder";
 import { linkTo, navigate } from "../router";
 import { SIGN_IN } from "../site";
 import * as sfx from "../sound";
-import { roomEvents, roomGone, type RoomView, type User } from "./api";
+import { roomEvents, roomGone, winnerOf, type RoomView, type User } from "./api";
 import { Game } from "./Game";
 import { Lobby } from "./Lobby";
 import { useMe } from "./me";
@@ -66,7 +66,7 @@ export function RoomPage({ id }: { id: string }) {
     const prev = phaseRef.current;
     phaseRef.current = room.phase;
     if (prev === "playing" && room.phase === "finished") {
-      const w = room.players.find((p) => p.login === room.winner);
+      const w = winnerOf(room);
       if (w) sfx.victory();
       announce(w ? `${w.name} wins the game!` : "Game over. Nobody wins this one.");
       // The button that ended the game is gone: don't leave keyboard users at the top of the page.
@@ -129,6 +129,7 @@ export function RoomPage({ id }: { id: string }) {
           <ErrorState
             word="Gone"
             title="This room is gone"
+            focus
             code={404}
             actions={[
               { label: "Go to the rooms", icon: "players", to: "/rooms" },

@@ -13,6 +13,7 @@ import {
   nextTurn,
   other,
   playerName,
+  type Player,
   roundPoints,
   settingsStore,
   type Saved,
@@ -40,6 +41,7 @@ import { Icon } from "./components/Icon";
 import { useWakeLock } from "./wakeLock";
 
 interface Turn {
+  p: Player;
   word: string;
   lang: WordLang;
   pts: Points;
@@ -51,13 +53,13 @@ interface Turn {
   note: string;
 }
 
-const NO_TURN: Turn = { word: "", lang: "en", pts: 1, endsAt: 0, left: 0, skipped: false, recording: false, timeUp: false, note: "" };
+const NO_TURN: Turn = { p: 0, word: "", lang: "en", pts: 1, endsAt: 0, left: 0, skipped: false, recording: false, timeUp: false, note: "" };
 
 function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Verdict): Saved {
   const scores = [...g.scores] as [number, number];
-  if (ok) scores[g.turn] += t.pts;
-  const round = { id: newRoundId(), p: g.turn, w: t.word, l: t.lang, ok, pts: t.pts, by, song: nonEmpty(v?.song), artist: nonEmpty(v?.artist) };
-  return { ...g, scores, hist: [round, ...g.hist].slice(0, 200), open: true };
+  if (ok) scores[t.p] += t.pts;
+  const round = { id: newRoundId(), p: t.p, w: t.word, l: t.lang, ok, pts: t.pts, by, song: nonEmpty(v?.song), artist: nonEmpty(v?.artist) };
+  return { ...g, turn: t.p, scores, hist: [round, ...g.hist].slice(0, 200), open: true };
 }
 
 const NO_WORDS = "There are no words to draw. Add some of your own in Game setup.";
@@ -113,15 +115,16 @@ export default function App() {
   useEffect(() => {
     void api.health().then(setServer);
     void refreshWords();
-    // Left or reloaded before Next was tapped: that turn is over.
-    gameStore.set((g) => (winnerOf(g, settingsStore.get().target) === null ? nextTurn(g) : g));
     return () => {
       recorder.release();
     };
   }, [recorder]);
 
   const names: [string, string] = [playerName(settings, 0), playerName(settings, 1)];
-  const singer = names[game.turn];
+  // The page may have been left before Next was tapped. That turn is over, but it's saved as such only with the next
+  // card, because its verdict may still be on screen in another tab.
+  const up = phase === "idle" ? nextTurn(game).turn : turn.p;
+  const singer = names[up];
   const secure = typeof window !== "undefined" && window.isSecureContext;
   const aiOn = settings.aiJudge && server.judge && Recorder.supported() && secure;
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => { setSettings((s) => ({ ...s, [k]: v })); };
@@ -193,20 +196,20 @@ export default function App() {
     const id = ++drawIdRef.current;
     sfx.unlockAudio();
     quiet();
-    const d = drawWord(settings, game.used, "", langsFor(settings, game.turn));
+    const d = drawWord(settings, game.used, "", langsFor(settings, up));
     setNoWords(!d);
     if (!d) {
       busyRef.current = false;
       announce(NO_WORDS);
       return;
     }
-    setGame((g) => ({ ...g, used: d.used }));
+    setGame((g) => ({ ...nextTurn(g), used: d.used }));
     setVerdict(null);
     setOverruled(false);
 
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const decoys = reduced ? [] : sampleWords(settings, 12, langsFor(settings, game.turn)).filter((w) => w !== d.word).slice(0, 10);
-    setTurn({ ...NO_TURN, lang: d.lang, pts: d.pts });
+    const decoys = reduced ? [] : sampleWords(settings, 12, langsFor(settings, up)).filter((w) => w !== d.word).slice(0, 10);
+    setTurn({ ...NO_TURN, p: up, lang: d.lang, pts: d.pts });
     setShuffleWord(decoys[0] ?? d.word);
     goTo("shuffle");
     announce("Picking a card…");
@@ -236,7 +239,7 @@ export default function App() {
     sfx.go();
     lastTickRef.current = -1;
     const total = settings.secs * 1000;
-    setTurn({ word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
+    setTurn({ p: up, word: d.word, lang: d.lang, pts: d.pts, endsAt: Date.now() + total, left: total, skipped: false, recording, timeUp: false, note });
     setMs(total);
     goTo("run");
     announce(
@@ -370,7 +373,7 @@ export default function App() {
 
   async function skip() {
     if ((phase !== "run" && phase !== "pause") || turn.skipped || busyRef.current) return;
-    const d = drawWord(settings, game.used, turn.word, langsFor(settings, game.turn));
+    const d = drawWord(settings, game.used, turn.word, langsFor(settings, up));
     if (!d) {
       announce("There's no other word to change to.");
       return;
@@ -549,7 +552,7 @@ export default function App() {
       </header>
 
       <main className={styles.main}>
-        <Scoreboard names={names} scores={game.scores} singing={phase === "won" ? null : game.turn} otherRole={aiOn ? "Listening" : "Judging"} />
+        <Scoreboard names={names} scores={game.scores} singing={phase === "won" ? null : up} otherRole={aiOn ? "Listening" : "Judging"} />
 
         <div className={styles.stage} ref={stageRef}>
           <p className={styles.status}>{status}</p>

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -62,6 +63,19 @@ func expect(t *testing.T, what string, got, want int, body string) {
 	t.Helper()
 	if got != want {
 		t.Errorf("%s: status %d, want %d (%s)", what, got, want, body)
+	}
+}
+
+func TestSpeechErrorsStayInTheLog(t *testing.T) {
+	h, id := lobby(t, &fakeJudge{available: true, pass: true, speakErr: errors.New("quota of org-123 exceeded")}, DefaultSettings())
+	_ = h.Start(id, jose)
+	waitFor(t, h, id, "singing", stage(StageSinging))
+	_ = h.Submit(id, jose, 1, []byte("x"), "audio/webm")
+	waitFor(t, h, id, "verdict", stage(StageVerdict))
+	code, body := call(t, api(t, h), jose, "GET", "/api/rooms/"+id+"/turns/1/speech", nil)
+	expect(t, "speech", code, 502, body)
+	if strings.Contains(body, "org-123") {
+		t.Errorf("players see OpenAI's details: %s", body)
 	}
 }
 

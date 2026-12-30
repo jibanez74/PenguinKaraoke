@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { EMPTY_GAME, gameStore, settingsStore, type Saved } from "./game";
@@ -37,15 +37,20 @@ describe("reloading before Next is tapped", () => {
     await act(() => vi.advanceTimersByTimeAsync(10));
     return view;
   };
-  /** Player 1 sings, and the judge passes them. The page then opens again, with only what was saved. */
-  const reloadOnVerdict = async (scores: Saved["scores"]) => {
-    gameStore.set({ ...EMPTY_GAME, scores });
-    const { unmount } = await open();
+  /** Player 1 sings, and the judge passes them. */
+  const singToVerdict = async () => {
+    const view = await open();
     fireEvent.click(screen.getByRole("button", { name: "Draw a card" }));
     await act(() => vi.advanceTimersByTimeAsync(5000));
     fireEvent.click(screen.getByRole("button", { name: "Done, judge me" }));
     await act(() => vi.advanceTimersByTimeAsync(10));
     expect(gameStore.get().hist).toHaveLength(1);
+    return view;
+  };
+  /** The page opens again after that, with only what was saved. */
+  const reloadOnVerdict = async (scores: Saved["scores"]) => {
+    gameStore.set({ ...EMPTY_GAME, scores });
+    const { unmount } = await singToVerdict();
     unmount();
     await open();
   };
@@ -63,8 +68,20 @@ describe("reloading before Next is tapped", () => {
 
   it("goes on to the next player", async () => {
     await reloadOnVerdict([0, 0]);
-    expect(gameStore.get().turn).toBe(1);
     expect(document.title).toContain("Player 2's turn");
+    fireEvent.click(screen.getByRole("button", { name: "Draw a card" }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(document.title).toContain("Player 2 is singing");
+    expect(gameStore.get().turn).toBe(1);
+  });
+
+  it("leaves the verdict alone when the game is opened in another tab", async () => {
+    gameStore.set(EMPTY_GAME);
+    const first = await singToVerdict();
+    const before = gameStore.get();
+    await open();
+    expect(gameStore.get()).toEqual(before);
+    expect(within(first.container).getByText(/^\d points? for Player 1!$/)).toBeDefined();
   });
 
   it("shows the win, however often it's reloaded, until a new game starts", async () => {

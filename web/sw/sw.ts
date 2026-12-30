@@ -47,12 +47,13 @@ async function page(request: Request): Promise<Response> {
   try {
     const res = await withTimeout(fetch(request), PAGE_TIMEOUT_MS);
     // Tailscale answers 502 for a game server that isn't running.
-    if (res.status >= 500) throw new Error(`the server answered ${String(res.status)}`);
-    return res;
+    return res.status >= 500 ? ((await saved()) ?? res) : res;
   } catch {
-    return (await caches.match(SHELL, { cacheName: CACHE })) ?? Response.error();
+    return (await saved()) ?? Response.error();
   }
 }
+
+const saved = () => caches.match(SHELL, { cacheName: CACHE });
 
 /** Built files have hashed names, so a saved copy is never stale. */
 async function fromCache(request: Request): Promise<Response> {

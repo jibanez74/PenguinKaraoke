@@ -37,6 +37,9 @@ type Verdict struct {
 // MaxAudioBytes caps one clip.
 const MaxAudioBytes = 20 << 20
 
+// SpeakFailed is what players see when the judge can't be heard.
+const SpeakFailed = "the judge's voice isn't available right now"
+
 // How long one judge call, and one spoken verdict, may take.
 const (
 	Timeout      = 90 * time.Second
@@ -163,6 +166,8 @@ func Judge(ctx context.Context, cfg Config, r Request) (*Verdict, error) {
 	if err := respond(ctx, cfg, body, &v); err != nil {
 		return nil, err
 	}
-	v.Pass = v.Pass && v.Sang && v.WordFound // the ruling can't contradict what the judge heard
+	if v.Pass && !(v.Sang && v.WordFound) {
+		return nil, errors.New("the judge contradicted itself: a pass without singing or the word")
+	}
 	return &v, nil
 }

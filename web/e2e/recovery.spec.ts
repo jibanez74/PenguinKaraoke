@@ -19,9 +19,11 @@ async function startServer() {
     await expect.poll(() => fetch(`${RESTARTED}/api/health`).then((r) => r.ok, () => false)).toBe(true);
   };
   const stop = async () => {
+    if (!server) return;
     const down = new Promise((ok) => server?.once("exit", ok));
-    server?.kill();
+    server.kill();
     await down;
+    server = undefined;
   };
   const proxy = createServer((req, res) => {
     const upstream = httpRequest(RESTARTED + (req.url ?? "/"), { method: req.method, headers: req.headers }, (answer) => {
@@ -69,10 +71,12 @@ test("a server restart: players see it, then that the room is gone, and the Room
     await raissa.goto(`${RESTARTED_PROXY}/rooms`);
     await expect(raissa.getByRole("link", { name: /^Watch José's room/ })).toBeVisible();
     await server.stop();
-    await expect(jose.getByText("Connection lost. Reconnecting…")).toBeVisible();
-    await expect(raissa.getByText("Reconnecting…")).toBeVisible();
+    for (const [page, text] of [[jose, "Connection lost. Reconnecting…"], [raissa, "Reconnecting…"]] as const) {
+      await expect(page.getByRole("status").filter({ hasText: "Connection lost" })).toBeAttached(); // read out, once
+      await expect(page.getByRole("main").getByText(text)).toBeVisible();
+    }
     await server.start();
-    await expect(jose.getByRole("heading", { name: "This room is gone" })).toBeVisible({ timeout: 20_000 });
+    await expect(jose.getByRole("heading", { name: "This room is gone" })).toBeFocused({ timeout: 20_000 });
     await expect(raissa.getByText("No rooms yet.")).toBeVisible({ timeout: 20_000 });
   } finally {
     await server.close();

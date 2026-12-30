@@ -25,6 +25,7 @@ type fakeJudge struct {
 	err       error
 	calls     int
 	speaks    int
+	speakErr  error
 }
 
 func (f *fakeJudge) Available() bool { return f.available }
@@ -43,7 +44,7 @@ func (f *fakeJudge) Speak(context.Context, string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.speaks++
-	return []byte("mp3"), nil
+	return []byte("mp3"), f.speakErr
 }
 
 var (
@@ -243,6 +244,19 @@ func TestAnyPlayerRunsTheRoomOnceTheHostIsGone(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAHostWhoNeverOpensTheRoomIsGoneToo(t *testing.T) {
+	h := newTestHub(t, &fakeJudge{})
+	h.HostGrace = 100 * time.Millisecond
+	id, err := h.Create(jose, "Friday", DefaultSettings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = h.Join(id, raissa)
+	sub, stop, _ := h.Watch(id, raissa)
+	defer stop()
+	toldHostIsGone(t, sub)
 }
 
 func TestRemovingPlayers(t *testing.T) {

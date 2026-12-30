@@ -89,12 +89,10 @@ describe("speak", () => {
     expect(spoken[0]).toMatchObject({ text: "¡Punto!", lang: "es-US" });
   });
 
-  it.each([
-    ["nothing, if stopped", () => { stopSpeaking(); }, []],
-    ["only the newer line, if there is one", () => speak("New", "en", true), ["New"]],
-  ])("while a line downloads, says %s", async (_, interrupt, heard) => {
-    const spoken = browserVoice();
+  /** Audio that never ends. Returns the addresses played, and the ones stopped again. */
+  const player = () => {
     const played: string[] = [];
+    const paused: string[] = [];
     vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => (blob as Blob).type);
     vi.stubGlobal("Audio", class {
       src: string;
@@ -105,13 +103,32 @@ describe("speak", () => {
         played.push(this.src);
         return Promise.resolve();
       }
-      pause() { /* silent */ }
+      pause() { paused.push(this.src); }
     });
+    return { played, paused };
+  };
+  const line = (init: RequestInit) => ({ ok: true, blob: () => Promise.resolve({ type: (JSON.parse(init.body as string) as { text: string }).text }) }) as Response;
+
+  it("stops a line that's already playing", async () => {
+    browserVoice();
+    const { played, paused } = player();
+    mockFetch(({ init }) => line(init));
+    await speak("Point!", "en", true);
+    expect([played, paused]).toEqual([["Point!"], []]);
+    stopSpeaking();
+    expect(paused).toEqual(["Point!"]);
+  });
+
+  it.each([
+    ["nothing, if stopped", () => { stopSpeaking(); }, []],
+    ["only the newer line, if there is one", () => speak("New", "en", true), ["New"]],
+  ])("while a line downloads, says %s", async (_, interrupt, heard) => {
+    const spoken = browserVoice();
+    const { played } = player();
     let arrive = () => { /* set below */ };
     mockFetch(({ init }) => {
-      const { text } = JSON.parse(init.body as string) as { text: string };
-      const speech = { ok: true, blob: () => Promise.resolve({ type: text }) } as Response;
-      return text === "Old" ? new Promise((ok) => { arrive = () => { ok(speech); }; }) : speech;
+      const speech = line(init);
+      return (init.body as string).includes("Old") ? new Promise((ok) => { arrive = () => { ok(speech); }; }) : speech;
     });
     const old = speak("Old", "en", true);
     await interrupt();

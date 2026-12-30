@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { useAnnouncement } from "../announcer";
 import { Recorder } from "../recorder";
+import { announcements } from "../test/announcements";
 import { json, mockFetch, type Call } from "../test/fetch";
 import { onIphone, promptingMic, stubMic } from "../test/mic";
 import { ana, jose, raissa, roomView } from "../test/rooms";
@@ -91,6 +92,21 @@ describe("changing the rules", () => {
     ]);
   });
 
+  it("goes by the last change, not by older news that arrives while it's sent", async () => {
+    const answers: (() => void)[] = [];
+    const calls = mockFetch(() => new Promise((ok) => answers.push(() => { ok(new Response(null, { status: 204 })); })));
+    const props = { user: jose, recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
+    const { rerender } = render(<Lobby room={roomView()} {...props} />);
+    const answer = (i: number) => act(async () => { answers[i]?.(); await new Promise((r) => setTimeout(r)); });
+    await change("Time per card", "30");
+    await change("Play to", "10");
+    await answer(0);
+    rerender(<Lobby room={roomView()} {...props} />); // a player's phone woke up, before the change got here
+    await answer(1);
+    await change("Judge speaks in", "es");
+    expect(sent(calls)[2]).toMatchObject({ secs: 30, target: 10, judgeLang: "es" });
+  });
+
   it("doesn't repeat a change the server refused", async () => {
     let answer = () => json({ error: "no" }, 400);
     const calls = mockFetch(() => answer());
@@ -123,6 +139,15 @@ describe("removing players", () => {
     expect(removes().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove Ana"]);
     await userEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
     expect(calls[0]).toMatchObject({ url: "/api/rooms/abcd23/remove", init: { body: JSON.stringify({ login: ana.login }) } });
+  });
+
+  it("says who went, and leaves the keyboard at the player list", async () => {
+    const said = announcements();
+    mockFetch(() => new Response(null, { status: 204 }));
+    lobby(room, jose);
+    await userEvent.click(screen.getByRole("button", { name: "Remove Ana" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Players (3)" }));
+    await vi.waitFor(() => { expect(said).toEqual(["Ana removed."]); });
   });
 
   it("isn't for guests", () => {

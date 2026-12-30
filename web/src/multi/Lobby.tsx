@@ -181,6 +181,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
   const s = room.settings;
   const [copied, setCopied] = useState(false);
   const update = useRules(room, onError);
+  const playersRef = useRef<HTMLHeadingElement>(null);
   const link = `${location.origin}/room/${room.id}`;
 
   return (
@@ -188,7 +189,7 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
       <NextStep room={room} user={user} onError={onError} />
       <div className={styles.columns}>
         <section className={styles.panel} aria-labelledby="players-title">
-          <h2 id="players-title" className={styles.h2}>
+          <h2 id="players-title" ref={playersRef} tabIndex={-1} className={styles.h2}>
             <Icon name="players" size="s" /> Players ({room.players.length})
           </h2>
           <PlayerList
@@ -198,8 +199,12 @@ export function Lobby({ room, user, recorder, onError, onLeft }: Props) {
             showScores={room.phase === "finished"}
             onRemove={
               canHost
-                ? (login) => {
-                    void attempt(() => removePlayer(room.id, login), onError);
+                ? (player) => {
+                    void attempt(async () => {
+                      await removePlayer(room.id, player.login);
+                      announce(`${player.name} removed.`);
+                      playersRef.current?.focus(); // their Remove button is going away
+                    }, onError);
                   }
                 : undefined
             }

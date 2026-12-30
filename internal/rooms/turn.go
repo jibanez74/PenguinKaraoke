@@ -235,13 +235,13 @@ func (h *Hub) Decide(id string, u auth.User, n int, pass bool) error {
 	if err != nil {
 		return err
 	}
-	if r.host != u.Login {
-		return ErrNotHost
+	if err := h.mayHost(r, u); err != nil {
+		return err
 	}
 	if r.phase != Playing || r.turn == nil || r.turn.N != n || r.turn.Stage != StageDeciding {
 		return ErrNotNow
 	}
-	r.turn.Pass = pass
+	r.host, r.turn.Pass = u.Login, pass
 	h.score(r)
 	h.changed(r)
 	return nil

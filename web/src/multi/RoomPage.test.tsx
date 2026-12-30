@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
+import { announcements } from "../test/announcements";
 import { refuse, source, stubEventSource } from "../test/eventsource";
 import { json, mockFetch } from "../test/fetch";
 import { onIphone, stubMic } from "../test/mic";
@@ -28,6 +29,18 @@ it.each([
   act(refuse);
   expect(await screen.findByText(text)).toBeDefined();
   expect(screen.queryByRole("heading", { name: "Friday" }) !== null).toBe(status === 502);
+  expect(document.activeElement).toBe(status === 404 ? screen.getByRole("heading", { name: text }) : document.body);
+});
+
+it("announces the winner even if they've left since", async () => {
+  const said = announcements();
+  mockFetch(() => json(raissa));
+  render(<RoomPage id="abcd23" />);
+  await screen.findByText("Opening the room…");
+  send(roomView({ phase: "playing", turn: { n: 1, singer: jose.login, word: "love", lang: "en", points: 1, stage: "singing", skipped: false, pass: false, missed: false } }));
+  const { results } = roomView({ phase: "finished" });
+  send(roomView({ phase: "finished", winner: jose.login, results }, [raissa, ana]));
+  await vi.waitFor(() => { expect(said).toContain("José wins the game!"); });
 });
 
 it.each([

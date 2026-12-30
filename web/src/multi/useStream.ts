@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { announce } from "../announcer";
 
 export type StreamStatus = "connecting" | "open" | "reconnecting" | "gone";
 
@@ -58,5 +59,14 @@ export function useStream<T>(url: string | null, parse: (data: unknown) => T | n
     };
   }, [url, parse]);
 
-  return state.url === url ? { data: state.data, status: state.status } : { data: null, status: "connecting" };
+  const { data, status } = state.url === url ? state : { data: null, status: "connecting" as const };
+  const lost = status === "reconnecting" && data !== null;
+  const wasLostRef = useRef(false);
+  useEffect(() => {
+    if (lost) announce("Connection lost. Reconnecting…");
+    else if (wasLostRef.current && status === "open") announce("Connected again.");
+    wasLostRef.current = lost;
+  }, [lost, status]);
+
+  return { data, status };
 }
