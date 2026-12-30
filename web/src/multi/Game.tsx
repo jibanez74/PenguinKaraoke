@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { speakInBrowser, stopSpeaking } from "../api";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
@@ -10,6 +9,7 @@ import { errorText, ptsLabel, secsLabel } from "../format";
 import { settingsStore } from "../game";
 import type { Recorder } from "../recorder";
 import * as sfx from "../sound";
+import { speak, stopSpeaking, verdictPause } from "../speech";
 import { usePersistentState } from "../store";
 import { LANG_NAME, LANG_TAG } from "../words";
 import { decide, done, mayHost, newWord, sendRecording, speechUrl, type RoomView } from "./api";
@@ -159,15 +159,6 @@ export function Game({ room, skew, recorder, onError }: Props) {
   }, [recorder]);
 
   const rollRef = useRef<(() => void) | null>(null);
-  const speakTimerRef = useRef(0);
-  const voiceRef = useRef<HTMLAudioElement | null>(null);
-  function hushJudge() {
-    clearTimeout(speakTimerRef.current);
-    const voice = voiceRef.current;
-    voiceRef.current = null; // first, so stopping it doesn't bring in the fallback voice
-    voice?.pause();
-    stopSpeaking();
-  }
   const prevRef = useRef("");
 
   const onTransition = useEffectEvent(() => {
@@ -186,7 +177,7 @@ export function Game({ room, skew, recorder, onError }: Props) {
         announce(isSinger ? "You're up! Get ready." : `${singer} is up next.`);
         break;
       case "singing":
-        hushJudge(); // a long verdict may run into the get-ready seconds, but not into the recording
+        stopSpeaking(); // a long verdict may run into the get-ready seconds, but not into the recording
         sfx.reveal(turn.points);
         sfx.go();
         announce(
@@ -210,22 +201,17 @@ export function Game({ room, skew, recorder, onError }: Props) {
         if (turn.pass) sfx.pass(turn.points);
         else sfx.fail();
         const result = turn.pass ? `${ptsLabel(turn.points)} for ${singer}!` : turn.missed ? `${singer} missed this one.` : `No points for ${singer}.`;
-        announce(turn.verdict ? `${result} The judge says: ${turn.verdict.say}` : result);
+        const judgeSays = turn.verdict ? `The judge says: ${turn.verdict.say}` : "";
         if (turn.verdict && settings.voice) {
-          const say = turn.verdict.say;
-          const url = speechUrl(room.id, turn.n);
-          hushJudge();
-          speakTimerRef.current = window.setTimeout(
-            () => {
-              const audio = new Audio(url);
-              voiceRef.current = audio;
-              audio.play().catch(() => {
-                if (voiceRef.current === audio) speakInBrowser(say, room.settings.judgeLang);
-              });
-            },
-            settings.sound ? (turn.pass ? 900 : 1700) : 0,
-          );
-        }
+          announce(result); // the rest would be read out over the judge's voice
+          void speak({
+            text: turn.verdict.say,
+            lang: room.settings.judgeLang,
+            source: { url: speechUrl(room.id, turn.n) },
+            wait: verdictPause(turn.pass),
+            onUnheard: () => { announce(judgeSays); },
+          });
+        } else announce(`${result} ${judgeSays}`.trim());
         break;
       }
     }
@@ -242,11 +228,10 @@ export function Game({ room, skew, recorder, onError }: Props) {
     if (document.activeElement === document.body) statusRef.current?.focus();
   }, [over, mayDecide]);
 
-  const onLeave = useEffectEvent(hushJudge);
   useEffect(
     () => () => {
       rollRef.current?.();
-      onLeave();
+      stopSpeaking();
     },
     [],
   );

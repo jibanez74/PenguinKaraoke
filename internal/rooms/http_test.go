@@ -178,7 +178,7 @@ func TestHTTPRoomLifecycle(t *testing.T) {
 	waitFor(t, h, created.ID, "verdict", stage(StageVerdict))
 	code, body = call(t, srv, other, "GET", turn+"/speech", nil)
 	expect(t, "speech", code, 200, body)
-	if body != "mp3" {
+	if body != "sound" {
 		t.Errorf("speech = %q", body)
 	}
 

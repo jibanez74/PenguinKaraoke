@@ -105,56 +105,8 @@ export async function rate(words: string[]): Promise<{ word: string; points: Poi
   return body.ratings.filter((r): r is { word: string; points: Points } => isObject(r) && typeof r.word === "string" && isPoints(r.points));
 }
 
-const SPEECH_LANG: Record<Lang, string> = { en: "en-US", es: "es-US", pt: "pt-BR" };
-let speech = new AbortController(); // the line being downloaded or spoken
-
-export function stopSpeaking() {
-  speech.abort();
-  try {
-    speechSynthesis.cancel();
-  } catch {
-    /* no speech synthesis */
-  }
-}
-
-/** Speaks the judge's line: server voice first, the browser's own voice as a fallback. */
-export async function speak(text: string, lang: Lang, useServer: boolean): Promise<void> {
-  stopSpeaking();
-  if (!text.trim()) return;
-  const { signal } = (speech = new AbortController());
-  if (useServer) {
-    try {
-      const res = await fetch("/api/speak", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-        signal,
-      });
-      if (!res.ok) throw new Error();
-      const mp3 = await res.blob();
-      signal.throwIfAborted();
-      const url = URL.createObjectURL(mp3);
-      const audio = new Audio(url);
-      signal.addEventListener("abort", () => { audio.pause(); });
-      audio.onended = () => { URL.revokeObjectURL(url); };
-      await audio.play();
-      return;
-    } catch {
-      if (signal.aborted) return;
-      /* fall through to the browser voice */
-    }
-  }
-  speakInBrowser(text, lang);
-}
-
-/** The browser's own voice, for when the server's can't be had. */
-export function speakInBrowser(text: string, lang: Lang) {
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = SPEECH_LANG[lang];
-    u.rate = 1.05;
-    speechSynthesis.speak(u);
-  } catch {
-    /* no voice available; the verdict is still on screen */
-  }
-}
+/** The judge's voice for a line, as a `speak` source. */
+export const speechSource = (text: string) => ({
+  url: "/api/speak",
+  init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) },
+});

@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 
 	"github.com/jibanez74/PenguinKaraoke/internal/judge"
 )
@@ -18,18 +22,23 @@ var Pass = judge.Verdict{Heard: "la la la", Sang: true, WordFound: true, RealSon
 
 // Request is one call the fake received.
 type Request struct {
-	Path string
-	Auth string
-	Body map[string]any
+	Path  string
+	Query url.Values
+	Auth  string
+	Body  map[string]any
 }
 
-// Fake answers the Responses API (judging and rating) and text-to-speech.
+// Speech is the sound the fake makes: two 16-bit samples.
+var Speech = []byte{1, 0, 2, 0}
+
+// Fake answers the Responses API (judging and rating), and speaks over the Realtime API.
 type Fake struct {
 	mu       sync.Mutex
 	verdict  judge.Verdict
 	ratings  []judge.Rating
 	status   int
 	message  string
+	speech   []any
 	requests []Request
 }
 
@@ -66,6 +75,13 @@ func (f *Fake) Fail(status int, message string) {
 	f.status, f.message = status, message
 }
 
+// Speak makes later speech requests get exactly these events, after which the connection closes.
+func (f *Fake) Speak(events ...any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.speech = events
+}
+
 // Requests returns the calls received so far.
 func (f *Fake) Requests() []Request {
 	f.mu.Lock()
@@ -73,21 +89,28 @@ func (f *Fake) Requests() []Request {
 	return append([]Request(nil), f.requests...)
 }
 
+func (f *Fake) record(r *http.Request, body map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests = append(f.requests, Request{Path: r.URL.Path, Query: r.URL.Query(), Auth: r.Header.Get("Authorization"), Body: body})
+}
+
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	status, message, verdict, ratings, speech := f.status, f.message, f.verdict, f.ratings, f.speech
+	f.mu.Unlock()
+	if status == 0 && strings.HasSuffix(r.URL.Path, "/realtime") {
+		f.speak(w, r, speech)
+		return
+	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	f.mu.Lock()
-	f.requests = append(f.requests, Request{Path: r.URL.Path, Auth: r.Header.Get("Authorization"), Body: body})
-	status, message, verdict, ratings := f.status, f.message, f.verdict, f.ratings
-	f.mu.Unlock()
+	f.record(r, body)
 
 	switch {
 	case status != 0:
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": message}})
-	case strings.HasSuffix(r.URL.Path, "/audio/speech"):
-		w.Header().Set("Content-Type", "audio/mpeg")
-		_, _ = w.Write([]byte("ID3 fake mp3"))
 	case strings.HasSuffix(r.URL.Path, "/responses"):
 		if input, ok := body["input"].(string); ok {
 			if ratings == nil {
@@ -100,6 +123,59 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// speak answers one response.create, by saying its text unless told what to send.
+func (f *Fake) speak(w http.ResponseWriter, r *http.Request, events []any) {
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close(websocket.StatusNormalClosure, "") }()
+	var body map[string]any
+	if wsjson.Read(r.Context(), conn, &body) != nil {
+		return
+	}
+	f.record(r, body)
+	if events == nil {
+		events = []any{SpeechDelta(Speech[:2]), SpeechDelta(Speech[2:]), SpeechTranscript(SpeechText(body)), SpeechDone("completed")}
+	}
+	for _, ev := range events {
+		if wsjson.Write(r.Context(), conn, ev) != nil {
+			return
+		}
+	}
+}
+
+// SpeechDelta is the event that carries a piece of sound.
+func SpeechDelta(pcm []byte) any {
+	return map[string]any{"type": "response.output_audio.delta", "delta": pcm} // []byte becomes base64
+}
+
+// SpeechTranscript is the event that tells what was said.
+func SpeechTranscript(said string) any {
+	return map[string]any{"type": "response.output_audio_transcript.done", "transcript": said}
+}
+
+// SpeechText is the line a response.create asks for.
+func SpeechText(body map[string]any) string {
+	var req struct {
+		Response struct {
+			Input []struct {
+				Content []struct{ Text string }
+			}
+		}
+	}
+	raw, _ := json.Marshal(body)
+	if json.Unmarshal(raw, &req) != nil || len(req.Response.Input) != 1 || len(req.Response.Input[0].Content) != 1 {
+		return ""
+	}
+	return req.Response.Input[0].Content[0].Text
+}
+
+// SpeechDone is the event that ends an answer.
+func SpeechDone(status string) any {
+	return map[string]any{"type": "response.done", "response": map[string]any{"status": status, "status_details": map[string]any{"reason": "max_output_tokens"}}}
 }
 
 // rateAll rates every word in a "Words: [...]" rating request.

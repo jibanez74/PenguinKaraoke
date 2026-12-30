@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -26,8 +25,8 @@ func newServer() *server {
 	s := &server{
 		judge: judge.Config{APIKey: key, BaseURL: base, Model: env("JUDGE_MODEL", "gpt-6.3-astra"), Effort: env("JUDGE_EFFORT", "low")},
 		tts: judge.SpeakConfig{
-			Config: judge.Config{APIKey: key, BaseURL: base, Model: env("TTS_MODEL", "gpt-4o-mini-tts")},
-			Voice:  env("TTS_VOICE", "coral"),
+			Config: judge.Config{APIKey: key, BaseURL: base, Model: env("TTS_MODEL", "gpt-realtime-2.1-mini")},
+			Voice:  env("TTS_VOICE", "marin"),
 		},
 	}
 	if env("TTS", "on") == "off" {
@@ -63,10 +62,5 @@ func (a judgeAdapter) Judge(ctx context.Context, r judge.Request) (*judge.Verdic
 }
 
 func (a judgeAdapter) Speak(ctx context.Context, text string) ([]byte, error) {
-	audio, err := judge.Speak(ctx, a.s.tts, text)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = audio.Close() }()
-	return io.ReadAll(io.LimitReader(audio, 5<<20))
+	return judge.Speak(ctx, a.s.tts, text)
 }

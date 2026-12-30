@@ -44,7 +44,7 @@ func (f *fakeJudge) Speak(context.Context, string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.speaks++
-	return []byte("mp3"), f.speakErr
+	return []byte("sound"), f.speakErr
 }
 
 var (

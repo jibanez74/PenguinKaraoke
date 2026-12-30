@@ -20,6 +20,10 @@ type Config struct {
 	HTTP    *http.Client
 }
 
+func (c Config) url(path string) string { return strings.TrimRight(c.BaseURL, "/") + path }
+
+func (c Config) authorization() string { return "Bearer " + c.APIKey }
+
 func respond(ctx context.Context, cfg Config, body map[string]any, dst any) error {
 	raw, err := post(ctx, cfg, "/responses", body)
 	if err != nil {
@@ -74,11 +78,11 @@ func post(ctx context.Context, cfg Config, path string, body any) (io.ReadCloser
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfg.BaseURL, "/")+path, bytes.NewReader(buf))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.url(path), bytes.NewReader(buf))
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
+	req.Header.Set("Authorization", cfg.authorization())
 	req.Header.Set("Content-Type", "application/json")
 	hc := cfg.HTTP
 	if hc == nil {
@@ -89,17 +93,22 @@ func post(ctx context.Context, cfg Config, path string, body any) (io.ReadCloser
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		defer func() { _ = resp.Body.Close() }()
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		var e struct {
-			Error struct {
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if json.Unmarshal(msg, &e) == nil && e.Error.Message != "" {
-			return nil, fmt.Errorf("OpenAI %d: %s", resp.StatusCode, e.Error.Message)
-		}
-		return nil, fmt.Errorf("OpenAI %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+		return nil, apiError(resp)
 	}
 	return resp.Body, nil
+}
+
+// apiError reads and closes a refused request's answer.
+func apiError(resp *http.Response) error {
+	defer func() { _ = resp.Body.Close() }()
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(msg, &e) == nil && e.Error.Message != "" {
+		return fmt.Errorf("OpenAI %d: %s", resp.StatusCode, e.Error.Message)
+	}
+	return fmt.Errorf("OpenAI %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
 }

@@ -24,6 +24,7 @@ import { errorText, ptsLabel, secsLabel } from "./format";
 import { Recorder } from "./recorder";
 import { usePersistentState } from "./store";
 import * as sfx from "./sound";
+import { speak, stopSpeaking, verdictPause } from "./speech";
 import { LANG_TAG, refreshWords, type Points, type WordLang } from "./words";
 import styles from "./App.module.css";
 import { linkTo } from "./router";
@@ -156,13 +157,11 @@ export default function App() {
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const drawIdRef = useRef(0); // bumps on new game so a shuffle in progress stops
   const stopRollRef = useRef<(() => void) | null>(null);
-  const speakTimerRef = useRef(0);
 
   function quiet() {
     stopRollRef.current?.();
     stopRollRef.current = null;
-    clearTimeout(speakTimerRef.current);
-    api.stopSpeaking();
+    stopSpeaking();
   }
   useEffect(
     () => () => {
@@ -250,6 +249,20 @@ export default function App() {
     busyRef.current = false;
   }
 
+  function judgeSays(v: Verdict) {
+    return <>The judge says: <span lang={LANG_TAG[settings.judgeLang]}>{v.say}</span></>;
+  }
+
+  function sayVerdict(v: Verdict, wait = 0) {
+    void speak({
+      text: v.say,
+      lang: settings.judgeLang,
+      source: server.tts ? api.speechSource(v.say) : undefined,
+      wait,
+      onUnheard: () => { announce(judgeSays(v)); },
+    });
+  }
+
   async function finish(reason: "time" | "done") {
     if (phaseRef.current !== "run" && phaseRef.current !== "pause") return;
     const t = { ...turn, timeUp: reason === "time" };
@@ -304,20 +317,13 @@ export default function App() {
     goTo("verdict");
     if (v.pass) sfx.pass(t.pts);
     else sfx.fail();
-    announce(
-      <>
-        {v.pass ? `${ptsLabel(t.pts)} for ${singer}!` : "No points this time."} The judge says:{" "}
-        <span lang={LANG_TAG[settings.judgeLang]}>{v.say}</span>
-      </>,
-    );
-    // The judge speaks once the fanfare or sad trombone has had its moment.
+    const result = v.pass ? `${ptsLabel(t.pts)} for ${singer}!` : "No points this time.";
     if (settings.voice) {
-      const wait = settings.sound ? (v.pass ? 900 : 1700) : 0;
-      speakTimerRef.current = window.setTimeout(() => {
-        void api.speak(v.say, settings.judgeLang, server.tts);
-      }, wait);
-    }
+      announce(result); // the rest would be read out over the judge's voice
+      sayVerdict(v, verdictPause(v.pass));
+    } else announce(<>{result} {judgeSays(v)}</>);
   }
+
   const onTimeUp = useEffectEvent(() => {
     void finish("time");
   });
@@ -610,7 +616,7 @@ export default function App() {
               onCancelJudging={cancelJudging}
               onNext={() => { settle(game); }}
               onOverrule={overrule}
-              onReplay={() => verdict && void api.speak(verdict.say, settings.judgeLang, server.tts)}
+              onReplay={() => { if (verdict) sayVerdict(verdict); }}
             />
           )}
         </div>

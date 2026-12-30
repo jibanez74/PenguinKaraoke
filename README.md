@@ -302,7 +302,8 @@ Settings come from `.env` or the environment, and real environment variables win
 | `JUDGE_MODEL` | `gpt-6.3-astra` | The model that listens to the clip. It must accept audio input. |
 | `JUDGE_EFFORT` | `low` | Reasoning effort. `low` keeps verdicts quick. |
 | `TTS` | `on` | `off` uses the browser's built-in voice instead. |
-| `TTS_MODEL` / `TTS_VOICE` | `gpt-4o-mini-tts` / `coral` | The judge's speaking voice. |
+| `TTS_MODEL` | `gpt-realtime-2.1-mini` | The model that speaks the verdict. It must work with OpenAI's Realtime API. |
+| `TTS_VOICE` | `marin` | The judge's voice. OpenAI recommends `marin` and `cedar`; `alloy`, `ash`, `ballad`, `coral`, `echo`, `sage`, `shimmer` and `verse` also work. |
 | `TS_AUTHKEY` | (none) | **Docker Compose only.** The Tailscale auth key for the first start. |
 | `TS_HOSTNAME` | `penguin-karaoke` | **Docker Compose only.** The machine name, and so the address: `https://<this>.<tailnet>.ts.net`. Set it before the first start. |
 | `ADDR` | `127.0.0.1:8080` | Where the server listens. Keep it on loopback behind Tailscale Serve. Compose sets it for you. |
@@ -432,7 +433,7 @@ There are three layers. Each checks something the others can't, so nothing is te
 
 Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI API (verdicts, word ratings, speech and errors) used by the judge, server and browser tests. `internal/testutil` builds the recording uploads and a new database for each test.
 
-**Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router and which page each address shows, the shared sign-in check, the leaderboard ranking, the screen-reader announcer, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup, a fetch mock, a fake live-update stream and shared room data.
+**Front-end unit tests** (`make test-web`, Vitest with happy-dom and Testing Library) cover the logic that's easy to get subtly wrong: dealing cards, word weights (checked against the Go server's own numbers), saved state, the router and which page each address shows, the shared sign-in check, the leaderboard ranking, the screen-reader announcer, the judge's voice and its fallbacks, both API clients, the live-update hook, and the components with tricky accessibility (the word card, deck picker and error panels). `web/src/test/` has the shared setup, a fetch mock, a fake audio player, a fake live-update stream and shared room data.
 
 **Browser tests** (`make e2e`, Playwright) play real games in Chrome against the real Go server, with the fake OpenAI behind it, and run axe-core (WCAG 2.2 AA) on every screen. The tests start everything themselves.
 
@@ -457,7 +458,8 @@ One binary serves the app, the judge API and the multiplayer rooms. The built Re
 - **Rooms** (`internal/rooms`) are an in-memory hub guarded by one mutex. The server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room.
 - **The database** (`internal/store`) is SQLite through [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite), which is pure Go, so the server is still one file with nothing to install. `schema.sql` describes every table. A finished game is saved in one transaction, in the background, and tried again until it works if the file is locked. Rooms in progress stay in memory.
 - **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect after a dropped connection or a server restart, and act with small JSON requests.
-- **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. Text-to-speech goes through the server, so the API key never reaches the browser.
+- **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. The verdict is spoken over the Realtime API's WebSocket ([`coder/websocket`](https://github.com/coder/websocket)) and sent to players as a WAV file, so the API key never reaches the browser. The voice can change a word now and then; the server logs it when it does.
+- **The judge's voice in the browser** (`web/src/speech.ts`), for both ways to play: the line downloads during the fanfare, and the browser's own voice steps in if the server's can't be had. Meanwhile screen readers announce only the result, so they don't talk over the judge. If no voice can speak, they announce the whole line.
 - **Shared helpers:** `internal/httpx` holds the JSON answers and errors and reads request bodies and recordings for every handler. `internal/strutil` shortens text without splitting accented letters.
 - **Also:** gzip for text responses, standard security headers, refusal of changes sent from other websites, recovery from crashes in handlers, `robots.txt` and `sitemap.xml`, the visitor's address filled into the page on each request, and a `healthcheck` command for Docker.
 
@@ -579,6 +581,7 @@ web/src/words.ts      Deck types, language names, point weights
 web/src/rules.ts      The rules to choose from (time, target), for both ways to play
 web/src/format.ts     Counts ("3 points") and error messages as text
 web/src/sound.ts      Sound effects, made with the Web Audio API
+web/src/speech.ts     The judge's voice, and the browser's when it can't be had
 web/src/recorder.ts   Microphone recording
 web/src/store.ts      Saved state (useSyncExternalStore)
 web/src/pwa.ts        Install button, update banner and online state; registers the service worker
