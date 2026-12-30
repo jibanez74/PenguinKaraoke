@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BOARDS, passRate, ranked, RECENT_GAMES, result, type Standing } from "./leaderboard-data";
+import { json, mockFetch } from "../test/fetch";
+import { fetchLeaderboard, highlightCards, passRate, ranked, result, type Standing } from "./leaderboard-data";
 
-const player = (name: string, wins: number, points: number, sung = 10, passed = 5): Standing => ({ login: name, name, games: 10, wins, points, sung, passed, bestStreak: 1 });
+const player = (name: string, wins: number, points: number, sung = 10, passed = 5): Standing => ({ id: 1, name, games: 10, wins, points, sung, passed, bestStreak: 1 });
+const none = { month: { standings: [], highlights: {} }, all: { standings: [], highlights: {} }, recent: [] };
 
 describe("leaderboard", () => {
   it("ranks by wins, then points", () => {
@@ -14,19 +16,38 @@ describe("leaderboard", () => {
     expect(passRate(player("a", 0, 0, 0, 0))).toBe("–");
   });
 
-  it("describes wins and ties", () => {
-    expect(result({ id: "1", room: "r", date: "2026-12-01", winner: "Ana", scores: [{ name: "Ana", points: 15 }, { name: "Leo", points: 9 }] })).toBe("Ana won. Ana 15, Leo 9");
-    expect(result({ id: "2", room: "r", date: "2026-12-01", winner: null, scores: [{ name: "Ana", points: 4 }, { name: "Leo", points: 4 }] })).toBe("A tie. Ana 4, Leo 4");
+  it.each([
+    ["Ana", 15, 9, "Ana won. Ana 15, Leo 9"],
+    [null, 4, 4, "A tie. Ana 4, Leo 4"],
+    [null, 0, 0, "Nobody scored. Ana 0, Leo 0"],
+  ])("describes a game won by %s, %i to %i", (winner, ana, leo, text) => {
+    expect(result({ id: 1, room: "r", ended: 0, winner, scores: [{ name: "Ana", points: ana }, { name: "Leo", points: leo }] })).toBe(text);
   });
 
-  it("has sample data that adds up", () => {
-    for (const board of Object.values(BOARDS)) {
-      expect(board.standings.length).toBeGreaterThanOrEqual(3);
-      for (const s of board.standings) {
-        expect(s.wins).toBeLessThanOrEqual(s.games);
-        expect(s.passed).toBeLessThanOrEqual(s.sung);
-      }
-    }
-    for (const g of RECENT_GAMES) expect(g.winner ?? g.scores[0]?.name).toBe(g.scores[0]?.name);
+  it("writes a card for each highlight there is, in its own language", () => {
+    expect(highlightCards({})).toEqual([]);
+    const cards = highlightCards({
+      song: { song: "Sozinho", artist: "", lang: "pt", times: 1 },
+      word: { word: "geladeira", lang: "pt", points: 3, player: "Raissa" },
+      streak: { turns: 4, player: "José", ended: new Date(2026, 11, 19).getTime() },
+      deck: { lang: "es", percent: 41 },
+    });
+    expect(cards.map((c) => [c.value, c.detail, c.lang])).toEqual([
+      ["Sozinho", "Sung 1 time", "pt-BR"],
+      ["geladeira", "3 points for Raissa", "pt-BR"],
+      ["4 in a row", "José, Dec 19", undefined],
+      ["Español", "41% of all turns", "es"],
+    ]);
+  });
+
+  it("asks for the month as it is where the player is", async () => {
+    const calls = mockFetch(() => json(none));
+    await fetchLeaderboard(new Date(2026, 11, 29, 20));
+    expect(calls[0]?.url).toBe(`/api/leaderboard?since=${String(new Date(2026, 11, 1).getTime())}`);
+  });
+
+  it("refuses an answer it can't read", async () => {
+    mockFetch(() => json({ month: {} }));
+    await expect(fetchLeaderboard()).rejects.toThrow("unreadable");
   });
 });

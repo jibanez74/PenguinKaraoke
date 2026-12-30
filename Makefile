@@ -1,4 +1,4 @@
-.PHONY: build web server run dev-server dev-web test test-go test-web coverage e2e lint lint-go docker-up docker-down docker-logs
+.PHONY: build web server run dev-server dev-web test test-go test-web coverage e2e lint lint-go db-export-words db-reset docker-up docker-down docker-logs
 
 build: web server
 
@@ -39,6 +39,18 @@ lint:
 
 lint-go:
 	golangci-lint run ./...
+
+# Without Go installed, the database commands run in the image that `make docker-up` built.
+SERVER = $(if $(shell command -v go),go run ./cmd/server,docker run --rm --user $(shell id -u):$(shell id -g) -v "$(CURDIR)/data:/data" penguin-karaoke)
+
+# Saves the words in the database, with your edits, as the ones a new database starts with.
+db-export-words:
+	$(SERVER) export-words > web/src/data/decks.json.new || { rm -f web/src/data/decks.json.new; exit 1; }
+	mv web/src/data/decks.json.new web/src/data/decks.json
+
+# After changing schema.sql. Stop the game first. Keeps the words; stats start again.
+db-reset:
+	$(SERVER) reset-db
 
 docker-up:
 	docker compose up -d --build

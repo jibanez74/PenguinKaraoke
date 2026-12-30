@@ -5,6 +5,7 @@
 .git
 .claude
 bin/
+data/
 **/node_modules
 web/dist/*
 !web/dist/.keep

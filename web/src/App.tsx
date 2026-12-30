@@ -21,7 +21,7 @@ import {
 import { Recorder } from "./recorder";
 import { usePersistentState } from "./store";
 import * as sfx from "./sound";
-import { LANG_TAG, type Points, type WordLang } from "./words";
+import { LANG_TAG, refreshWords, type Points, type WordLang } from "./words";
 import styles from "./App.module.css";
 import { linkTo } from "./router";
 import { SITE_TITLE } from "./site";
@@ -58,6 +58,8 @@ function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Ver
   return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
 }
 
+const NO_WORDS = "There are no words to draw. Add some of your own in Game setup.";
+
 const nonEmpty = (s: string | undefined) => (s === "" ? undefined : s);
 const ptsLabel = (n: number) => (n === 1 ? "1 point" : `${n} points`);
 const secsLabel = (s: number) => (s === 1 ? "1 second" : `${s} seconds`);
@@ -72,6 +74,7 @@ export default function App() {
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [overruled, setOverruled] = useState(false);
   const [winner, setWinner] = useState<Player | null>(null);
+  const [noWords, setNoWords] = useState(false); // the last draw found nothing
   const [server, setServer] = useState<api.Health>({ judge: false, tts: false, model: "" });
 
   const [recorder] = useState(() => new Recorder());
@@ -109,6 +112,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     void api.health().then(setServer);
+    void refreshWords();
     return () => {
       recorder.release();
     };
@@ -188,6 +192,12 @@ export default function App() {
     sfx.unlockAudio();
     quiet();
     const d = drawWord(settings, game.used, "", langsFor(settings, game.turn));
+    setNoWords(!d);
+    if (!d) {
+      busyRef.current = false;
+      announce(NO_WORDS);
+      return;
+    }
     setGame((g) => ({ ...g, used: d.used }));
     setVerdict(null);
     setOverruled(false);
@@ -358,8 +368,12 @@ export default function App() {
 
   async function skip() {
     if ((phase !== "run" && phase !== "pause") || turn.skipped || busyRef.current) return;
-    busyRef.current = true;
     const d = drawWord(settings, game.used, turn.word, langsFor(settings, game.turn));
+    if (!d) {
+      announce("There's no other word to change to.");
+      return;
+    }
+    busyRef.current = true;
     setGame((g) => ({ ...g, used: d.used }));
     sfx.skip(d.pts);
     let recording = turn.recording;
@@ -436,7 +450,7 @@ export default function App() {
     abortRef.current?.abort();
     recorder.discard();
     quiet();
-    setGame(EMPTY_GAME);
+    setGame((g) => ({ ...EMPTY_GAME, used: g.used })); // so words don't repeat from one game to the next
     setTurn(NO_TURN);
     setVerdict(null);
     setWinner(null);
@@ -475,7 +489,7 @@ export default function App() {
       : "";
 
   const status = {
-    idle: `${singer}, you're up. Draw a card.`,
+    idle: noWords && !customList.length ? NO_WORDS : `${singer}, you're up. Draw a card.`,
     shuffle: "Picking a card…",
     run: turn.recording ? `${singer}, sing for ${ptsLabel(turn.pts)}! The judge is listening.` : `${singer}, sing a song with this word for ${ptsLabel(turn.pts)}.`,
     pause: "Paused",

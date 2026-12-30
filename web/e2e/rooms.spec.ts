@@ -26,6 +26,16 @@ test("error pages: not found, room gone, signed out, unknown API", async ({ brow
   expect(api.headers()["content-type"]).toContain("json");
 });
 
+test("the leaderboard says so before anyone has finished a game", async ({ browser }) => {
+  const { page } = await player(browser, "jose@tail.net", "José");
+  // Not the real answer: when CI retries this file, the database already has a game.
+  const board = { standings: [], highlights: {} };
+  await page.route("**/api/leaderboard?*", (r) => r.fulfill({ json: { month: board, all: board, recent: [] } }));
+  await page.goto("/leaderboard");
+  await expect(page.getByRole("heading", { name: "No finished games yet" })).toBeVisible();
+  await audit(page, "leaderboard, no games");
+});
+
 test("a room from dashboard to verdicts, with a dropped player", async ({ browser }) => {
   test.setTimeout(150_000);
   const jose = (await player(browser, "jose@tail.net", "José")).page;
@@ -111,5 +121,18 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
     await jose.getByRole("button", { name: "End it for everyone" }).click();
     await expect(jose.getByRole("button", { name: "Play again" })).toBeVisible();
     await expect(raissa.getByRole("button", { name: "Leave room" })).toBeVisible();
+  });
+
+  await test.step("the finished game is on the leaderboard, for signed-in players only", async () => {
+    await raissa.goto("/leaderboard");
+    await expect(raissa.getByRole("row")).toHaveCount(4); // the heading and three players
+    await expect(raissa.getByRole("row", { name: /Raissa/ })).toContainText("100%");
+    await expect(raissa.getByRole("listitem").filter({ hasText: "Friday karaoke" }).first()).toContainText("Ana 0");
+    await expect(raissa.getByText(/Someone\. Sung \d+ times/)).toBeVisible();
+    await audit(raissa, "leaderboard after a real game");
+    const stranger = await browser.newPage();
+    await stranger.goto("/leaderboard");
+    await expect(stranger.getByRole("heading", { name: "Sign in with Tailscale" })).toBeVisible();
+    await audit(stranger, "leaderboard, signed out");
   });
 });

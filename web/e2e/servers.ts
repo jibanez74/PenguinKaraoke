@@ -14,6 +14,10 @@ go("build", "-o", bin + "fakeopenai", "./internal/openaitest/fakeopenai");
 rmSync(INSTALLABLE_DIST, { recursive: true, force: true });
 cpSync(new URL("../dist/", import.meta.url).pathname, INSTALLABLE_DIST, { recursive: true });
 
+// A new database for every run. Its folder is made by the server.
+const data = bin + "data/";
+rmSync(data, { recursive: true, force: true });
+
 const children: ChildProcess[] = [];
 const run = (name: string, args: string[], env: Record<string, string> = {}) => {
   children.push(spawn(bin + name, args, { cwd: root, stdio: "inherit", env: { ...process.env, ...env } }));
@@ -21,8 +25,8 @@ const run = (name: string, args: string[], env: Record<string, string> = {}) => 
 const addr = (url: string) => url.replace("http://", "");
 
 run("fakeopenai", ["-addr", FAKE_OPENAI]);
-run("server", [], { ADDR: addr(ROOMS), DEV_USER_HEADER: "on", OPENAI_API_KEY: "test", OPENAI_BASE_URL: `http://${FAKE_OPENAI}` });
-run("server", [], { ADDR: addr(INSTALLABLE), DEV_USER: "jose@tail.net|José", STATIC_DIR: INSTALLABLE_DIST });
+run("server", [], { ADDR: addr(ROOMS), DEV_USER_HEADER: "on", OPENAI_API_KEY: "test", OPENAI_BASE_URL: `http://${FAKE_OPENAI}`, DB_PATH: data + "rooms.db" });
+run("server", [], { ADDR: addr(INSTALLABLE), DEV_USER: "jose@tail.net|José", STATIC_DIR: INSTALLABLE_DIST, DB_PATH: data + "installable.db" });
 
 const stop = () => {
   children.forEach((c) => c.kill());
