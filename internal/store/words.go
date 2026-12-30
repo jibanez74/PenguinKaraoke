@@ -1,16 +1,11 @@
 package store
 
 import (
-	"bytes"
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"math/rand/v2"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -21,9 +16,6 @@ type Card struct {
 	Lang   string
 	Points int
 }
-
-// Decks are words by language, then points ("1", "2", "3"): the format of web/src/data/decks.json.
-type Decks map[string]map[string][]string
 
 // ErrNoWords means the decks asked for have nothing to deal.
 var ErrNoWords = errors.New("there are no words in the decks you picked")
@@ -42,107 +34,6 @@ const wordsPerPlayer = 5
 type group struct {
 	lang   string
 	points int
-}
-
-func addDecks(tx *sql.Tx, decksJSON []byte) error {
-	var decks Decks
-	if err := json.Unmarshal(decksJSON, &decks); err != nil {
-		return fmt.Errorf("decks: %w", err)
-	}
-	for _, lang := range []string{"en", "es", "pt"} {
-		for _, points := range levels {
-			for _, w := range decks[lang][strconv.Itoa(points)] {
-				if _, err := tx.Exec("INSERT INTO words (word, lang, points) VALUES (?, ?, ?)", w, lang, points); err != nil {
-					return fmt.Errorf("decks: %q in %s: %w", w, lang, err)
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func readDecks(db *sql.DB) (Decks, error) {
-	decks := Decks{}
-	for _, lang := range []string{"en", "es", "pt"} {
-		decks[lang] = map[string][]string{"1": {}, "2": {}, "3": {}}
-	}
-	err := each(db, func(scan func(...any) error) error {
-		var word, lang, points string
-		if err := scan(&word, &lang, &points); err != nil {
-			return err
-		}
-		if decks[lang] == nil {
-			decks[lang] = map[string][]string{}
-		}
-		decks[lang][points] = append(decks[lang][points], word)
-		return nil
-	}, "SELECT word, lang, points FROM words ORDER BY id")
-	return decks, err
-}
-
-func (d Decks) encode() ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", " ")
-	err := enc.Encode(d)
-	return b.Bytes(), err
-}
-
-// NotIn lists the words of one set of decks that another doesn't have, like "sun (en)".
-func NotIn(all, some []byte) ([]string, error) {
-	var a, b Decks
-	if err := errors.Join(json.Unmarshal(all, &a), json.Unmarshal(some, &b)); err != nil {
-		return nil, fmt.Errorf("decks: %w", err)
-	}
-	key := func(lang, word string) string { return lang + ":" + strings.ToLower(word) }
-	have := map[string]bool{}
-	for lang, deck := range b {
-		for _, words := range deck {
-			for _, w := range words {
-				have[key(lang, w)] = true
-			}
-		}
-	}
-	var missing []string
-	for lang, deck := range a {
-		for _, words := range deck {
-			for _, w := range words {
-				if !have[key(lang, w)] {
-					missing = append(missing, w+" ("+lang+")")
-				}
-			}
-		}
-	}
-	slices.Sort(missing)
-	return missing, nil
-}
-
-// Decks returns every word.
-func (s *Store) Decks() (Decks, error) { return readDecks(s.db) }
-
-// querier is a database or a transaction.
-type querier interface {
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-}
-
-// each runs a query and calls fn for every row.
-func each(db querier, fn func(scan func(...any) error) error, query string, args ...any) error {
-	rows, err := db.Query(query, args...)
-	if err != nil {
-		return fmt.Errorf("database: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		if err := fn(rows.Scan); err != nil {
-			return fmt.Errorf("database: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("database: %w", err)
-	}
-	return nil
 }
 
 type groupSize struct{ total, unused int }

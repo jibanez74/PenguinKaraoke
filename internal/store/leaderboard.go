@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 )
@@ -202,18 +201,6 @@ func highlights(db querier, h *Highlights, since int64) error {
 		h.Deck = &deck
 	}
 	return nil
-}
-
-// one reads a single row, and reports whether there was one.
-func one(db querier, query string, since int64, dest ...any) (bool, error) {
-	err := db.QueryRow(query, since).Scan(dest...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("database: %w", err)
-	}
-	return true, nil
 }
 
 func recent(db querier) ([]RecentGame, error) {

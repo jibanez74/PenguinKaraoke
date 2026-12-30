@@ -547,9 +547,11 @@ On a private Tailscale network, search engines can't reach the site. These tags 
 ## Project layout
 
 ```
-cmd/server/           Go HTTP server: routes, static files, health check (+ tests)
+cmd/server/           Go HTTP server (+ tests): main.go starts and stops it, server.go has the routes; also the API,
+                      front end, middleware, settings and commands, one file each
 internal/auth/        Tailscale identity (+ tests)
-internal/rooms/       Multiplayer rooms: hub, turns, HTTP + live events (+ tests)
+internal/rooms/       Multiplayer rooms (+ tests): hub.go has the rooms, game.go and turn.go the play, save.go the
+                      finished games, events.go the live streams, http.go the API
 internal/store/       The SQLite database: words, players, finished games, leaderboard (+ tests); schema.sql has the tables
 internal/judge/       GPT-6.3 Astra judge, word rating and TTS client (+ tests)
 internal/errorpage/   The server's own error pages (500, 503, 404) and crash recovery (+ tests)
