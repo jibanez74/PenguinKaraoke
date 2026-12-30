@@ -141,6 +141,26 @@ func TestHostDecidesWithoutJudge(t *testing.T) {
 	}
 }
 
+func TestHostDecidesWhenTheSingerHasNoRecording(t *testing.T) {
+	j := &fakeJudge{available: true, pass: true}
+	h, id := lobby(t, j, DefaultSettings())
+	_ = h.Start(id, jose)
+	waitFor(t, h, id, "singing", stage(StageSinging))
+	if err := h.Done(id, jose, 1); err != nil {
+		t.Fatal(err)
+	}
+	v, _ := h.Room(id)
+	if v.Turn.Stage != StageDeciding || v.Turn.Note == "" {
+		t.Fatalf("the host decides, and the note says why: %+v", v.Turn)
+	}
+	if err := h.Submit(id, jose, 1, []byte("x"), "audio/webm"); !errors.Is(err, ErrNotNow) {
+		t.Fatalf("too late for a recording, got %v", err)
+	}
+	if err := h.Decide(id, jose, 1, true); err != nil || j.calls != 0 {
+		t.Fatalf("decide: %v, judge calls: %d", err, j.calls)
+	}
+}
+
 func TestJudgeErrorFallsBackToHost(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{available: true, err: errors.New("rate limited")}, DefaultSettings())
 	_, stop, _ := h.Watch(id, jose)

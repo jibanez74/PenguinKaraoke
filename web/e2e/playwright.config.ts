@@ -26,7 +26,7 @@ export default defineConfig({
     { name: "one-device", testMatch: "one-device.spec.ts", use: { baseURL: ROOMS } },
     // Injected sign-in headers crash headless Chrome's tab when a service worker is
     // running, so rooms run without one; the installable project tests the worker.
-    { name: "rooms", testMatch: /(rooms|pages)\.spec\.ts/, use: { baseURL: ROOMS, serviceWorkers: "block" } },
+    { name: "rooms", testMatch: /(rooms|pages|recovery)\.spec\.ts/, use: { baseURL: ROOMS, serviceWorkers: "block" } },
     { name: "installable", testMatch: "installable.spec.ts", use: { baseURL: INSTALLABLE } },
   ],
   webServer: {

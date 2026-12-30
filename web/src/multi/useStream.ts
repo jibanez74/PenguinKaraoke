@@ -1,29 +1,59 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
-export type StreamStatus = "connecting" | "open" | "reconnecting" | "closed";
+export type StreamStatus = "connecting" | "open" | "reconnecting" | "gone";
 
-// EventSource reconnects by itself after network blips (a sleeping phone, Wi-Fi drops).
-export function useStream<T>(url: string | null, parse: (data: unknown) => T | null): { data: T | null; status: StreamStatus } {
+const FIRST_PAUSE_MS = 1000;
+const LONGEST_PAUSE_MS = 15_000;
+
+/**
+ * Follows a live stream. EventSource reconnects by itself after network blips (a sleeping phone, Wi-Fi drops), but
+ * gives up when the server answers with an error, such as while it restarts. Then this opens a new one, after
+ * asking `isGone` whether there's still something to follow.
+ */
+export function useStream<T>(url: string | null, parse: (data: unknown) => T | null, isGone: () => Promise<boolean> = () => Promise.resolve(false)): { data: T | null; status: StreamStatus } {
   const [state, setState] = useState<{ url: string | null; data: T | null; status: StreamStatus }>({ url, data: null, status: "connecting" });
+  const checkGone = useEffectEvent(isGone);
 
   useEffect(() => {
     if (!url) return;
-    const source = new EventSource(url);
-    source.onopen = () => {
-      setState((s) => ({ ...s, url, status: "open" }));
-    };
-    source.onmessage = (e: MessageEvent<string>) => {
-      try {
-        const parsed = parse(JSON.parse(e.data) as unknown);
-        setState({ url, data: parsed, status: "open" });
-      } catch {
-        /* ignore a malformed message */
+    let source: EventSource;
+    let pause = FIRST_PAUSE_MS;
+    let timer = 0;
+    let stopped = false;
+
+    const retry = async () => {
+      const gone = await checkGone();
+      if (stopped) return;
+      if (gone) {
+        setState({ url, data: null, status: "gone" });
+        return;
       }
+      timer = window.setTimeout(open, pause);
+      pause = Math.min(2 * pause, LONGEST_PAUSE_MS);
     };
-    source.onerror = () => {
-      setState((s) => ({ ...s, url, status: source.readyState === EventSource.CLOSED ? "closed" : "reconnecting" }));
+    const open = () => {
+      source = new EventSource(url);
+      source.onopen = () => {
+        pause = FIRST_PAUSE_MS;
+        setState((s) => ({ ...s, url, status: "open" }));
+      };
+      source.onmessage = (e: MessageEvent<string>) => {
+        try {
+          const parsed = parse(JSON.parse(e.data) as unknown);
+          setState({ url, data: parsed, status: "open" });
+        } catch {
+          /* ignore a malformed message */
+        }
+      };
+      source.onerror = () => {
+        setState((s) => ({ ...s, url, status: "reconnecting" }));
+        if (source.readyState === EventSource.CLOSED) void retry();
+      };
     };
+    open();
     return () => {
+      stopped = true;
+      clearTimeout(timer);
       source.close();
     };
   }, [url, parse]);

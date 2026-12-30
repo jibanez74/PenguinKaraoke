@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it } from "vitest";
-import { source, stubEventSource } from "../test/eventsource";
+import { refuse, source, stubEventSource } from "../test/eventsource";
 import { json, mockFetch } from "../test/fetch";
 import { onIphone, stubMic } from "../test/mic";
 import { ana, jose, raissa, roomView } from "../test/rooms";
@@ -16,6 +16,19 @@ const send = (data: unknown) => {
     source().onmessage?.({ data: JSON.stringify(data) });
   });
 };
+
+it.each([
+  ["says a room is gone once the server no longer has it", 404, "This room is gone"],
+  ["keeps the room on screen while the server is down", 502, "Connection lost. Reconnecting…"],
+])("%s", async (_, status, text) => {
+  mockFetch(({ url }) => (url === "/api/me" ? json(raissa) : json({}, status)));
+  render(<RoomPage id="abcd23" />);
+  await screen.findByText("Opening the room…");
+  send(roomView());
+  act(refuse);
+  expect(await screen.findByText(text)).toBeDefined();
+  expect(screen.queryByRole("heading", { name: "Friday" }) !== null).toBe(status === 502);
+});
 
 it.each([
   ["you're no longer in the room", roomView({}, [jose, ana])],

@@ -155,7 +155,8 @@ func (h *Hub) NewWord(id string, u auth.User, n int) error {
 	return nil
 }
 
-// Done ends the turn early when there's no AI judge; the host then decides.
+// Done ends the turn early without a recording, because there's no AI judge or the singer's mic
+// doesn't work; the host then decides.
 func (h *Hub) Done(id string, u auth.User, n int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -163,8 +164,11 @@ func (h *Hub) Done(id string, u auth.User, n int) error {
 	if err != nil {
 		return err
 	}
-	if r.turn.Stage != StageSinging || h.judge.Available() {
+	if r.turn.Stage != StageSinging {
 		return ErrNotNow
+	}
+	if h.judge.Available() {
+		r.turn.Note = "There's no recording for the judge. The host decides this one."
 	}
 	h.stage(r, StageDeciding, h.DecideFor)
 	h.changed(r)

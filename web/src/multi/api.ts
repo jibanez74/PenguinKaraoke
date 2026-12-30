@@ -83,6 +83,9 @@ export class ApiError extends Error {
   }
 }
 
+/** No answer at all, or an error from the server or from Tailscale, which answers for it while it restarts: worth another try. */
+export const isServerDown = (e: unknown) => !(e instanceof ApiError) || e.status >= 500;
+
 async function call(method: string, path: string, body?: unknown): Promise<Response> {
   const init: RequestInit = { method };
   if (body instanceof FormData) init.body = body;
@@ -95,7 +98,7 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
   return res;
 }
 
-/** Who's signed in: null when not signed in, "unreachable" when the server didn't answer at all. */
+/** Who's signed in: null when not signed in, "unreachable" when the server is down. */
 export async function me(): Promise<User | null | "unreachable"> {
   try {
     const res = await call("GET", "/api/me");
@@ -105,7 +108,7 @@ export async function me(): Promise<User | null | "unreachable"> {
     }
     return null;
   } catch (e) {
-    return e instanceof ApiError ? null : "unreachable";
+    return isServerDown(e) ? "unreachable" : null;
   }
 }
 
@@ -119,6 +122,12 @@ export async function createRoom(name: string): Promise<string> {
 const room = (id: string) => `/api/rooms/${encodeURIComponent(id)}`;
 const turn = (id: string, n: number) => `${room(id)}/turns/${String(n)}`;
 
+/** Whether the server no longer has the room. False if it can't be asked right now. */
+export const roomGone = (id: string) =>
+  call("GET", room(id)).then(
+    () => false,
+    (e: unknown) => e instanceof ApiError && e.status === 404,
+  );
 export const join = (id: string) => call("POST", `${room(id)}/join`);
 export const leave = (id: string) => call("POST", `${room(id)}/leave`);
 export const start = (id: string) => call("POST", `${room(id)}/start`);
@@ -132,4 +141,17 @@ export const speechUrl = (id: string, n: number) => `${turn(id, n)}/speech`;
 export const roomEvents = (id: string) => `${room(id)}/events`;
 export const roomsEvents = "/api/rooms/events";
 
-export const sendRecording = (id: string, n: number, audio: Blob) => call("POST", `${turn(id, n)}/recording`, recordingForm(audio));
+/** Keeps trying while the server is down and the recording is still wanted, because a lost one costs the singer their turn. */
+export async function sendRecording(id: string, n: number, audio: Blob, wanted: () => boolean): Promise<void> {
+  for (let pause = 1000; wanted(); pause = Math.min(2 * pause, 4000)) {
+    try {
+      await call("POST", `${turn(id, n)}/recording`, recordingForm(audio));
+      return;
+    } catch (e) {
+      // Turned down on a second try: the first one arrived, and only its answer was lost.
+      if (pause > 1000 && e instanceof ApiError && e.status === 409) return;
+      if (!isServerDown(e)) throw e;
+    }
+    await new Promise((r) => setTimeout(r, pause));
+  }
+}

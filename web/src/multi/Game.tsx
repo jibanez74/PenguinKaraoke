@@ -26,6 +26,8 @@ interface Props {
   onError: (message: string) => void;
 }
 
+const MIC_BLOCKED = "The microphone is blocked, so the judge can't hear you. Allow it in your browser's site settings, or sing anyway: when you tap Done, the host decides.";
+
 export function Game({ room, user, skew, recorder, onError }: Props) {
   const [settings] = usePersistentState(settingsStore);
   const turn = room.turn;
@@ -71,25 +73,36 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const msLeft = endsAt && now ? Math.max(0, endsAt - (now + skew)) : null;
 
   const recKeyRef = useRef("");
-  const sentRef = useRef(0);
-  const goneRef = useRef(false); // the game ended, or the player left the page
+  const wantedRef = useRef(0); // the turn the server still takes a recording for; 0 once it moves on or the player leaves
+  const [sentTurn, setSentTurn] = useState(0); // a turn's number, like recordingTurn: the singer is done with it
+  const sentRef = useRef(0); // the same, for calls that come before the next render
   const [recordingTurn, setRecordingTurn] = useState(0); // a turn's number, so a missed ending can't carry over to the next
 
-  async function stopAndSend(n: number) {
-    if (sentRef.current === n) return;
+  function markSent(n: number) {
     sentRef.current = n;
+    setSentTurn(n);
+  }
+
+  /** Ends the singing. Without a recording, a singer who tapped Done leaves it to the host; if the time ran out, it's a miss. */
+  async function finish(n: number, tapped: boolean) {
+    if (sentRef.current === n) return;
+    markSent(n);
     const blob = await recorder.stop();
     recorder.rest(); // until your next turn
     setRecordingTurn((t) => (t === n ? 0 : t));
-    if (!blob) return; // the server counts a miss if nothing arrives
+    const wanted = () => wantedRef.current === n;
     try {
-      await sendRecording(room.id, n, blob);
+      if (blob) await sendRecording(room.id, n, blob, wanted);
+      else if (tapped) await done(room.id, n);
     } catch (e) {
-      if (!goneRef.current) onError(errorText(e, "Couldn't send your recording"));
+      if (!wanted()) return;
+      markSent(0); // Done is back, and leaves it to the host
+      onError(errorText(e, "Couldn't end the turn"));
     }
   }
 
   const onSingerStage = useEffectEvent(() => {
+    wantedRef.current = turn && isSinger && (turn.stage === "singing" || turn.stage === "sending") ? turn.n : 0;
     if (!turn || !room.judge) return;
     if (!isSinger || !["ready", "singing", "sending"].includes(turn.stage)) {
       recorder.rest(); // still recording if the end of your turn was missed while reconnecting
@@ -99,7 +112,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     if (turn.stage === "ready") {
       // Ask for the mic during the get-ready seconds, not while the clock runs.
       recorder.prepare().catch(() => {
-        onError("The microphone is blocked, so the judge can't hear you. Allow it in your browser's site settings.");
+        onError(MIC_BLOCKED);
       });
     } else if (turn.stage === "singing" && recKeyRef.current !== key) {
       recKeyRef.current = key;
@@ -112,11 +125,11 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         () => {
           if (recKeyRef.current !== key) return;
           setRecordingTurn(0);
-          onError("The microphone is blocked, so the judge can't hear you.");
+          onError(MIC_BLOCKED);
         },
       );
     } else if (turn.stage === "sending" && recKeyRef.current.startsWith(`${String(turn.n)}:`)) {
-      void stopAndSend(turn.n);
+      void finish(turn.n, false);
     }
   });
   const stageKey = turn ? `${String(turn.n)}:${turn.stage}:${turn.word}` : "";
@@ -125,9 +138,8 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   }, [stageKey]);
 
   useEffect(() => {
-    goneRef.current = false;
     return () => {
-      goneRef.current = true;
+      wantedRef.current = 0;
       recKeyRef.current = ""; // StrictMode runs effects twice: record again after the release
       recorder.release(); // the game can end mid-song
     };
@@ -220,12 +232,13 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
 
   if (!turn) return null;
 
+  const sent = isSinger && sentTurn === turn.n;
   const status = {
     ready: isSinger ? "You're up! Get ready…" : `${singer} is up next…`,
-    singing: isSinger ? `Sing for ${ptsLabel(turn.points)}!` : `${singer} is singing for ${ptsLabel(turn.points)}`,
+    singing: sent ? "Sending your recording…" : isSinger ? `Sing for ${ptsLabel(turn.points)}!` : `${singer} is singing for ${ptsLabel(turn.points)}`,
     sending: isSinger ? "Time's up! Sending your recording…" : `Time's up! Waiting for ${singer}'s recording…`,
     judging: "The judge is listening…",
-    deciding: isHost ? `No AI judge: did ${singer} sing a line with the word?` : "Waiting for the host to decide…",
+    deciding: isHost ? `${room.judge ? "Did" : "No AI judge: did"} ${singer} sing a line with the word?` : "Waiting for the host to decide…",
     verdict: turn.pass ? `${ptsLabel(turn.points)} for ${singer}!` : turn.missed ? `${singer} missed this one` : `No points for ${singer}`,
   }[turn.stage];
 
@@ -278,19 +291,14 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
         )}
 
         <div className={styles.controls} role="group" aria-label="Turn actions">
-          {isSinger && turn.stage === "singing" && (
+          {isSinger && turn.stage === "singing" && !sent && (
             <>
               <Button
                 variant="primary"
                 icon="mic"
                 className={styles.wide}
                 onClick={() => {
-                  if (room.judge) void stopAndSend(turn.n);
-                  else {
-                    done(room.id, turn.n).catch((e: unknown) => {
-                      onError(errorText(e, "Couldn't end the turn"));
-                    });
-                  }
+                  void finish(turn.n, true);
                 }}
               >
                 {room.judge ? "Done, judge me" : "Done"}

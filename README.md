@@ -105,7 +105,8 @@ In the one-device game, scores survive a refresh and stay in sync across tabs.
 - **Microphone:** it's on only during your turns, except on iPhone and iPad, where it stays on from the first time you allow it until the game ends or you leave the room, so the orange dot stays lit. A home screen app there asks for permission again about a minute after the mic goes off, which used to be almost every turn. Only your turns are recorded.
 - **Dropped connection:** a player whose phone dies or loses signal stays in the game. Their turn runs out and counts as a miss (no points).
 - **Play again:** when someone reaches the target score, the room opens up again. New people can join, and the host starts a new game with the same rules.
-- If no AI judge is set up, or it fails on a turn, the host decides that turn. They have a minute; after that it counts as a miss.
+- If no AI judge is set up, it fails on a turn, or the singer's microphone is blocked and they tap **Done**, the host decides that turn. They have a minute; after that it counts as a miss.
+- **Lost connections:** a recording that doesn't get through is sent again until the turn is over. If the server restarts, players see that it's reconnecting, and then that the room is gone.
 - **End game:** the host can end a game at any point, which is how a game with no point limit finishes. Whoever is ahead wins (nobody does on a tie, or if no one has scored), and a turn that hasn't been judged yet doesn't count. If the host has been offline for 20 seconds, any player can end it, and whoever does becomes the host.
 
 Rooms live in memory: restarting the server clears them, and rooms nobody has looked at for 30 minutes are removed. When the server is asked to stop (Ctrl-C, or `docker compose down` or a restart), it stops taking new requests, gives those in progress, such as a judging, up to 25 seconds to finish, and closes the live updates so players' phones notice at once. Docker is allowed 30 seconds for this. The server allows 100 rooms at a time, and each person can host up to 5.
@@ -380,7 +381,7 @@ What the service worker (`web/sw/sw.ts`) does:
 - **Opens fast:** every built file (scripts, styles, fonts, icons, about 550 kB) is saved on the device, so the app starts without waiting for the network.
 - **Works offline:** the one-phone game plays without a connection, with you two judging. Rooms need the server, so offline the Rooms page says so and offers **Try again**. It also says when the server can't be reached, for example with Tailscale off, rather than asking you to sign in.
 - **Never caches live data:** sign-in, room updates, recordings and the judge always go straight to the server.
-- **Pages come from the server first:** they fall back to the saved copy after 5 seconds without an answer.
+- **Pages come from the server first:** they fall back to the saved copy after 5 seconds without an answer, or if the server is down.
 - **Updates when you choose:** when a new version has downloaded, a bar at the top says so, with an **Update now** button. Installed apps check for a new version each time they come back to the screen.
 - **Each release gets its own cache:** `scripts/build-sw.mjs` names it after a hash of the build, and updating clears the old one.
 
@@ -435,8 +436,9 @@ Two shared helpers keep the tests short. `internal/openaitest` is a fake OpenAI 
 
 - `one-device.spec.ts`: a whole game by keyboard in light mode on a phone and dark mode on a laptop: your own words, the judge, overruling, players judging and a win. It also checks the score survives a refresh.
 - `rooms.spec.ts`: four players (a host, two players and a late arrival) play a room: the live room list, joining, host-only rules, per-player decks, the lock at start, turns, verdicts for everyone and a dropped player's miss. It also checks the error pages: not found (a real 404), a room that's gone, Tailscale sign-in and an unknown API address.
+- `recovery.spec.ts`: what players see when the server restarts, and a turn with a blocked microphone.
 - `pages.spec.ts`: the menu reaches every page on a phone (as a bottom tab bar) and a laptop, in light and dark mode, and the home page's two buttons lead to the two ways to play.
-- `installable.spec.ts`: Chrome's install checks, the install button, the iPhone steps, offline play, the offline Rooms page and an update arriving.
+- `installable.spec.ts`: Chrome's install checks, the install button, the iPhone steps, offline play, a server that's down, the offline Rooms page and an update arriving.
 
 `web/e2e/fixtures.ts` holds what the browser tests share: the accessibility audit, signed-in players and the API stand-ins. A failed test leaves a trace in `web/.e2e/results/`; open it with `npx playwright show-trace`.
 
@@ -452,7 +454,7 @@ One binary serves the app, the judge API and the multiplayer rooms. The built Re
 
 - **Rooms** (`internal/rooms`) are an in-memory hub guarded by one mutex. The server deals the cards, runs each turn's timer, sends the singer's clip to the judge and generates the spoken verdict once for the whole room.
 - **The database** (`internal/store`) is SQLite through [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite), which is pure Go, so the server is still one file with nothing to install. `schema.sql` describes every table. A finished game is saved in one transaction, in the background, and tried again until it works if the file is locked. Rooms in progress stay in memory.
-- **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect by themselves, and act with small JSON requests.
+- **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect after a dropped connection or a server restart, and act with small JSON requests.
 - **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. Text-to-speech goes through the server, so the API key never reaches the browser.
 - **Shared helpers:** `internal/httpx` holds the JSON answers and errors and reads request bodies and recordings for every handler. `internal/strutil` shortens text without splitting accented letters.
 - **Also:** gzip for text responses, standard security headers, recovery from crashes in handlers, `robots.txt` and `sitemap.xml`, the visitor's address filled into the page on each request, and a `healthcheck` command for Docker.

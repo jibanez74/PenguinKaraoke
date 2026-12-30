@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { audit, expect, test, watchErrors } from "./fixtures.ts";
 import { INSTALLABLE_DIST } from "./ports.ts";
@@ -59,6 +59,18 @@ test("installs, works offline and updates only when asked", async ({ baseURL, la
       await context.setOffline(false);
       await page.getByRole("button", { name: "Try again" }).click();
       await expect(page.getByRole("heading", { name: "Start a room" })).toBeVisible();
+    });
+
+    await test.step("the server answers with an error: the one-phone game still opens", async () => {
+      const index = INSTALLABLE_DIST + "index.html";
+      renameSync(index, index + ".away");
+      try {
+        await page.goto("/local");
+        await expect(page.getByRole("button", { name: "Draw a card" })).toBeVisible();
+      } finally {
+        renameSync(index + ".away", index);
+      }
+      await page.goto("/rooms");
     });
 
     await test.step("a new version waits for Update now, then replaces the old files", async () => {
