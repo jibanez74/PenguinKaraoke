@@ -8,7 +8,7 @@ import { Recorder } from "../recorder";
 import { linkTo, navigate } from "../router";
 import { SIGN_IN } from "../site";
 import * as sfx from "../sound";
-import { roomEvents, type RoomView, type User } from "./api";
+import { roomEvents, roomGone, type RoomView, type User } from "./api";
 import { Game } from "./Game";
 import { Lobby } from "./Lobby";
 import { useMe } from "./me";
@@ -48,7 +48,7 @@ export function RoomPage({ id }: { id: string }) {
   // undefined: still checking; null: not signed in; "unreachable": no answer from the server.
   const user: User | null | "unreachable" | undefined = me.unreachable ? "unreachable" : me.user;
   const signedIn = typeof user === "object" && user !== null ? user : null;
-  const { data, status } = useStream(signedIn ? roomEvents(id) : null, parseRoom);
+  const { data, status } = useStream(signedIn ? roomEvents(id) : null, parseRoom, () => roomGone(id));
   const room = data?.room ?? null;
   const [recorder] = useState(() => new Recorder());
   const [error, setError] = useState("");
@@ -84,7 +84,7 @@ export function RoomPage({ id }: { id: string }) {
     announce(message);
   };
 
-  const notFound = data?.gone === true || (status === "closed" && !room);
+  const notFound = data?.gone === true || status === "gone";
   const isPlayer = !!(room && signedIn && room.players.some((p) => p.login === signedIn.login));
   // The mic can stay on between turns, but not once you're out of the room or the room is gone.
   useEffect(() => {

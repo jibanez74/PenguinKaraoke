@@ -42,10 +42,12 @@ self.addEventListener("fetch", (event) => {
   else if (precached.has(url.pathname)) event.respondWith(fromCache(request));
 });
 
-/** Network first, so rooms and sign-in stay current; the saved shell when offline. */
+/** Network first, so rooms and sign-in stay current; the saved shell when offline or the server is down. */
 async function page(request: Request): Promise<Response> {
   try {
     const res = await withTimeout(fetch(request), PAGE_TIMEOUT_MS);
+    // Tailscale answers 502 for a game server that isn't running.
+    if (res.status >= 500) throw new Error(`the server answered ${String(res.status)}`);
     if (res.ok && new URL(request.url).pathname === SHELL) {
       const cache = await caches.open(CACHE);
       await cache.put(SHELL, res.clone());

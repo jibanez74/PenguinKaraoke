@@ -79,6 +79,16 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 		}
 		httpx.JSON(w, http.StatusCreated, map[string]string{"id": id})
 	}))
+	// A browser can't tell why its live stream was refused, so it asks here whether the room is gone.
+	mux.HandleFunc("GET /api/rooms/{id}", withUser(func(w http.ResponseWriter, r *http.Request, _ auth.User) {
+		v, err := h.Room(r.PathValue("id"))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		httpx.JSON(w, http.StatusOK, v)
+	}))
 	mux.HandleFunc("GET /api/rooms/{id}/events", withUser(func(w http.ResponseWriter, r *http.Request, u auth.User) {
 		sub, stop, err := h.Watch(r.PathValue("id"), u)
 		if err != nil {

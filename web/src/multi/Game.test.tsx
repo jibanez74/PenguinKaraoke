@@ -1,11 +1,11 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsStore } from "../game";
 import { Recorder } from "../recorder";
 import type { RoomView, TurnView } from "./api";
-import { mockFetch } from "../test/fetch";
-import { onIphone, stubMic } from "../test/mic";
+import { json, mockFetch, type Call } from "../test/fetch";
+import { onIphone, promptingMic, stubMic } from "../test/mic";
 import { jose, raissa, roomView } from "../test/rooms";
 import { Game } from "./Game";
 
@@ -171,4 +171,65 @@ it.each([
   expect(mics).toHaveLength(opened);
   unmount();
   expect(mics.map((m) => m.readyState)).not.toContain("live");
+});
+
+describe("Done", () => {
+  const onError = vi.fn();
+  const own = () => <Game room={room({})} user={jose} skew={0} recorder={new Recorder()} onError={onError} />;
+  const tapDone = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Done/ }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+  };
+  const paths = (calls: Call[]) => calls.map((c) => c.url.replace("/api/rooms/abcd23/turns/1/", ""));
+  beforeEach(() => {
+    onError.mockClear();
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("leaves nothing to tap while the recording is sent", async () => {
+    stubMic();
+    mockFetch(() => new Promise(() => undefined));
+    render(own());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tapDone();
+    expect(screen.queryAllByRole("button", { name: /^(Done|New word)/ })).toEqual([]);
+    expect(screen.getByText("Sending your recording…")).toBeDefined();
+  });
+
+  it("comes back if the server refuses the recording, and then leaves it to the host", async () => {
+    stubMic();
+    const calls = mockFetch(({ url }) => (url.endsWith("/recording") ? json({ error: "could not read the recording" }, 400) : new Response(null, { status: 204 })));
+    render(own());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tapDone();
+    expect(onError).toHaveBeenCalledWith("could not read the recording");
+    await tapDone();
+    expect(paths(calls)).toEqual(["recording", "done"]);
+  });
+
+  it("stops trying once the turn has moved on", async () => {
+    stubMic();
+    const calls = mockFetch(() => json({}, 502));
+    const recorder = new Recorder();
+    const show = (turn: Partial<TurnView>) => <Game room={room(turn)} user={jose} skew={0} recorder={recorder} onError={onError} />;
+    const { rerender } = render(show({}));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tapDone();
+    rerender(show({ stage: "verdict", missed: true }));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(calls).toHaveLength(1);
+  });
+
+  it("hands the turn to the host when the mic is blocked", async () => {
+    const { mics } = promptingMic();
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error("blocked"));
+    const calls = mockFetch(() => new Response(null, { status: 204 }));
+    render(own());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining("the host decides"));
+    await tapDone();
+    expect(paths(calls)).toEqual(["done"]);
+    expect(mics).toEqual([]);
+  });
 });
