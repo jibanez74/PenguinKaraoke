@@ -51,7 +51,7 @@ func (s *server) handler(hub *rooms.Hub, identify func(*http.Request) (auth.User
 	mux.HandleFunc("GET /sitemap.xml", sitemap)
 	mux.Handle("GET "+errorpage.Prefix, errorpage.Assets())
 	mux.Handle("/", spa(site))
-	return securityHeaders(errorpage.Recover(compress(logRequests(mux))))
+	return securityHeaders(errorpage.Recover(compress(logRequests(sameSite(mux)))))
 }
 
 type judgeAdapter struct{ s *server }

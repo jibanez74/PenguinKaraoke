@@ -36,6 +36,16 @@ func (s *server) words(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, decks)
 }
 
+// upstreamError answers a failed call to OpenAI. The details can hold account information, so only the log gets them.
+func upstreamError(ctx context.Context, w http.ResponseWriter, what string, err error, msg string) {
+	log.Printf("%s: %v", what, err)
+	status := http.StatusBadGateway
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		status = http.StatusGatewayTimeout
+	}
+	httpx.Error(w, status, msg)
+}
+
 const maxWordRunes = 60
 
 func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
@@ -61,12 +71,7 @@ func (s *server) handleJudge(w http.ResponseWriter, r *http.Request) {
 		Points:    points,
 	})
 	if err != nil {
-		log.Printf("judge: %v", err)
-		status := http.StatusBadGateway
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			status = http.StatusGatewayTimeout
-		}
-		httpx.Error(w, status, err.Error())
+		upstreamError(ctx, w, "judge", err, "the judge can't be reached right now")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, v)
@@ -92,8 +97,7 @@ func (s *server) handleRate(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	ratings, err := judge.Rate(ctx, s.judge, words)
 	if err != nil {
-		log.Printf("rate: %v", err)
-		httpx.Error(w, http.StatusBadGateway, err.Error())
+		upstreamError(ctx, w, "rate", err, "the words can't be rated right now")
 		return
 	}
 	if ratings == nil {
@@ -113,8 +117,7 @@ func (s *server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	audio, err := judge.Speak(ctx, s.tts, in.Text)
 	if err != nil {
-		log.Printf("speak: %v", err)
-		httpx.Error(w, http.StatusBadGateway, err.Error())
+		upstreamError(ctx, w, "speak", err, "the judge's voice isn't available right now")
 		return
 	}
 	defer func() { _ = audio.Close() }()

@@ -10,13 +10,14 @@ import {
   gameStore,
   langsFor,
   newRoundId,
+  nextTurn,
   other,
   playerName,
-  type Player,
   roundPoints,
   settingsStore,
   type Saved,
   type Settings,
+  winnerOf,
 } from "./game";
 import { errorText, ptsLabel, secsLabel } from "./format";
 import { Recorder } from "./recorder";
@@ -56,7 +57,7 @@ function record(g: Saved, t: Turn, ok: boolean, by: "judge" | "players", v?: Ver
   const scores = [...g.scores] as [number, number];
   if (ok) scores[g.turn] += t.pts;
   const round = { id: newRoundId(), p: g.turn, w: t.word, l: t.lang, ok, pts: t.pts, by, song: nonEmpty(v?.song), artist: nonEmpty(v?.artist) };
-  return { ...g, scores, hist: [round, ...g.hist].slice(0, 200) };
+  return { ...g, scores, hist: [round, ...g.hist].slice(0, 200), open: true };
 }
 
 const NO_WORDS = "There are no words to draw. Add some of your own in Game setup.";
@@ -66,13 +67,13 @@ const nonEmpty = (s: string | undefined) => (s === "" ? undefined : s);
 export default function App() {
   const [settings, setSettings] = usePersistentState(settingsStore);
   const [game, setGame] = usePersistentState(gameStore);
-  const [phase, setPhase] = useState<Phase>("idle");
   const [turn, setTurn] = useState<Turn>(NO_TURN);
   const [ms, setMs] = useState(0);
   const [shuffleWord, setShuffleWord] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [overruled, setOverruled] = useState(false);
-  const [winner, setWinner] = useState<Player | null>(null);
+  const [winner, setWinner] = useState(() => winnerOf(game, settings.target)); // a win stays on screen after a reload
+  const [phase, setPhase] = useState<Phase>(winner === null ? "idle" : "won");
   const [noWords, setNoWords] = useState(false); // the last draw found nothing
   const [server, setServer] = useState<api.Health>({ judge: false, tts: false, model: "" });
 
@@ -82,7 +83,7 @@ export default function App() {
   const lastTickRef = useRef(-1);
   // Async steps (the shuffle, the judge call) need the phase as it is now, not
   // as it was when they started; goTo() keeps this in step with the state.
-  const phaseRef = useRef<Phase>("idle");
+  const phaseRef = useRef(phase);
   function goTo(next: Phase) {
     phaseRef.current = next;
     setPhase(next);
@@ -112,6 +113,8 @@ export default function App() {
   useEffect(() => {
     void api.health().then(setServer);
     void refreshWords();
+    // Left or reloaded before Next was tapped: that turn is over.
+    gameStore.set((g) => (winnerOf(g, settingsStore.get().target) === null ? nextTurn(g) : g));
     return () => {
       recorder.release();
     };
@@ -168,19 +171,19 @@ export default function App() {
 
   function settle(g: Saved, chime = true) {
     quiet();
-    const t = g.turn;
-    if (settings.target > 0 && g.scores[t] >= settings.target) {
+    const t = winnerOf(g, settings.target);
+    if (t !== null) {
       setGame(g);
       setWinner(t);
       goTo("won");
       sfx.victory();
       announce(`${playerName(settings, t)} wins with ${ptsLabel(g.scores[t])}! Final score: ${playerName(settings, 0)} ${g.scores[0]}, ${playerName(settings, 1)} ${g.scores[1]}.`);
     } else {
-      const next = other(t);
-      setGame({ ...g, turn: next });
+      const next = nextTurn(g);
+      setGame(next);
       goTo("idle");
       if (chime) sfx.nextTurn();
-      announce(`${playerName(settings, next)}, you're up. Draw a card.`);
+      announce(`${playerName(settings, next.turn)}, you're up. Draw a card.`);
     }
   }
 
@@ -353,7 +356,7 @@ export default function App() {
   function manualVerdict(ok: boolean) {
     recorder.discard();
     const g = record(game, turn, ok, "players");
-    const wins = ok && settings.target > 0 && g.scores[g.turn] >= settings.target;
+    const wins = winnerOf(g, settings.target) !== null;
     if (!wins) {
       if (ok) sfx.pass(turn.pts);
       else sfx.fail();
@@ -436,7 +439,7 @@ export default function App() {
     if (!h) return;
     const scores = [...game.scores] as [number, number];
     if (h.ok) scores[h.p] = Math.max(0, scores[h.p] - roundPoints(h));
-    setGame({ ...game, scores, hist: rest, turn: h.p });
+    setGame({ ...game, scores, hist: rest, turn: h.p, open: false });
     setWinner(null);
     goTo("idle");
     sfx.undo();

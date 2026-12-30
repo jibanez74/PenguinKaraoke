@@ -40,6 +40,8 @@ export interface Saved {
   turn: Player;
   hist: Round[];
   used: string[];
+  /** The last round is scored, but its turn isn't over: its verdict, or the win, is on screen. */
+  open: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,7 +59,13 @@ export const DEFAULT_SETTINGS: Settings = {
   customPoints: {},
 };
 
-export const EMPTY_GAME: Saved = { scores: [0, 0], turn: 0, hist: [], used: [] };
+export const EMPTY_GAME: Saved = { scores: [0, 0], turn: 0, hist: [], used: [], open: false };
+
+/** Who has won, once the last round is scored. */
+export const winnerOf = (g: Saved, target: number): Player | null => (g.open && target > 0 && g.scores[g.turn] >= target ? g.turn : null);
+
+/** Ends the open turn, unless another tab already has. */
+export const nextTurn = (g: Saved): Saved => (g.open ? { ...g, turn: other(g.turn), open: false } : g);
 
 /** Saved in the browser. Keys unchanged since the first version, so old saves still load. */
 export const settingsStore = createPersistentStore("singword.settings.v1", DEFAULT_SETTINGS);

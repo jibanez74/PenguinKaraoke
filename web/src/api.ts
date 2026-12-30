@@ -106,11 +106,10 @@ export async function rate(words: string[]): Promise<{ word: string; points: Poi
 }
 
 const SPEECH_LANG: Record<Lang, string> = { en: "en-US", es: "es-US", pt: "pt-BR" };
-let current: HTMLAudioElement | null = null;
+let speech = new AbortController(); // the line being downloaded or spoken
 
 export function stopSpeaking() {
-  current?.pause();
-  current = null;
+  speech.abort();
   try {
     speechSynthesis.cancel();
   } catch {
@@ -122,21 +121,26 @@ export function stopSpeaking() {
 export async function speak(text: string, lang: Lang, useServer: boolean): Promise<void> {
   stopSpeaking();
   if (!text.trim()) return;
+  const { signal } = (speech = new AbortController());
   if (useServer) {
     try {
       const res = await fetch("/api/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
+        signal,
       });
       if (!res.ok) throw new Error();
-      const url = URL.createObjectURL(await res.blob());
+      const mp3 = await res.blob();
+      signal.throwIfAborted();
+      const url = URL.createObjectURL(mp3);
       const audio = new Audio(url);
-      current = audio;
+      signal.addEventListener("abort", () => { audio.pause(); });
       audio.onended = () => { URL.revokeObjectURL(url); };
       await audio.play();
       return;
     } catch {
+      if (signal.aborted) return;
       /* fall through to the browser voice */
     }
   }

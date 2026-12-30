@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { errorMessage, health, judge, rate, recordingForm, speak } from "./api";
+import { errorMessage, health, judge, rate, recordingForm, speak, stopSpeaking } from "./api";
 import { json, mockFetch, offline } from "./test/fetch";
 
 const verdict = { heard: "la la", sang: true, word_found: true, real_song: true, song: "A Song", artist: "Someone", pass: true, say: "Point!" };
@@ -66,8 +66,8 @@ it.each([
 });
 
 describe("speak", () => {
-  it("falls back to the browser's voice when the server can't speak", async () => {
-    mockFetch(() => json({ error: "no key" }, 502));
+  /** The browser's own voice. Returns what it was asked to say. */
+  const browserVoice = () => {
     const spoken: SpeechSynthesisUtterance[] = [];
     vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak: (u: SpeechSynthesisUtterance) => spoken.push(u) });
     vi.stubGlobal("SpeechSynthesisUtterance", class {
@@ -78,9 +78,47 @@ describe("speak", () => {
         this.text = text;
       }
     });
+    return spoken;
+  };
+
+  it("falls back to the browser's voice when the server can't speak", async () => {
+    mockFetch(() => json({ error: "no key" }, 502));
+    const spoken = browserVoice();
     await speak("¡Punto!", "es", true);
     expect(spoken).toHaveLength(1);
     expect(spoken[0]).toMatchObject({ text: "¡Punto!", lang: "es-US" });
+  });
+
+  it.each([
+    ["nothing, if stopped", () => { stopSpeaking(); }, []],
+    ["only the newer line, if there is one", () => speak("New", "en", true), ["New"]],
+  ])("while a line downloads, says %s", async (_, interrupt, heard) => {
+    const spoken = browserVoice();
+    const played: string[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => (blob as Blob).type);
+    vi.stubGlobal("Audio", class {
+      src: string;
+      constructor(src: string) {
+        this.src = src;
+      }
+      play() {
+        played.push(this.src);
+        return Promise.resolve();
+      }
+      pause() { /* silent */ }
+    });
+    let arrive = () => { /* set below */ };
+    mockFetch(({ init }) => {
+      const { text } = JSON.parse(init.body as string) as { text: string };
+      const speech = { ok: true, blob: () => Promise.resolve({ type: text }) } as Response;
+      return text === "Old" ? new Promise((ok) => { arrive = () => { ok(speech); }; }) : speech;
+    });
+    const old = speak("Old", "en", true);
+    await interrupt();
+    arrive();
+    await old;
+    expect(played).toEqual(heard);
+    expect(spoken).toEqual([]);
   });
 
   it("says nothing for empty text", async () => {

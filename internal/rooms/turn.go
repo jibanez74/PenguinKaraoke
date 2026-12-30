@@ -215,7 +215,8 @@ func (h *Hub) Submit(id string, u auth.User, n int, audio []byte, mimeType strin
 			return
 		}
 		if err != nil {
-			r.turn.Note = "The judge couldn't rule (" + err.Error() + "). The host decides this one."
+			log.Printf("rooms: judge: %v", err)
+			r.turn.Note = "The judge couldn't rule on this one. The host decides."
 			h.stage(r, StageDeciding, h.DecideFor)
 		} else {
 			r.turn.Verdict, r.turn.Pass = v, v.Pass

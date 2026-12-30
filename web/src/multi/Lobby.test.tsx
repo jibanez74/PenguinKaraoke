@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { useAnnouncement } from "../announcer";
 import { Recorder } from "../recorder";
-import { json, mockFetch } from "../test/fetch";
+import { json, mockFetch, type Call } from "../test/fetch";
 import { onIphone, promptingMic, stubMic } from "../test/mic";
 import { ana, jose, raissa, roomView } from "../test/rooms";
-import type { RoomView, User } from "./api";
+import type { RoomSettings, RoomView, User } from "./api";
 import { Lobby } from "./Lobby";
 
 const lobby = (room: RoomView, user: User) => render(<Lobby room={room} user={user} recorder={new Recorder()} onError={vi.fn()} onLeft={vi.fn()} />);
@@ -69,6 +69,47 @@ it.each([
   lobby(room, user);
   expect(screen.queryByRole("button", { name: "Start the game" }) !== null).toBe(runs);
   expect(screen.queryByLabelText("Time per card") !== null).toBe(runs);
+});
+
+describe("changing the rules", () => {
+  const change = (label: string, value: string) => userEvent.selectOptions(screen.getByLabelText(label), value);
+  const sent = (calls: Call[]) => calls.map((c) => JSON.parse(c.init.body as string) as RoomSettings);
+
+  it("keeps the first of two quick changes, and sends them in order", async () => {
+    const answers: (() => void)[] = [];
+    const calls = mockFetch(() => new Promise((ok) => answers.push(() => { ok(new Response(null, { status: 204 })); })));
+    lobby(roomView(), jose);
+    await change("Time per card", "30");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Español" }));
+    await change("Play to", "10");
+    expect(calls).toHaveLength(1); // the others wait for its answer
+    for (let i = 0; i < 3; i++) await act(async () => { answers[i]?.(); await new Promise((r) => setTimeout(r)); });
+    expect(sent(calls)).toMatchObject([
+      { secs: 30, langs: ["en"] },
+      { secs: 30, langs: ["en", "es"] },
+      { secs: 30, langs: ["en", "es"], target: 10 },
+    ]);
+  });
+
+  it("doesn't repeat a change the server refused", async () => {
+    let answer = () => json({ error: "no" }, 400);
+    const calls = mockFetch(() => answer());
+    lobby(roomView(), jose);
+    await change("Time per card", "30");
+    answer = () => new Response(null, { status: 204 });
+    await change("Play to", "10");
+    expect(sent(calls)[1]).toEqual({ ...roomView().settings, target: 10 });
+  });
+
+  it("starts from the room's newest rules, whoever set them", async () => {
+    const calls = mockFetch(() => new Response(null, { status: 204 }));
+    const props = { user: jose, recorder: new Recorder(), onError: vi.fn(), onLeft: vi.fn() };
+    const { rerender } = render(<Lobby room={roomView()} {...props} />);
+    await change("Time per card", "30");
+    rerender(<Lobby room={roomView({ settings: { ...roomView().settings, secs: 90 } })} {...props} />);
+    await change("Play to", "10");
+    expect(sent(calls)[1]).toMatchObject({ secs: 90, target: 10 });
+  });
 });
 
 describe("removing players", () => {

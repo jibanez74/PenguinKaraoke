@@ -81,6 +81,20 @@ test("installs, works offline and updates only when asked", async ({ baseURL, la
       const update = page.getByRole("button", { name: "Update now" });
       await expect(update).toBeVisible({ timeout: 15_000 });
       await audit(page, "update banner");
+      // The new version's home page loads files that only its own cache has, so the old one mustn't keep it.
+      const savedHome = () => page.evaluate(async () => (await (await caches.open((await caches.keys()).find((k) => !k.endsWith("0123456789ab")) ?? "")).match("/"))?.text());
+      const before = await savedHome();
+      const index = INSTALLABLE_DIST + "index.html";
+      const html = readFileSync(index, "utf8");
+      writeFileSync(index, html.replace("</body>", "<!-- new version --></body>"));
+      try {
+        await page.goto("/");
+        expect(await page.content()).toContain("new version");
+        expect(await savedHome()).toBe(before);
+      } finally {
+        writeFileSync(index, html);
+      }
+      await page.goto("/rooms");
       await Promise.all([page.waitForEvent("framenavigated"), update.click()]);
       await expect(page.getByRole("heading", { name: "Start a room" })).toBeVisible();
       await expect(update).toHaveCount(0);

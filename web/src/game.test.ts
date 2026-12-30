@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { customValue, customWords, DEFAULT_SETTINGS, drawWord as drawOrNull, langsFor, other, playerName, roundPoints, sampleWords, type Settings } from "./game";
+import { customValue, customWords, DEFAULT_SETTINGS, drawWord as drawOrNull, EMPTY_GAME, langsFor, nextTurn, other, playerName, roundPoints, sampleWords, type Saved, type Settings } from "./game";
 import { DECKS, wordsStore, type Decks, type Lang } from "./words";
 
 const settings = (s: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, ...s });
@@ -34,6 +34,12 @@ describe("players", () => {
     expect(langsFor(s, 1)).toEqual(["pt"]);
     expect(langsFor(settings({ playerLangs: [[], null] }), 0)).toEqual(["en"]);
   });
+});
+
+it("ends a turn only once, even with the game open in two tabs", () => {
+  const game: Saved = { ...EMPTY_GAME, open: true };
+  expect(nextTurn(game)).toMatchObject({ turn: 1, open: false });
+  expect(nextTurn(nextTurn(game))).toEqual(nextTurn(game));
 });
 
 describe("your own words", () => {

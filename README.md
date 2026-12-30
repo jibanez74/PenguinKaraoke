@@ -42,7 +42,7 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 
 **Two ways to play**
 - **Rooms (multiplayer):** a live list of rooms, signed in with Tailscale. The host sets the rules and starts the game, then everyone plays on their own phone and takes turns. The judge's word is final. A player who drops off gets a miss, and the host can start another game with the same rules.
-- **One device:** two players pass one phone or laptop. This mode has overrule, undo, pause, round history and a keyboard shortcut, and the score survives a refresh.
+- **One device:** two players pass one phone or laptop. This mode has overrule, undo, pause, round history and a keyboard shortcut, and the score survives a refresh. Refreshing on a verdict ends that turn, and a win stays on screen until you play again.
 
 **Four pages, easy to get around**
 - **Home** (`/`): what the game is, with one button for each way to play.
@@ -381,6 +381,7 @@ What the service worker (`web/sw/sw.ts`) does:
 
 - **Opens fast:** every built file (scripts, styles, fonts, icons, about 550 kB) is saved on the device, so the app starts without waiting for the network.
 - **Works offline:** the one-phone game plays without a connection, with you two judging. Rooms need the server, so offline the Rooms page says so and offers **Try again**. It also says when the server can't be reached, for example with Tailscale off, rather than asking you to sign in.
+- **Saves the pages once per version,** together with the files they load, so an update that's waiting can't break offline play.
 - **Never caches live data:** sign-in, room updates, recordings and the judge always go straight to the server.
 - **Pages come from the server first:** they fall back to the saved copy after 5 seconds without an answer, or if the server is down.
 - **Updates when you choose:** when a new version has downloaded, a bar at the top says so, with an **Update now** button. Installed apps check for a new version each time they come back to the screen.
@@ -458,7 +459,7 @@ One binary serves the app, the judge API and the multiplayer rooms. The built Re
 - **Live updates:** clients follow the room list and their room over **Server-Sent Events**, which work through Tailscale Serve and reconnect after a dropped connection or a server restart, and act with small JSON requests.
 - **The judge** (`internal/judge`): clips go to the OpenAI Responses API as inline `input_audio`, with a strict JSON-schema verdict. Text-to-speech goes through the server, so the API key never reaches the browser.
 - **Shared helpers:** `internal/httpx` holds the JSON answers and errors and reads request bodies and recordings for every handler. `internal/strutil` shortens text without splitting accented letters.
-- **Also:** gzip for text responses, standard security headers, recovery from crashes in handlers, `robots.txt` and `sitemap.xml`, the visitor's address filled into the page on each request, and a `healthcheck` command for Docker.
+- **Also:** gzip for text responses, standard security headers, refusal of changes sent from other websites, recovery from crashes in handlers, `robots.txt` and `sitemap.xml`, the visitor's address filled into the page on each request, and a `healthcheck` command for Docker.
 
 ### Container image
 

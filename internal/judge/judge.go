@@ -163,5 +163,6 @@ func Judge(ctx context.Context, cfg Config, r Request) (*Verdict, error) {
 	if err := respond(ctx, cfg, body, &v); err != nil {
 		return nil, err
 	}
+	v.Pass = v.Pass && v.Sang && v.WordFound // the ruling can't contradict what the judge heard
 	return &v, nil
 }

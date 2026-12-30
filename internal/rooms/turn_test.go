@@ -3,6 +3,7 @@ package rooms
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -183,8 +184,8 @@ func TestJudgeErrorFallsBackToHost(t *testing.T) {
 	waitFor(t, h, id, "singing", stage(StageSinging))
 	_ = h.Submit(id, jose, 1, []byte("x"), "audio/webm")
 	v := waitFor(t, h, id, "host decides", stage(StageDeciding))
-	if v.Turn.Note == "" {
-		t.Fatal("the note should say why")
+	if v.Turn.Note == "" || strings.Contains(v.Turn.Note, "rate limited") {
+		t.Fatalf("the note says the judge couldn't rule, and the details stay in the log: %q", v.Turn.Note)
 	}
 }
 

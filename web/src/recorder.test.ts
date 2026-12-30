@@ -39,6 +39,15 @@ it("asks again after the player blocks the mic", async () => {
   expect(mic.recordings).toHaveBeenCalledTimes(1);
 });
 
+it("keeps what was sung before the mic was cut off, by a phone call for example", async () => {
+  const recorder = new Recorder();
+  void recorder.start();
+  await mic.answerPrompts();
+  (mic.recordings.mock.contexts[0] as MediaRecorder).stop(); // the browser does this when the mic goes away
+  expect((await recorder.stop())?.size).toBeGreaterThan(0);
+  expect(await recorder.stop()).toBeNull();
+});
+
 describe("between turns", () => {
   const phone = (userAgent: string) => {
     vi.stubGlobal("navigator", { mediaDevices: navigator.mediaDevices, userAgent, maxTouchPoints: 5 });
