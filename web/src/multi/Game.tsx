@@ -80,7 +80,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
     if (sentRef.current === n) return;
     sentRef.current = n;
     const blob = await recorder.stop();
-    recorder.release(); // mic off until your next turn
+    recorder.rest(); // until your next turn
     setRecordingTurn((t) => (t === n ? 0 : t));
     if (!blob) return; // the server counts a miss if nothing arrives
     try {
@@ -93,7 +93,7 @@ export function Game({ room, user, skew, recorder, onError }: Props) {
   const onSingerStage = useEffectEvent(() => {
     if (!turn || !room.judge) return;
     if (!isSinger || !["ready", "singing", "sending"].includes(turn.stage)) {
-      recorder.release(); // still on if the end of your turn was missed while reconnecting
+      recorder.rest(); // still recording if the end of your turn was missed while reconnecting
       return;
     }
     const key = `${String(turn.n)}:${turn.word}`;
