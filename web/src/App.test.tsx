@@ -1,10 +1,19 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { EMPTY_GAME, gameStore, settingsStore, type Saved } from "./game";
+import { DEFAULT_SETTINGS, EMPTY_GAME, gameStore, settingsStore, type Saved } from "./game";
 import { Recorder } from "./recorder";
 import { json, mockFetch } from "./test/fetch";
 import { stubMic } from "./test/mic";
+
+/** Another tab saves the game. */
+const savedElsewhere = (game: Saved) => {
+  const key = "singword.game.v1";
+  act(() => {
+    localStorage.setItem(key, JSON.stringify(game));
+    dispatchEvent(new StorageEvent("storage", { key }));
+  });
+};
 
 it.each([
   ["stays off if you leave while a card is being picked", true, 0],
@@ -84,6 +93,23 @@ describe("reloading before Next is tapped", () => {
     expect(within(first.container).getByText(/^\d points? for Player 1!$/)).toBeDefined();
   });
 
+  it("leaves the verdict alone when another tab starts a new game", async () => {
+    gameStore.set(EMPTY_GAME);
+    await singToVerdict();
+    savedElsewhere(EMPTY_GAME);
+    expect(screen.getByText(/^\d points? for Player 1!$/)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Next turn" })).toBeDefined();
+  });
+
+  it("leaves a turn alone when another tab starts a new game", async () => {
+    gameStore.set(EMPTY_GAME);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Draw a card" }));
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    savedElsewhere(EMPTY_GAME);
+    expect(document.title).toContain("Player 1 is singing");
+  });
+
   it("shows the win, however often it's reloaded, until a new game starts", async () => {
     await reloadOnVerdict([settingsStore.get().target - 1, 0]);
     expect(screen.getByRole("heading", { name: "Player 1 wins!" })).toBeDefined();
@@ -94,5 +120,74 @@ describe("reloading before Next is tapped", () => {
     await open();
     expect(screen.queryByRole("heading", { name: "Player 1 wins!" })).toBeNull();
     expect(screen.getByText("Player 1, you're up. Draw a card.")).toBeDefined();
+  });
+});
+
+describe("a win on screen while the game goes on in another tab", () => {
+  const round = { id: "a", p: 0, w: "love", l: "en", ok: true, pts: 1, by: "players" } as const;
+  const won: Saved = { scores: [DEFAULT_SETTINGS.target, 3], turn: 0, hist: [round], used: [], open: true };
+  const playAgain = () => screen.queryByRole("button", { name: "Play again" });
+  const drawCard = () => screen.getByRole("button", { name: "Draw a card" });
+  beforeEach(async () => {
+    mockFetch(() => json({ judge: false, tts: false, model: "" }));
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    gameStore.set(won);
+    render(<App />);
+    await act(() => Promise.resolve());
+    expect(playAgain()).not.toBeNull();
+  });
+  afterEach(() => {
+    gameStore.set(EMPTY_GAME);
+    settingsStore.set(DEFAULT_SETTINGS);
+  });
+
+  it.each<[string, Saved, string]>([
+    ["starts again", EMPTY_GAME, "Player 1"],
+    ["takes back the last round", { ...won, scores: [won.scores[0] - 1, 3], hist: [], open: false }, "Player 1"],
+    ["is already on a verdict of the next game", { ...won, scores: [1, 0] }, "Player 2"],
+  ])("goes away when that tab %s", (_, game, next) => {
+    savedElsewhere(game);
+    expect(playAgain()).toBeNull();
+    expect(screen.getByText(`${next}, you're up. Draw a card.`)).toBeDefined();
+  });
+
+  it("lets you draw the next card once it's gone", async () => {
+    savedElsewhere(EMPTY_GAME);
+    fireEvent.click(drawCard());
+    await act(() => Promise.resolve());
+    expect(document.title).toContain("Player 1 is singing");
+  });
+
+  it("changes to the new winner when that game has been won too", () => {
+    savedElsewhere({ ...won, scores: [3, won.scores[0]], turn: 1 });
+    expect(screen.getByRole("heading", { name: "Player 2 wins!" })).toBeDefined();
+    expect(document.title).toContain("Player 2 wins!");
+  });
+
+  it("stays when only the target changes", () => {
+    act(() => { settingsStore.set((s) => ({ ...s, target: s.target + 5 })); });
+    expect(playAgain()).not.toBeNull();
+  });
+
+  it("moves the keyboard from Play again to Draw a card", () => {
+    playAgain()?.focus();
+    savedElsewhere(EMPTY_GAME);
+    expect(document.activeElement).toBe(drawCard());
+  });
+
+  it("leaves the keyboard where it is if it wasn't on Play again", () => {
+    savedElsewhere(EMPTY_GAME);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("tells screen readers why it went", async () => {
+    savedElsewhere(EMPTY_GAME);
+    expect(await screen.findByText("The game has moved on in another tab.")).toBeDefined();
+  });
+
+  // Browsers differ on whether a click focuses a button, so the keyboard may be nowhere.
+  it.each(["Play again", "Undo last round"])("moves the keyboard to Draw a card when %s is chosen here", (name) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(document.activeElement).toBe(drawCard());
   });
 });

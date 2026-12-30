@@ -74,8 +74,8 @@ export default function App() {
   const [shuffleWord, setShuffleWord] = useState("");
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [overruled, setOverruled] = useState(false);
-  const [winner, setWinner] = useState(() => winnerOf(game, settings.target)); // a win stays on screen after a reload
-  const [phase, setPhase] = useState<Phase>(winner === null ? "idle" : "won");
+  // A win stays on screen after a reload. The winner is the player whose turn it is in the saved game.
+  const [phase, setPhase] = useState<Phase>(() => (winnerOf(game, settings.target) === null ? "idle" : "won"));
   const [noWords, setNoWords] = useState(false); // the last draw found nothing
   const [server, setServer] = useState<api.Health>({ judge: false, tts: false, model: "" });
 
@@ -177,7 +177,6 @@ export default function App() {
     const t = winnerOf(g, settings.target);
     if (t !== null) {
       setGame(g);
-      setWinner(t);
       goTo("won");
       sfx.victory();
       announce(`${playerName(settings, t)} wins with ${ptsLabel(g.scores[t])}! Final score: ${playerName(settings, 0)} ${g.scores[0]}, ${playerName(settings, 1)} ${g.scores[1]}.`);
@@ -442,9 +441,8 @@ export default function App() {
     if (!h) return;
     const scores = [...game.scores] as [number, number];
     if (h.ok) scores[h.p] = Math.max(0, scores[h.p] - roundPoints(h));
+    goTo("idle"); // before the game changes, or it would look like another tab ended the win
     setGame({ ...game, scores, hist: rest, turn: h.p, open: false });
-    setWinner(null);
-    goTo("idle");
     sfx.undo();
     announce(`Last round undone. ${playerName(settings, h.p)}, you're up again.`);
   }
@@ -455,11 +453,10 @@ export default function App() {
     abortRef.current?.abort();
     recorder.discard();
     quiet();
+    goTo("idle"); // first, as in undo()
     setGame((g) => ({ ...EMPTY_GAME, used: g.used })); // so words don't repeat from one game to the next
     setTurn(NO_TURN);
     setVerdict(null);
-    setWinner(null);
-    goTo("idle");
     sfx.nextTurn();
     announce(`New game. ${playerName(settings, 0)}, you're up.`);
   }
@@ -511,10 +508,10 @@ export default function App() {
   const stageRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const winRef = useRef<HTMLButtonElement>(null);
-  const firstRenderRef = useRef(true);
+  const keepFocusRef = useRef(true); // skips one move: never steal focus on page load
   useEffect(() => {
-    if (firstRenderRef.current) {
-      firstRenderRef.current = false; // never steal focus on page load
+    if (keepFocusRef.current) {
+      keepFocusRef.current = false;
       return;
     }
     const active = document.activeElement;
@@ -522,6 +519,17 @@ export default function App() {
     if (!lost && !stageRef.current?.contains(active)) return;
     (phase === "won" ? winRef.current : primaryRef.current)?.focus();
   }, [phase]);
+
+  // Another tab can end the win on screen here: a new game, or the last round undone. Only the win
+  // follows the saved game; a turn or a verdict here is this tab's own.
+  const onGameChange = useEffectEvent(() => {
+    if (phaseRef.current !== "won" || winnerOf(gameStore.get(), settings.target) !== null) return;
+    keepFocusRef.current = document.activeElement !== winRef.current; // only Play again is going away
+    goTo("idle");
+    // Not whose turn it is: a tab in the background says this when it's next looked at, and that may have changed.
+    announce("The game has moved on in another tab.");
+  });
+  useEffect(() => gameStore.subscribe(() => { onGameChange(); }), []);
 
   // Before a game starts, the title stays the descriptive one search engines see.
   const playing = phase !== "idle" || game.hist.length > 0;
@@ -533,7 +541,7 @@ export default function App() {
     judging: "The judge is listening",
     verdict: passed ? `${ptsLabel(turn.pts)} for ${singer}!` : "No points this time",
     manual: `Did ${singer} sing it?`,
-    won: winner === null ? "Game over" : `${names[winner]} wins!`,
+    won: `${names[game.turn]} wins!`,
   }[phase];
   const tabTitle = playing ? `${moment} · Sing the word` : SITE_TITLE;
 
@@ -571,7 +579,7 @@ export default function App() {
             onBackClick={() => void draw()}
           />
 
-          {phase === "won" && winner !== null && <WinBanner winner={names[winner]} names={names} scores={game.scores} buttonRef={winRef} onPlayAgain={newGame} />}
+          {phase === "won" && <WinBanner winner={names[game.turn]} names={names} scores={game.scores} buttonRef={winRef} onPlayAgain={newGame} />}
 
           {phase === "verdict" && verdict && (
             <VerdictPanel
