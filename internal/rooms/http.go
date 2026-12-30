@@ -146,7 +146,7 @@ func (h *Hub) Routes(mux *http.ServeMux, identify func(*http.Request) (auth.User
 			httpx.UpstreamError(r.Context(), w, "speech", err, judge.SpeakFailed)
 			return
 		}
-		w.Header().Set("Content-Type", "audio/mpeg")
+		w.Header().Set("Content-Type", judge.SpeechType)
 		w.Header().Set("Cache-Control", "private, max-age=600")
 		_, _ = w.Write(audio)
 	}))

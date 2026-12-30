@@ -7,6 +7,7 @@ import type { RoomView, TurnView } from "./api";
 import { announcements } from "../test/announcements";
 import { json, mockFetch, type Call } from "../test/fetch";
 import { onIphone, promptingMic, stubMic } from "../test/mic";
+import { stubPlayer } from "../test/player";
 import { ana, jose, raissa, roomView, seenBy } from "../test/rooms";
 import { Game } from "./Game";
 
@@ -37,35 +38,45 @@ it("turns the mic off when the game ends mid-song", () => {
 it.each([
   ["the game ends", true],
   ["the next song starts, but not before", false],
-])("stops the judge's voice when %s, without starting the fallback voice", async (_, ends) => {
+])("stops the judge's voice when %s", async (_, ends) => {
   vi.useFakeTimers();
   try {
     settingsStore.set((s) => ({ ...s, sound: false, voice: true }));
-    const speak = vi.fn();
-    vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak });
-    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; });
-    const pause = vi.fn();
-    vi.stubGlobal("Audio", class {
-      private stop: () => void = () => undefined;
-      play = () => new Promise<void>((_, reject) => { this.stop = () => { reject(new Error("interrupted")); }; });
-      pause = () => {
-        pause();
-        this.stop();
-      };
-    });
+    const calls = mockFetch(() => new Response("sound"));
+    const { played, paused } = stubPlayer();
     const { rerender, unmount } = render(game(room({ stage: "judging" })));
     rerender(game(room({ stage: "verdict", pass: true, verdict })));
-    await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(pause).not.toHaveBeenCalled();
+    expect(calls.map((c) => c.url)).toEqual(["/api/rooms/abcd23/turns/1/speech"]);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect([played.length, paused.length]).toEqual([1, 0]);
     if (ends) unmount();
     else {
       rerender(game(room({ n: 2, singer: raissa.id, stage: "ready", word: "" })));
-      expect(pause).not.toHaveBeenCalled();
+      expect(paused).toEqual([]);
       rerender(game(room({ n: 2, singer: raissa.id })));
     }
-    await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(pause).toHaveBeenCalledOnce();
-    expect(speak).not.toHaveBeenCalled();
+    expect(paused).toEqual(played);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ["only the result while the judge speaks", true, 200, ["1 point for José!"]],
+  ["the whole verdict with the judge's voice off", false, 200, ["1 point for José! The judge says: Point!"]],
+  ["the judge's line after all if no voice can say it", true, 502, ["1 point for José!", "The judge says: Point!"]],
+])("tells screen readers %s", async (_, voice, status, told) => {
+  vi.useFakeTimers();
+  try {
+    settingsStore.set((s) => ({ ...s, sound: false, voice }));
+    mockFetch(() => new Response("sound", { status }));
+    stubPlayer();
+    const { rerender } = render(game(room({ stage: "judging" })));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    const said = announcements();
+    rerender(game(room({ stage: "verdict", pass: true, verdict })));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(said).toEqual(told);
   } finally {
     vi.useRealTimers();
   }

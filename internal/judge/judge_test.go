@@ -1,9 +1,11 @@
 package judge_test
 
 import (
+	"bytes"
 	"context"
-	"io"
+	"log"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -112,8 +114,8 @@ func TestAPIErrorsAreReported(t *testing.T) {
 	if _, err := judge.Rate(ctx, cfg, []string{"sol"}); err == nil || !strings.Contains(err.Error(), "Rate limit") {
 		t.Errorf("Rate: %v", err)
 	}
-	if _, err := judge.Speak(ctx, judge.SpeakConfig{Config: cfg}, "Hola"); err == nil {
-		t.Error("Speak: no error")
+	if _, err := judge.Speak(ctx, judge.SpeakConfig{Config: cfg}, "Hola"); err == nil || !strings.Contains(err.Error(), "Rate limit") {
+		t.Errorf("Speak: %v", err)
 	}
 }
 
@@ -138,24 +140,76 @@ func TestRateKeepsOnlyAskedWordsWithValidPoints(t *testing.T) {
 
 func TestSpeak(t *testing.T) {
 	fake, cfg := openaitest.Start(t)
-	audio, err := judge.Speak(ctx, judge.SpeakConfig{Config: cfg, Voice: "coral"}, "  "+strings.Repeat("ñ", 500)+"  ")
+	audio, err := judge.Speak(ctx, judge.SpeakConfig{Config: cfg, Voice: "marin"}, "  "+strings.Repeat("ñ", 500)+"  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := io.ReadAll(audio)
-	_ = audio.Close()
-	if !strings.HasPrefix(string(b), "ID3") {
-		t.Errorf("audio = %q", b)
+	wantHeader := "RIFF\x28\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\xc0\x5d\x00\x00\x80\xbb\x00\x00\x02\x00\x10\x00data\x04\x00\x00\x00"
+	if want := wantHeader + string(openaitest.Speech); string(audio) != want {
+		t.Errorf("audio = %q, want %q", audio, want)
 	}
+
 	req := fake.Requests()[0]
-	if req.Path != "/audio/speech" || req.Body["voice"] != "coral" || req.Body["response_format"] != "mp3" {
-		t.Errorf("request = %s %v", req.Path, req.Body)
+	if req.Path != "/realtime" || req.Query.Get("model") != "test-model" || req.Auth != "Bearer test-key" {
+		t.Errorf("connection = %s %v %q", req.Path, req.Query, req.Auth)
 	}
-	if n := len([]rune(req.Body["input"].(string))); n != 400 {
-		t.Errorf("text should be trimmed and cut to 400 characters, got %d", n)
+	if text := openaitest.SpeechText(req.Body); text != strings.Repeat("ñ", 400) {
+		t.Errorf("text should be trimmed and cut to 400 characters, got %q", text)
+	}
+	response := req.Body["response"].(map[string]any)
+	output := response["audio"].(map[string]any)["output"].(map[string]any)
+	if req.Body["type"] != "response.create" || output["voice"] != "marin" || response["conversation"] != "none" {
+		t.Errorf("request = %v", req.Body)
 	}
 
 	if _, err := judge.Speak(ctx, judge.SpeakConfig{Config: cfg}, "   "); err == nil {
 		t.Error("empty text: no error")
+	}
+	if n := len(fake.Requests()); n != 1 {
+		t.Errorf("empty text should make no call, got %d calls", n)
+	}
+}
+
+func TestSpeakNeverReturnsHalfALine(t *testing.T) {
+	sound := openaitest.SpeechDelta(openaitest.Speech)
+	for name, tc := range map[string]struct {
+		events []any
+		want   string
+	}{
+		"an error":      {[]any{sound, map[string]any{"type": "error", "error": map[string]any{"message": "no such voice"}}}, "no such voice"},
+		"cut off":       {[]any{sound, openaitest.SpeechDone("incomplete")}, "incomplete: max_output_tokens"},
+		"hung up":       {[]any{sound}, "reading speech"},
+		"silence":       {[]any{openaitest.SpeechDone("completed")}, "broken"},
+		"half a sample": {[]any{openaitest.SpeechDelta([]byte{1}), openaitest.SpeechDone("completed")}, "broken"},
+		"not base64":    {[]any{map[string]any{"type": "response.output_audio.delta", "delta": "?"}}, "base64"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake, cfg := openaitest.Start(t)
+			fake.Speak(tc.events...)
+			audio, err := judge.Speak(ctx, judge.SpeakConfig{Config: cfg}, "Hola")
+			if audio != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("got %q, %v; want an error with %q", audio, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSpeakLogsChangedWords(t *testing.T) {
+	for said, logged := range map[string]bool{
+		"¡dos puntos para josé":        false,
+		"¡Claro! Dos puntos para José": true,
+	} {
+		fake, cfg := openaitest.Start(t)
+		fake.Speak(openaitest.SpeechDelta(openaitest.Speech), openaitest.SpeechTranscript(said), openaitest.SpeechDone("completed"))
+		var out bytes.Buffer
+		log.SetOutput(&out)
+		_, err := judge.Speak(ctx, judge.SpeakConfig{Config: cfg}, "¡Dos puntos, para José!")
+		log.SetOutput(os.Stderr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out.String(), "instead of"); got != logged {
+			t.Errorf("%q: logged = %v, want %v (%s)", said, got, logged, out.String())
+		}
 	}
 }

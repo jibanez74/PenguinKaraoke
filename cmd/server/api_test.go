@@ -78,7 +78,7 @@ func TestRateEndpoint(t *testing.T) {
 func TestSpeakEndpointAndJudgeAdapter(t *testing.T) {
 	srv, _, s := app(t)
 	res, body := post(t, srv.URL+"/api/speak", "application/json", strings.NewReader(`{"text":"¡Punto para José!"}`))
-	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "audio/mpeg" || !strings.HasPrefix(body, "ID3") {
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "audio/wav" || !strings.HasPrefix(body, "RIFF") {
 		t.Errorf("speak: %d %q %q", res.StatusCode, res.Header.Get("Content-Type"), body)
 	}
 	if res, _ := post(t, srv.URL+"/api/speak", "application/json", strings.NewReader(`{"text":"  "}`)); res.StatusCode != http.StatusBadGateway {
@@ -93,8 +93,8 @@ func TestSpeakEndpointAndJudgeAdapter(t *testing.T) {
 	if v, err := a.Judge(t.Context(), judge.Request{Audio: []byte("x"), MIME: "audio/webm", Word: "sol"}); err != nil || !v.Pass {
 		t.Errorf("adapter judge: %+v %v", v, err)
 	}
-	if mp3, err := a.Speak(t.Context(), "Hola"); err != nil || !strings.HasPrefix(string(mp3), "ID3") {
-		t.Errorf("adapter speak: %q %v", mp3, err)
+	if audio, err := a.Speak(t.Context(), "Hola"); err != nil || !strings.HasPrefix(string(audio), "RIFF") {
+		t.Errorf("adapter speak: %q %v", audio, err)
 	}
 }
 

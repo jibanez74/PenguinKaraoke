@@ -52,7 +52,7 @@ export function About() {
 
       <div className={pageStyles.grid}>
         <Panel title="The judge" icon="judge">
-          <p>An AI judge listens to your recording and checks three things: you sang, the word is in the lyrics, and the song is real. It names the song and says its verdict out loud, in English, Spanish or Portuguese.</p>
+          <p>An AI judge listens to your recording and checks three things: you sang, the word is in the lyrics, and the song is real. It names the song and says its verdict out loud in an AI-generated voice, in English, Spanish or Portuguese.</p>
           <ul className={styles.list}>
             <li>In rooms, the judge's word is final.</li>
             <li>On one phone, you can overrule it.</li>

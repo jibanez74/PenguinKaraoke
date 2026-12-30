@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"log"
 	"math"
 	"net/http"
@@ -109,10 +108,9 @@ func (s *server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 		httpx.UpstreamError(ctx, w, "speak", err, judge.SpeakFailed)
 		return
 	}
-	defer func() { _ = audio.Close() }()
-	w.Header().Set("Content-Type", "audio/mpeg")
+	w.Header().Set("Content-Type", judge.SpeechType)
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = io.Copy(w, audio)
+	_, _ = w.Write(audio)
 }
 
 // paidLimits cap each player's calls that cost OpenAI credits. A real game needs about one

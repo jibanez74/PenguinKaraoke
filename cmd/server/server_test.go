@@ -28,7 +28,7 @@ var site = fstest.MapFS{
 func app(t *testing.T) (*httptest.Server, *openaitest.Fake, *server) {
 	t.Helper()
 	fake, cfg := openaitest.Start(t)
-	s := &server{judge: cfg, tts: judge.SpeakConfig{Config: cfg, Voice: "coral"}, store: testutil.Store(t)}
+	s := &server{judge: cfg, tts: judge.SpeakConfig{Config: cfg, Voice: "marin"}, store: testutil.Store(t)}
 	identify := func(r *http.Request) (auth.User, bool) { return auth.FromRequest(r, auth.Config{}) }
 	srv := httptest.NewServer(s.handler(s.newHub(), identify, site))
 	t.Cleanup(srv.Close)
@@ -64,11 +64,13 @@ func TestNewServerSettings(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-test")
 	t.Setenv("JUDGE_MODEL", "")
 	t.Setenv("TTS", "off")
+	t.Setenv("TTS_MODEL", "")
+	t.Setenv("TTS_VOICE", "")
 	s := newServer()
 	if s.judge.APIKey != "sk-test" || s.judge.Model != "gpt-6.3-astra" || s.judge.Effort != "low" {
 		t.Errorf("judge = %+v", s.judge)
 	}
-	if s.tts.APIKey != "" || s.tts.Voice != "coral" {
+	if s.tts.APIKey != "" || s.tts.Voice != "marin" || s.tts.Model != "gpt-realtime-2.1-mini" {
 		t.Errorf("TTS=off should leave the voice without a key: %+v", s.tts)
 	}
 }

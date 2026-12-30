@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, EMPTY_GAME, gameStore, settingsStore, type Saved } fr
 import { Recorder } from "./recorder";
 import { json, mockFetch } from "./test/fetch";
 import { stubMic } from "./test/mic";
+import { stubPlayer } from "./test/player";
 import { GAME_KEY, savedElsewhere } from "./test/otherTab";
 
 it.each([
@@ -31,7 +32,8 @@ it.each([
   }
 });
 
-describe("reloading before Next is tapped", () => {
+describe("once the judge has ruled", () => {
+  const onScreen = { ignore: "[role=status]" }; // what's announced to screen readers says the same
   const verdict = { heard: "la", sang: true, word_found: true, real_song: true, song: "", artist: "", pass: true, say: "Point!" };
   const open = async () => {
     const view = render(<App />);
@@ -76,20 +78,38 @@ describe("reloading before Next is tapped", () => {
     expect(gameStore.get().turn).toBe(1);
   });
 
+  it.each([
+    ["only the result while the judge speaks", true, 200, /^\d points? for Player 1!$/],
+    ["the whole verdict with the judge's voice off", false, 200, /^\d points? for Player 1! The judge says: Point!$/],
+    ["the judge's line after all if no voice can say it", true, 502, /^The judge says: Point!$/],
+  ])("tells screen readers %s", async (_, voice, status, told) => {
+    gameStore.set(EMPTY_GAME);
+    settingsStore.set((s) => ({ ...s, voice }));
+    mockFetch(({ url }) => {
+      if (url === "/api/speak") return new Response("sound", { status });
+      return json(url === "/api/judge" ? verdict : { judge: true, tts: true, model: "m" });
+    });
+    const { played } = stubPlayer();
+    await singToVerdict();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContainEqual(expect.stringMatching(told));
+    expect(played).toHaveLength(voice && status === 200 ? 1 : 0);
+  });
+
   it("leaves the verdict alone when the game is opened in another tab", async () => {
     gameStore.set(EMPTY_GAME);
     const first = await singToVerdict();
     const before = gameStore.get();
     await open();
     expect(gameStore.get()).toEqual(before);
-    expect(within(first.container).getByText(/^\d points? for Player 1!$/)).toBeDefined();
+    expect(within(first.container).getByText(/^\d points? for Player 1!$/, onScreen)).toBeDefined();
   });
 
   it("leaves the verdict alone when another tab starts a new game", async () => {
     gameStore.set(EMPTY_GAME);
     await singToVerdict();
     savedElsewhere(GAME_KEY, EMPTY_GAME);
-    expect(screen.getByText(/^\d points? for Player 1!$/)).toBeDefined();
+    expect(screen.getByText(/^\d points? for Player 1!$/, onScreen)).toBeDefined();
     expect(screen.getByRole("button", { name: "Next turn" })).toBeDefined();
   });
 

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { errorMessage, health, judge, rate, recordingForm, speak, stopSpeaking } from "./api";
+import { describe, expect, it } from "vitest";
+import { errorMessage, health, judge, rate, recordingForm } from "./api";
 import { json, mockFetch, offline } from "./test/fetch";
 
 const verdict = { heard: "la la", sang: true, word_found: true, real_song: true, song: "A Song", artist: "Someone", pass: true, say: "Point!" };
@@ -63,84 +63,4 @@ it.each([
   ["audio/ogg", "turn.ogg"],
 ])("recordingForm names %s uploads %s", (type, name) => {
   expect((recordingForm(new Blob(["x"], { type })).get("audio") as File).name).toBe(name);
-});
-
-describe("speak", () => {
-  /** The browser's own voice. Returns what it was asked to say. */
-  const browserVoice = () => {
-    const spoken: SpeechSynthesisUtterance[] = [];
-    vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak: (u: SpeechSynthesisUtterance) => spoken.push(u) });
-    vi.stubGlobal("SpeechSynthesisUtterance", class {
-      lang = "";
-      rate = 1;
-      text: string;
-      constructor(text: string) {
-        this.text = text;
-      }
-    });
-    return spoken;
-  };
-
-  it("falls back to the browser's voice when the server can't speak", async () => {
-    mockFetch(() => json({ error: "no key" }, 502));
-    const spoken = browserVoice();
-    await speak("¡Punto!", "es", true);
-    expect(spoken).toHaveLength(1);
-    expect(spoken[0]).toMatchObject({ text: "¡Punto!", lang: "es-US" });
-  });
-
-  /** Audio that never ends. Returns the addresses played, and the ones stopped again. */
-  const player = () => {
-    const played: string[] = [];
-    const paused: string[] = [];
-    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => (blob as Blob).type);
-    vi.stubGlobal("Audio", class {
-      src: string;
-      constructor(src: string) {
-        this.src = src;
-      }
-      play() {
-        played.push(this.src);
-        return Promise.resolve();
-      }
-      pause() { paused.push(this.src); }
-    });
-    return { played, paused };
-  };
-  const line = (init: RequestInit) => ({ ok: true, blob: () => Promise.resolve({ type: (JSON.parse(init.body as string) as { text: string }).text }) }) as Response;
-
-  it("stops a line that's already playing", async () => {
-    browserVoice();
-    const { played, paused } = player();
-    mockFetch(({ init }) => line(init));
-    await speak("Point!", "en", true);
-    expect([played, paused]).toEqual([["Point!"], []]);
-    stopSpeaking();
-    expect(paused).toEqual(["Point!"]);
-  });
-
-  it.each([
-    ["nothing, if stopped", () => { stopSpeaking(); }, []],
-    ["only the newer line, if there is one", () => speak("New", "en", true), ["New"]],
-  ])("while a line downloads, says %s", async (_, interrupt, heard) => {
-    const spoken = browserVoice();
-    const { played } = player();
-    let arrive = () => { /* set below */ };
-    mockFetch(({ init }) => {
-      const speech = line(init);
-      return (init.body as string).includes("Old") ? new Promise((ok) => { arrive = () => { ok(speech); }; }) : speech;
-    });
-    const old = speak("Old", "en", true);
-    await interrupt();
-    arrive();
-    await old;
-    expect(played).toEqual(heard);
-    expect(spoken).toEqual([]);
-  });
-
-  it("says nothing for empty text", async () => {
-    const calls = mockFetch(() => json({}));
-    await speak("   ", "en", true);
-    expect(calls).toHaveLength(0);
-  });
 });
