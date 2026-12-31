@@ -1,6 +1,5 @@
 import { decksLabel, LANGS, type Lang } from "../words";
-import { Icon } from "./Icon";
-import styles from "./DeckChoice.module.css";
+import { SelectField } from "./Form";
 
 const COMBOS: Lang[][] = [["en"], ["es"], ["pt"], ["en", "es"], ["en", "pt"], ["es", "pt"], ["en", "es", "pt"]];
 
@@ -19,27 +18,13 @@ interface Props {
 
 export function DeckChoice({ id, label, value, shared, sharedName, onChange }: Props) {
   return (
-    <div className={styles.choice}>
-      <label htmlFor={id}>
-        <Icon name="globe" size="s" /> {label}
-      </label>
-      <select
-        id={id}
-        value={value?.length ? key(value) : "shared"}
-        onChange={(e) => {
-          const v = e.target.value;
-          onChange(v === "shared" ? null : (v.split(",") as Lang[]));
-        }}
-      >
-        <option value="shared">
-          {sharedName} ({decksLabel(shared)})
-        </option>
-        {COMBOS.map((c) => (
-          <option key={key(c)} value={key(c)}>
-            {decksLabel(c)}
-          </option>
-        ))}
-      </select>
-    </div>
+    <SelectField
+      id={id}
+      label={label}
+      icon="globe"
+      value={value?.length ? key(value) : "shared"}
+      options={[{ value: "shared", label: `${sharedName} (${decksLabel(shared)})` }, ...COMBOS.map((c) => ({ value: key(c), label: decksLabel(c) }))]}
+      onChange={(v) => { onChange(v === "shared" ? null : (v.split(",") as Lang[])); }}
+    />
   );
 }

@@ -1,6 +1,7 @@
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { ErrorState } from "../components/ErrorState";
+import formStyles from "../components/Form.module.css";
 import { Icon } from "../components/Icon";
 import { Page, Panel } from "../components/Page";
 import pageStyles from "../components/Page.module.css";
@@ -105,7 +106,7 @@ export function RoomsPage() {
               <form action={createAction} className={styles.form}>
                 <label htmlFor="room-name">Room name</label>
                 <div className={styles.row}>
-                  <input id="room-name" name="name" type="text" maxLength={40} autoComplete="off" placeholder={`${user.name}'s room`} className={styles.input} />
+                  <input id="room-name" name="name" type="text" maxLength={40} autoComplete="off" placeholder={`${user.name}'s room`} className={formStyles.input} />
                   <CreateButton />
                 </div>
                 <p className={pageStyles.note}>You'll be the host: you pick the rules and start the game when everyone's in.</p>

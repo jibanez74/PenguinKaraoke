@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { DeckChoice } from "../components/DeckChoice";
+import { DeckChips, Group, SelectField } from "../components/Form";
+import formStyles from "../components/Form.module.css";
 import { Icon } from "../components/Icon";
+import { Panel } from "../components/Page";
+import pageStyles from "../components/Page.module.css";
 import { errorText } from "../format";
 import { isAppleMobile } from "../pwa";
 import { Recorder } from "../recorder";
-import { TARGETS, targetLabel, timeLabel, TIMES } from "../rules";
-import { LANG_NAME, LANG_TAG, LANGS } from "../words";
+import { JUDGE_LANGS, TARGETS, targetLabel, timeLabel, TIMES } from "../rules";
+import { LANG_NAME } from "../words";
 import { join, leave, mayHost, removePlayer, saveSettings, setMyDecks, start, type RoomSettings, type RoomView } from "./api";
 import { PlayerList } from "./PlayerList";
 import styles from "./Room.module.css";
@@ -87,10 +91,10 @@ function NextStep({ room, onError }: { room: RoomView; onError: (message: string
   }
 
   return (
-    <section className={`${styles.panel} ${styles.next}`} aria-labelledby="next-title">
+    <section className={`${pageStyles.panel} ${styles.next}`} aria-labelledby="next-title">
       {/* Read out again whenever it changes, for example when a player joins. */}
       <div role="status" className={styles.nextText}>
-        <h2 id="next-title" className={styles.h2}>
+        <h2 id="next-title" className={pageStyles.h2}>
           {title}
         </h2>
         <p id="next-detail">{text}</p>
@@ -138,21 +142,21 @@ function Microphone({ recorder }: { recorder: Recorder }) {
   );
   if (mic === "ready") {
     return (
-      <div className={styles.field}>
+      <div className={formStyles.field}>
         <p className={styles.micReady}>
           <Icon name="check" size="s" /> Microphone ready
         </p>
-        {isAppleMobile() && <p className={styles.note}>{MIC_STAYS_ON}</p>}
+        {isAppleMobile() && <p className={pageStyles.note}>{MIC_STAYS_ON}</p>}
       </div>
     );
   }
   return (
-    <div className={styles.field}>
-      <p className={styles.note}>The judge needs your microphone on your turns. Allow it now so it's ready.</p>
+    <div className={formStyles.field}>
+      <p className={pageStyles.note}>The judge needs your microphone on your turns. Allow it now so it's ready.</p>
       <Button
         variant="ghost"
         icon="mic"
-        className={styles.micButton}
+        className={styles.start}
         onClick={() => {
           recorder.prepare().then(
             (stream) => {
@@ -170,7 +174,7 @@ function Microphone({ recorder }: { recorder: Recorder }) {
         Allow microphone
       </Button>
       {mic === "blocked" && (
-        <p role="alert" className={styles.note}>
+        <p role="alert" className={pageStyles.note}>
           The microphone is blocked. Allow it in the browser's site settings, or the judge can't hear you.
         </p>
       )}
@@ -190,11 +194,8 @@ export function Lobby({ room, recorder, onError, onLeft }: Props) {
   return (
     <>
       <NextStep room={room} onError={onError} />
-      <div className={styles.columns}>
-        <section className={styles.panel} aria-labelledby="players-title">
-          <h2 id="players-title" ref={playersRef} tabIndex={-1} className={styles.h2}>
-            <Icon name="players" size="s" /> Players ({room.players.length})
-          </h2>
+      <div className={pageStyles.grid}>
+        <Panel title={`Players (${String(room.players.length)})`} icon="players" headingRef={playersRef}>
           <PlayerList
             players={room.players}
             host={room.host}
@@ -215,7 +216,7 @@ export function Lobby({ room, recorder, onError, onLeft }: Props) {
           <div className={styles.share}>
             <label htmlFor="room-link">Invite link</label>
             <div className={styles.row}>
-              <input id="room-link" className={styles.input} readOnly value={link} />
+              <input id="room-link" className={formStyles.input} readOnly value={link} />
               <Button
                 variant="ghost"
                 icon={copied ? "check" : "list"}
@@ -235,13 +236,10 @@ export function Lobby({ room, recorder, onError, onLeft }: Props) {
               </Button>
             </div>
           </div>
-        </section>
+        </Panel>
 
         {me && (
-          <section className={styles.panel} aria-labelledby="you-title">
-            <h2 id="you-title" className={styles.h2}>
-              <Icon name="mic" size="s" /> Your settings
-            </h2>
+          <Panel title="Your settings" icon="mic">
             <DeckChoice
               id="my-decks"
               label="Words on your turns"
@@ -256,7 +254,7 @@ export function Lobby({ room, recorder, onError, onLeft }: Props) {
             <Button
               variant="ghost"
               icon="undo"
-              className={styles.leave}
+              className={styles.start}
               onClick={() => {
                 void attempt(async () => {
                   await leave(room.id);
@@ -266,97 +264,23 @@ export function Lobby({ room, recorder, onError, onLeft }: Props) {
             >
               Leave room
             </Button>
-          </section>
+          </Panel>
         )}
 
-        <section className={styles.panel} aria-labelledby="rules-title">
-          <h2 id="rules-title" className={styles.h2}>
-            <Icon name="sliders" size="s" /> Rules
-          </h2>
+        <Panel title="Rules" icon="sliders">
           {canHost ? (
             <div className={styles.form}>
-              <fieldset className={styles.group} aria-describedby="decks-hint">
-                <legend>
-                  <Icon name="cards" size="s" /> Word decks
-                </legend>
-                <p id="decks-hint" className={styles.note}>
+              <Group title="Word decks" icon="cards" describedBy="decks-hint">
+                <p id="decks-hint" className={pageStyles.note}>
                   For everyone, unless a player picks their own languages for their turns.
                 </p>
-                <div className={styles.chips}>
-                  {LANGS.map((l) => (
-                    <label key={l} className={styles.chip} lang={LANG_TAG[l]}>
-                      <input
-                        type="checkbox"
-                        checked={s.langs.includes(l)}
-                        onChange={(e) => {
-                          const { checked } = e.target;
-                          update(({ langs }) => ({ langs: checked ? [...langs, l] : langs.filter((x) => x !== l) }));
-                        }}
-                      />
-                      {LANG_NAME[l]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <div className={styles.pair}>
-                <div className={styles.field}>
-                  <label htmlFor="room-secs">
-                    <Icon name="timer" size="s" /> Time per card
-                  </label>
-                  <select
-                    id="room-secs"
-                    value={s.secs}
-                    onChange={(e) => {
-                      const secs = +e.target.value;
-                      update(() => ({ secs }));
-                    }}
-                  >
-                    {TIMES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className={styles.field}>
-                  <label htmlFor="room-target">
-                    <Icon name="trophy" size="s" /> Play to
-                  </label>
-                  <select
-                    id="room-target"
-                    value={s.target}
-                    onChange={(e) => {
-                      const target = +e.target.value;
-                      update(() => ({ target }));
-                    }}
-                  >
-                    {TARGETS.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <DeckChips langs={s.langs} onToggle={(l, on) => { update(({ langs }) => ({ langs: on ? [...langs, l] : langs.filter((x) => x !== l) })); }} />
+              </Group>
+              <div className={formStyles.pair}>
+                <SelectField id="room-secs" label="Time per card" icon="timer" value={s.secs} options={TIMES} onChange={(secs) => { update(() => ({ secs })); }} />
+                <SelectField id="room-target" label="Play to" icon="trophy" value={s.target} options={TARGETS} onChange={(target) => { update(() => ({ target })); }} />
               </div>
-              <div className={styles.field}>
-                <label htmlFor="room-judge-lang">
-                  <Icon name="judge" size="s" /> Judge speaks in
-                </label>
-                <select
-                  id="room-judge-lang"
-                  value={s.judgeLang}
-                  onChange={(e) => {
-                    const judgeLang = e.target.value as RoomSettings["judgeLang"];
-                    update(() => ({ judgeLang }));
-                  }}
-                >
-                  {LANGS.map((l) => (
-                    <option key={l} value={l} lang={LANG_TAG[l]}>
-                      {LANG_NAME[l]}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectField id="room-judge-lang" label="Judge speaks in" icon="judge" value={s.judgeLang} options={JUDGE_LANGS} onChange={(judgeLang) => { update(() => ({ judgeLang })); }} />
             </div>
           ) : (
             <dl className={styles.rules}>
@@ -370,8 +294,8 @@ export function Lobby({ room, recorder, onError, onLeft }: Props) {
               <dd>{LANG_NAME[s.judgeLang]}</dd>
             </dl>
           )}
-          {!room.judge && <p className={styles.note}>No AI judge is set up on the server, so the host decides each turn.</p>}
-        </section>
+          {!room.judge && <p className={pageStyles.note}>No AI judge is set up on the server, so the host decides each turn.</p>}
+        </Panel>
       </div>
     </>
   );

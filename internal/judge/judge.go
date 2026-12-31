@@ -135,9 +135,6 @@ var schema = json.RawMessage(`{
 
 // Judge sends the clip to the model and returns its verdict.
 func Judge(ctx context.Context, cfg Config, r Request) (*Verdict, error) {
-	if cfg.APIKey == "" {
-		return nil, errors.New("OPENAI_API_KEY is not set")
-	}
 	if strings.TrimSpace(r.Word) == "" {
 		return nil, errors.New("no word to judge")
 	}
@@ -164,28 +161,16 @@ func Judge(ctx context.Context, cfg Config, r Request) (*Verdict, error) {
 		r.Word, language(r.WordLang, "a language the players chose"), pts, singer, language(r.JudgeLang, "English"),
 	)
 
-	body := map[string]any{
-		"model":        cfg.Model,
-		"instructions": instructions,
-		"input": []any{map[string]any{
-			"role": "user",
-			"content": []any{
-				map[string]any{"type": "input_audio", "audio_url": "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(r.Audio)},
-				map[string]any{"type": "input_text", "text": prompt},
-			},
-		}},
-		"text": map[string]any{"format": map[string]any{
-			"type": "json_schema", "name": "verdict", "strict": true, "schema": schema,
-		}},
-		"max_output_tokens": 4000,
-		"store":             false,
-	}
-	if cfg.Effort != "" {
-		body["reasoning"] = map[string]any{"effort": cfg.Effort}
-	}
+	input := []any{map[string]any{
+		"role": "user",
+		"content": []any{
+			map[string]any{"type": "input_audio", "audio_url": "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(r.Audio)},
+			map[string]any{"type": "input_text", "text": prompt},
+		},
+	}}
 
 	var v Verdict
-	if err := respond(ctx, cfg, body, &v); err != nil {
+	if err := ask(ctx, cfg, instructions, input, "verdict", schema, &v); err != nil {
 		return nil, err
 	}
 	if v.Pass && !v.earnsPass() {

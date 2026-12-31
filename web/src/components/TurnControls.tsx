@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { ptsLabel } from "../format";
 import { Button } from "./Button";
+import { Listening } from "./Listening";
 import styles from "./TurnControls.module.css";
 
 export type Phase = "idle" | "shuffle" | "run" | "pause" | "judging" | "verdict" | "manual" | "won";
@@ -84,13 +85,7 @@ export function TurnControls({
 
         {phase === "judging" && (
           <>
-            <div className={styles.listening} aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </div>
+            <Listening />
             <Button ref={primaryRef} variant="ghost" icon="players" onClick={onCancelJudging}>
               Skip the judge, we'll decide
             </Button>

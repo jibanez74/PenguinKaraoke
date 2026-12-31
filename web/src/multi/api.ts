@@ -22,7 +22,7 @@ export interface PlayerView extends User {
   online: boolean;
 }
 
-export type Stage = "ready" | "singing" | "sending" | "judging" | "deciding" | "verdict";
+type Stage = "ready" | "singing" | "sending" | "judging" | "deciding" | "verdict";
 
 export interface TurnView {
   n: number;
@@ -39,7 +39,7 @@ export interface TurnView {
   note?: string;
 }
 
-export interface RoundView {
+interface RoundView {
   n: number;
   singer: number;
   word: string;

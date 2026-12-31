@@ -100,3 +100,26 @@ test("when the judge is busy, the players decide that turn", async ({ page }) =>
   await expect(page.getByRole("button", { name: /^Sang it/ })).toBeVisible();
   await audit(page, "judge busy, players decide");
 });
+
+test.describe("before the title's font arrives", () => {
+  test.use({ serviceWorkers: "block" }); // its requests can't be held back
+
+  test("the page is laid out as it will be after", async ({ page }) => {
+    await mockApi(page);
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((ok) => (release = ok));
+    await page.route(/shrikhand-.*\.woff2/, async (r) => {
+      await released;
+      await r.continue();
+    });
+    await page.goto("/local", { waitUntil: "commit" }); // "load" can wait for the font
+    const main = page.getByRole("main");
+    await expect(main).toBeVisible();
+    const top = () => main.evaluate((el) => el.getBoundingClientRect().top);
+    const before = await top();
+    expect(await page.evaluate(() => document.fonts.check("32px Shrikhand"))).toBe(false);
+    release();
+    await page.evaluate(() => document.fonts.ready);
+    expect(Math.abs((await top()) - before)).toBeLessThan(5);
+  });
+});

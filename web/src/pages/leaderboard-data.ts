@@ -38,7 +38,7 @@ export interface RecentGame {
   winner: string | null;
 }
 
-export interface Board {
+interface Board {
   standings: Standing[];
   highlights: Highlights;
 }

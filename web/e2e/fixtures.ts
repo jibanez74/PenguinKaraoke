@@ -78,7 +78,7 @@ export async function trackScreenLock(page: Page) {
   return () => page.evaluate(() => (window as unknown as { screenLock: { held: boolean } }).screenLock.held);
 }
 
-export const verdict = {
+const verdict = {
   heard: "Love is in the air, everywhere I look around",
   song: "Love Is in the Air",
   artist: "John Paul Young",

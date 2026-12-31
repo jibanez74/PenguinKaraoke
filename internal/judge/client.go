@@ -20,11 +20,30 @@ type Config struct {
 	HTTP    *http.Client
 }
 
+var errNoKey = errors.New("OPENAI_API_KEY is not set")
+
 func (c Config) url(path string) string { return strings.TrimRight(c.BaseURL, "/") + path }
 
 func (c Config) authorization() string { return "Bearer " + c.APIKey }
 
-func respond(ctx context.Context, cfg Config, body map[string]any, dst any) error {
+// ask sends the model one question and reads its answer, JSON in the shape of schema, into dst.
+func ask(ctx context.Context, cfg Config, instructions string, input any, name string, schema json.RawMessage, dst any) error {
+	if cfg.APIKey == "" {
+		return errNoKey
+	}
+	body := map[string]any{
+		"model":        cfg.Model,
+		"instructions": instructions,
+		"input":        input,
+		"text": map[string]any{"format": map[string]any{
+			"type": "json_schema", "name": name, "strict": true, "schema": schema,
+		}},
+		"max_output_tokens": 4000,
+		"store":             false,
+	}
+	if cfg.Effort != "" {
+		body["reasoning"] = map[string]any{"effort": cfg.Effort}
+	}
 	raw, err := post(ctx, cfg, "/responses", body)
 	if err != nil {
 		return err

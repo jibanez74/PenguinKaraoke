@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
+import pageStyles from "../components/Page.module.css";
 import { errorText } from "../format";
 import { ApiError, endGame } from "./api";
 import styles from "./Room.module.css";
@@ -16,9 +17,9 @@ export function EndGame({ roomId, hostGone, onError }: Props) {
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(false);
   return (
-    <div className={styles.actions}>
-      {hostGone && <p className={styles.note}>The host is offline, so any player can end the game. Whoever does becomes the host.</p>}
-      {asking && <p className={styles.note}>End the game for everyone? The current scores become final.</p>}
+    <div className={styles.row}>
+      {hostGone && <p className={pageStyles.note}>The host is offline, so any player can end the game. Whoever does becomes the host.</p>}
+      {asking && <p className={pageStyles.note}>End the game for everyone? The current scores become final.</p>}
       {/* The same button cancels, so it keeps focus and a double tap can't end the game. */}
       <Button
         variant="ghost"

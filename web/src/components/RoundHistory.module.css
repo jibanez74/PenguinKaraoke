@@ -5,54 +5,6 @@
     gap: var(--space-3);
   }
 
-  .title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 1.5rem;
-    color: var(--color-heading);
-  }
-
-  .list {
-    display: grid;
-    gap: 6px;
-  }
-
-  .round {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
-    padding: var(--space-2) 14px;
-    border-radius: var(--radius-m);
-    background: var(--color-surface);
-
-    b {
-      overflow-wrap: anywhere;
-    }
-
-    @media (forced-colors: active) {
-      border: 1px solid CanvasText;
-    }
-  }
-
-  .meta {
-    display: block;
-    font-size: var(--text-s);
-    color: var(--color-ink-muted);
-  }
-
-  .result {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-weight: 700;
-    color: var(--color-ink-muted);
-
-    &[data-ok] {
-      color: var(--color-heading);
-    }
-  }
-
   .empty {
     color: var(--color-ink-muted);
   }

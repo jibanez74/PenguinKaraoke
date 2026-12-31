@@ -23,20 +23,9 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-  }
 
-  .input {
-    flex: 1 1 180px;
-    min-block-size: var(--tap);
-    padding: 10px 12px;
-    border: 0;
-    border-radius: var(--radius-m);
-    font-size: 1rem;
-    color: var(--color-card-ink);
-    background: var(--color-field);
-
-    @media (forced-colors: active) {
-      border: 1px solid CanvasText;
+    > input {
+      flex: 1 1 180px;
     }
   }
 
