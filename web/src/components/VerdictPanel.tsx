@@ -13,8 +13,10 @@ interface Props {
 export function VerdictPanel({ verdict, passed, overruledNote, sayLang }: Props) {
   const checks = [
     [verdict.sang, "Sang it", "Didn't really sing"],
-    [verdict.word_found, "Word in the lyrics", "Word not heard"],
+    [verdict.full_line, "Full line", "Not a full line"],
+    [verdict.word_found, "Exact word", "Exact word not heard"],
     [verdict.real_song, "Real song", "Not a song the judge knows"],
+    [verdict.lyrics_match, "Right lyrics", "Lyrics not right"],
   ] as const;
 
   return (

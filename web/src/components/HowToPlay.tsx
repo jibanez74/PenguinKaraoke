@@ -2,9 +2,11 @@ import { useId } from "react";
 import { Icon } from "./Icon";
 import styles from "./HowToPlay.module.css";
 
+const SING_STEP = "Sing at least one full line of a real song with that exact word in it, and get the lyrics right. Any language, any genre, off-key is fine.";
+
 const LOCAL_STEPS = [
   ["Draw a card", "It shows a word and what it's worth: 1 point for easy words, 2 for medium, 3 for hard ones."],
-  ["Sing before the buzzer", "Sing at least one line of a real song with that word in it. Any language, any genre, off-key is fine."],
+  ["Sing before the buzzer", SING_STEP],
   ["The judge decides", "The AI judge listens, names the song and gives the points. Disagree? Overrule it."],
   ["Take turns", "The mic passes to the other player. First to the target score wins."],
 ] as const;
@@ -12,7 +14,7 @@ const LOCAL_STEPS = [
 const ROOM_STEPS = [
   ["Join a room", "Everyone plays on their own phone, signed in with Tailscale. The host picks the rules and starts the game."],
   ["Get your card", "On your turn you get a word worth 1, 2 or 3 points, depending on how hard it is to find in a song."],
-  ["Sing before the buzzer", "Sing at least one line of a real song with that word in it. Any language, any genre, off-key is fine."],
+  ["Sing before the buzzer", SING_STEP],
   ["The judge's word is final", "The AI judge listens and everyone hears the verdict. The turn passes around the room until someone reaches the target score."],
 ] as const;
 

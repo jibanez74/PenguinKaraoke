@@ -13,6 +13,7 @@ type Rating struct {
 }
 
 const rateInstructions = `You set the point value of word cards for a party game where players must sing a line of a real song containing the word.
+Only the exact word counts, not a plural, another tense or any other form of it.
 Rate each word by how hard it is to think of a song with it in the lyrics:
 1 = easy, the word is in countless well-known songs (love, night, baby, corazón, saudade).
 2 = medium, a handful of well-known songs come to mind with some thought (coffee, Tuesday, highway, tequila).

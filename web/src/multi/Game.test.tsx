@@ -9,9 +9,8 @@ import { json, mockFetch, type Call } from "../test/fetch";
 import { onIphone, promptingMic, stubMic } from "../test/mic";
 import { stubPlayer } from "../test/player";
 import { ana, jose, raissa, roomView, seenBy } from "../test/rooms";
+import { verdict } from "../test/verdict";
 import { Game } from "./Game";
-
-const verdict = { heard: "", sang: true, word_found: true, real_song: true, song: "", artist: "", pass: true, say: "Point!" };
 
 const room = (turn: Partial<TurnView>, over: Partial<RoomView> = {}): RoomView =>
   roomView({

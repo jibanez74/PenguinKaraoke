@@ -7,6 +7,7 @@ import { json, mockFetch } from "./test/fetch";
 import { stubMic } from "./test/mic";
 import { stubPlayer } from "./test/player";
 import { GAME_KEY, savedElsewhere } from "./test/otherTab";
+import { verdict } from "./test/verdict";
 
 it.each([
   ["stays off if you leave while a card is being picked", true, 0],
@@ -34,7 +35,6 @@ it.each([
 
 describe("once the judge has ruled", () => {
   const onScreen = { ignore: "[role=status]" }; // what's announced to screen readers says the same
-  const verdict = { heard: "la", sang: true, word_found: true, real_song: true, song: "", artist: "", pass: true, say: "Point!" };
   const open = async () => {
     const view = render(<App />);
     await act(() => vi.advanceTimersByTimeAsync(10));

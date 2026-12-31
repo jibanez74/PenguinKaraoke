@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { errorMessage, health, judge, rate, recordingForm } from "./api";
 import { json, mockFetch, offline } from "./test/fetch";
-
-const verdict = { heard: "la la", sang: true, word_found: true, real_song: true, song: "A Song", artist: "Someone", pass: true, say: "Point!" };
+import { verdict } from "./test/verdict";
 
 describe("health", () => {
   it("reads the server's answer", async () => {

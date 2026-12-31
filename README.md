@@ -35,7 +35,7 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 - Words don't repeat from one game to the next until the others of the same language and value have come up.
 - Word decks can be one language or any mix, set for everyone or per player.
 - You can add your own words, and the AI judge rates how hard each one is.
-- An AI judge (GPT-6.3 Astra) hears the recording, checks that you sang, that the word is in the lyrics and that the song is real, names the song and announces its verdict in English, Spanish or Portuguese.
+- An AI judge (GPT-6.3 Astra) hears the recording, checks that you sang at least one full line, with the exact word and the right lyrics, from a real song it knows, names the song and announces its verdict in English, Spanish or Portuguese.
 - When there's no judge, players judge each other.
 - Game-show sound effects, made in the browser with no audio files, with on/off and volume.
 - A light and a dark theme that follow your device.
@@ -70,8 +70,8 @@ It runs on your own computer or home server and is played over **Tailscale**, at
 ## How to play
 
 1. **Draw a card.** It shows a word and what it's worth: 1 point for words in countless songs (love, corazón, saudade), 2 for medium ones (coffee, tequila, cachaça), 3 for hard ones (calculator, paraguas, geladeira).
-2. **Sing before the buzzer.** The browser records while you sing at least one line of a real song containing the word. Tap **Done, judge me** when you're finished.
-3. **The judge decides.** The clip goes to **GPT-6.3 Astra**, which listens to the audio directly and checks three things: did you actually sing, is the word in the lyrics, and is it a real song. It names the song, awards the points and says the verdict out loud.
+2. **Sing before the buzzer.** The browser records while you sing at least one full line of a real song containing the exact word. Tap **Done, judge me** when you're finished.
+3. **The judge decides.** The clip goes to **GPT-6.3 Astra**, which listens to the audio directly. It is strict: you must sing at least one full line, with the exact word on the card (plurals and other forms don't count), from a real song it can name, and get the lyrics right. If it isn't sure, you don't get the points. It names the song, awards the points and says the verdict out loud, with a roast of your performance whether you win or not.
 4. **Take turns.** First to the target score (15 by default) wins.
 
 Stuck? You get **one free new word per turn**.

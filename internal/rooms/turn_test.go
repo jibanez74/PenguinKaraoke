@@ -214,6 +214,35 @@ func TestJudgeErrorFallsBackToHost(t *testing.T) {
 	}
 }
 
+func TestTheJudgeGetsTimeToFinishTalking(t *testing.T) {
+	for name, tc := range map[string]struct {
+		judged bool
+		want   time.Duration
+	}{
+		"the judge ruled": {true, 3 * time.Minute},
+		"the host ruled":  {false, time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, id := lobby(t, &fakeJudge{available: tc.judged}, DefaultSettings())
+			h.VerdictFor, h.SpeechFor = time.Minute, 2*time.Minute
+			_, stop, _ := h.Watch(id, jose)
+			defer stop()
+			_ = h.Start(id, jose)
+			waitFor(t, h, id, "singing", stage(StageSinging))
+			if tc.judged {
+				_ = h.Submit(id, jose, 1, []byte("x"), "audio/webm")
+			} else {
+				_ = h.Done(id, jose, 1)
+				_ = h.Decide(id, jose, 1, true)
+			}
+			v := waitFor(t, h, id, "the verdict", stage(StageVerdict))
+			if left := time.Until(time.UnixMilli(v.Turn.EndsAt)); left > tc.want || left < tc.want-30*time.Second {
+				t.Errorf("the verdict stays up for %v, want %v", left, tc.want)
+			}
+		})
+	}
+}
+
 func TestUndecidedTurnIsAMiss(t *testing.T) {
 	h, id := lobby(t, &fakeJudge{available: false}, DefaultSettings())
 	h.DecideFor, h.VerdictFor = 20*time.Millisecond, 300*time.Millisecond

@@ -3,8 +3,10 @@ package judge_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -35,7 +37,8 @@ func TestNormalizeMIME(t *testing.T) {
 func TestJudgeSendsAudioAndParsesVerdict(t *testing.T) {
 	fake, cfg := openaitest.Start(t)
 	cfg.Effort = "low"
-	want := judge.Verdict{Heard: "I just called", Sang: true, WordFound: true, RealSong: true, Song: "I Just Called to Say I Love You", Artist: "Stevie Wonder", Pass: true, Say: "Point for José!"}
+	want := openaitest.Pass
+	want.Heard, want.Say = "I just called", "Point for José!"
 	fake.SetVerdict(want)
 
 	v, err := judge.Judge(ctx, cfg, judge.Request{Audio: []byte("fake-opus"), MIME: "audio/webm;codecs=opus", Word: "love", WordLang: "en", JudgeLang: "es", Singer: "José", Points: 3})
@@ -69,21 +72,44 @@ func TestJudgeSendsAudioAndParsesVerdict(t *testing.T) {
 	}
 }
 
-func TestAPassWithoutSingingOrTheWordIsNoRuling(t *testing.T) {
+func TestAPassThatBreaksARuleIsNoRuling(t *testing.T) {
 	fake, cfg := openaitest.Start(t)
 	for name, tc := range map[string]struct {
-		sang, wordFound, realSong, ok bool
+		change func(*judge.Verdict)
+		ok     bool
 	}{
-		"all three":              {true, true, true, true},
-		"spoken":                 {false, true, true, false},
-		"without the word":       {true, false, true, false},
-		"a song it doesn't know": {true, true, false, true}, // the judge gives those the benefit of the doubt
+		"every rule met":         {func(*judge.Verdict) {}, true},
+		"spoken":                 {func(v *judge.Verdict) { v.Sang = false }, false},
+		"half a line":            {func(v *judge.Verdict) { v.FullLine = false }, false},
+		"without the word":       {func(v *judge.Verdict) { v.WordFound = false }, false},
+		"invented":               {func(v *judge.Verdict) { v.RealSong = false }, false},
+		"a song it doesn't name": {func(v *judge.Verdict) { v.Song = "" }, false},
+		"wrong lyrics":           {func(v *judge.Verdict) { v.LyricsMatch = false }, false},
 	} {
-		fake.SetVerdict(judge.Verdict{Sang: tc.sang, WordFound: tc.wordFound, RealSong: tc.realSong, Pass: true})
+		verdict := openaitest.Pass
+		tc.change(&verdict)
+		fake.SetVerdict(verdict)
 		v, err := judge.Judge(ctx, cfg, judge.Request{Audio: []byte("x"), MIME: "audio/webm", Word: "sol"})
 		if (err == nil) != tc.ok || (tc.ok && !v.Pass) {
 			t.Errorf("%s: %+v, %v", name, v, err)
 		}
+	}
+}
+
+// The model fills the fields in the order they're sent, so the ruling has to come after the checks.
+func TestTheRulingIsAskedForAfterEveryCheck(t *testing.T) {
+	var sent []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { sent, _ = io.ReadAll(r.Body) }))
+	defer srv.Close()
+	_, _ = judge.Judge(ctx, judge.Config{APIKey: "k", BaseURL: srv.URL}, judge.Request{Audio: []byte("x"), MIME: "audio/webm", Word: "sol"})
+
+	last := -1
+	for _, field := range []string{"heard", "song", "artist", "sang", "full_line", "word_found", "real_song", "lyrics_match", "pass", "say"} {
+		at := bytes.Index(sent, []byte(`"`+field+`":{`))
+		if at <= last {
+			t.Errorf("%q is missing or out of order in %s", field, sent)
+		}
+		last = at
 	}
 }
 

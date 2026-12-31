@@ -2,11 +2,13 @@ import type { Lang, Points, WordLang } from "./words";
 
 export interface Verdict {
   heard: string;
-  sang: boolean;
-  word_found: boolean;
-  real_song: boolean;
   song: string;
   artist: string;
+  sang: boolean;
+  full_line: boolean;
+  word_found: boolean;
+  real_song: boolean;
+  lyrics_match: boolean;
   pass: boolean;
   say: string;
 }
@@ -24,7 +26,7 @@ function isVerdict(v: unknown): v is Verdict {
   return (
     isObject(v) &&
     ["heard", "song", "artist", "say"].every((k) => typeof v[k] === "string") &&
-    ["sang", "word_found", "real_song", "pass"].every((k) => typeof v[k] === "boolean")
+    ["sang", "full_line", "word_found", "real_song", "lyrics_match", "pass"].every((k) => typeof v[k] === "boolean")
   );
 }
 
