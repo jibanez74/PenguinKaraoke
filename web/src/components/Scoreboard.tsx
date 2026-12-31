@@ -12,7 +12,7 @@ interface Props {
 
 export function Scoreboard({ names, scores, singing, otherRole }: Props) {
   return (
-    <section className={styles.board} aria-labelledby="scores-title">
+    <section aria-labelledby="scores-title">
       <h2 id="scores-title" className="visually-hidden">
         Scores
       </h2>

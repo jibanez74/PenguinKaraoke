@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { announce } from "../announcer";
-import { Announcer } from "../components/Announcer";
 import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
-import { SiteHeader } from "../components/SiteHeader";
+import { Page } from "../components/Page";
+import pageStyles from "../components/Page.module.css";
 import { Recorder } from "../recorder";
 import { linkTo, navigate } from "../router";
 import { SIGN_IN } from "../site";
@@ -95,102 +95,96 @@ export function RoomPage({ id }: { id: string }) {
   const title = room ? `${room.name} · Sing the word` : "Room · Sing the word";
 
   return (
-    <div className={styles.page}>
-      <title>{title}</title>
-      <SiteHeader nav={false} />
+    <Page title={title} nav={false}>
+      {signedIn && !notFound && (
+        <a className={styles.back} {...linkTo("/rooms")}>
+          <Icon name="undo" size="s" /> All rooms
+        </a>
+      )}
 
-      <main className={styles.main}>
-        {signedIn && !notFound && (
-          <a className={styles.back} {...linkTo("/rooms")}>
-            <Icon name="undo" size="s" /> All rooms
-          </a>
-        )}
+      {user === "unreachable" && (
+        <ErrorState
+          word="Offline"
+          title="Can't reach the game server"
+          actions={[
+            { label: "Reload", icon: "restart", to: reload },
+            { label: "Play on one device", icon: "cards", to: "/local" },
+          ]}
+        >
+          <p>Rooms need a connection, so check that you're online and Tailscale is on, then reload. The one-phone game works without one.</p>
+        </ErrorState>
+      )}
 
-        {user === "unreachable" && (
-          <ErrorState
-            word="Offline"
-            title="Can't reach the game server"
-            actions={[
-              { label: "Reload", icon: "restart", to: reload },
-              { label: "Play on one device", icon: "cards", to: "/local" },
-            ]}
-          >
-            <p>Rooms need a connection, so check that you're online and Tailscale is on, then reload. The one-phone game works without one.</p>
-          </ErrorState>
-        )}
+      {user === null && (
+        <ErrorState word="Backstage" title="Sign in with Tailscale" code={401} actions={[{ label: "Play on one device", icon: "cards", to: "/local" }]}>
+          <p>Rooms need to know who's playing. {SIGN_IN}, and you'll be signed in automatically.</p>
+        </ErrorState>
+      )}
 
-        {user === null && (
-          <ErrorState word="Backstage" title="Sign in with Tailscale" code={401} actions={[{ label: "Play on one device", icon: "cards", to: "/local" }]}>
-            <p>Rooms need to know who's playing. {SIGN_IN}, and you'll be signed in automatically.</p>
-          </ErrorState>
-        )}
+      {signedIn && notFound && (
+        <ErrorState
+          word="Gone"
+          title="This room is gone"
+          focus
+          code={404}
+          actions={[
+            { label: "Go to the rooms", icon: "players", to: "/rooms" },
+            { label: "Play on one device", icon: "cards", to: "/local" },
+          ]}
+        >
+          <p>Its game may have ended a while ago, or the server restarted. Start a new room from the Rooms page.</p>
+        </ErrorState>
+      )}
 
-        {signedIn && notFound && (
-          <ErrorState
-            word="Gone"
-            title="This room is gone"
-            focus
-            code={404}
-            actions={[
-              { label: "Go to the rooms", icon: "players", to: "/rooms" },
-              { label: "Play on one device", icon: "cards", to: "/local" },
-            ]}
-          >
-            <p>Its game may have ended a while ago, or the server restarted. Start a new room from the Rooms page.</p>
-          </ErrorState>
-        )}
+      {signedIn && !notFound && !room && <p className={pageStyles.note}>Opening the room…</p>}
 
-        {signedIn && !notFound && !room && <p className={styles.note}>Opening the room…</p>}
-
-        {signedIn && room && (
-          <>
-            <div className={styles.heading}>
-              <h1 className={styles.title}>{room.name}</h1>
-              {room.phase !== "lobby" && (
-                <p className={styles.phase} data-phase={room.phase}>
-                  {PHASE_LABEL[room.phase]}
-                </p>
-              )}
-              {status === "reconnecting" && <p className={styles.note}>Connection lost. Reconnecting…</p>}
-            </div>
-
-            {error && (
-              <p role="alert" className={styles.error}>
-                {error}{" "}
-                <button
-                  type="button"
-                  className={styles.dismiss}
-                  onClick={() => {
-                    setError("");
-                  }}
-                >
-                  Dismiss
-                </button>
+      {signedIn && room && (
+        <>
+          <div className={styles.heading}>
+            <h1 className={styles.title}>{room.name}</h1>
+            {room.phase !== "lobby" && (
+              <p className={styles.phase} data-phase={room.phase}>
+                {PHASE_LABEL[room.phase]}
               </p>
             )}
+            {status === "reconnecting" && <p className={pageStyles.note}>Connection lost. Reconnecting…</p>}
+          </div>
 
-            {room.phase === "playing" ? (
-              <>
-                {!isPlayer && <p className={styles.notice}>This game started before you arrived, so you're watching. You can join when it's over.</p>}
-                <Game room={room} skew={data?.skew ?? 0} recorder={recorder} onError={showError} />
-              </>
-            ) : (
-              <>
-                {room.phase === "finished" && <Results room={room} />}
-                <Lobby
-                  room={room}
-                  recorder={recorder}
-                  onError={showError}
-                  onLeft={() => {
-                    navigate("/rooms");
-                  }}
-                />
-              </>
-            )}
-          </>
-        )}
-      </main>
-      <Announcer />
-    </div>
+          {error && (
+            <p role="alert" className={styles.error}>
+              {error}{" "}
+              <button
+                type="button"
+                className={styles.dismiss}
+                onClick={() => {
+                  setError("");
+                }}
+              >
+                Dismiss
+              </button>
+            </p>
+          )}
+
+          {room.phase === "playing" ? (
+            <>
+              {!isPlayer && <p className={styles.notice}>This game started before you arrived, so you're watching. You can join when it's over.</p>}
+              <Game room={room} skew={data?.skew ?? 0} recorder={recorder} onError={showError} />
+            </>
+          ) : (
+            <>
+              {room.phase === "finished" && <Results room={room} />}
+              <Lobby
+                room={room}
+                recorder={recorder}
+                onError={showError}
+                onLeft={() => {
+                  navigate("/rooms");
+                }}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Page>
   );
 }

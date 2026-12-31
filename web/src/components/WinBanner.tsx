@@ -14,12 +14,12 @@ interface Props {
 
 export function WinBanner({ winner, names, scores, buttonRef, onPlayAgain }: Props) {
   return (
-    <section className={styles.banner} aria-labelledby="win-title">
+    <section className={`${styles.banner} ${styles.staged}`} aria-labelledby="win-title">
       <Icon name="trophy" size="xl" className={styles.trophy} />
       <h2 id="win-title" className={styles.title}>
         {winner} wins!
       </h2>
-      <p className={styles.final}>
+      <p>
         Final score:{" "}
         {PLAYERS.map((i) => (
           <span key={i} className={styles.score}>

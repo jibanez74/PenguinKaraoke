@@ -3,7 +3,6 @@
     display: grid;
     justify-items: center;
     gap: var(--space-3);
-    inline-size: min(100%, var(--stage-max));
     padding: 22px;
     border-radius: var(--radius-l);
     text-align: center;
@@ -13,6 +12,11 @@
     @media (forced-colors: active) {
       border: 3px solid CanvasText;
     }
+  }
+
+  /* As wide as the card above it. */
+  .staged {
+    inline-size: min(100%, var(--stage-max));
   }
 
   .trophy {

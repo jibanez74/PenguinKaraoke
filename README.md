@@ -542,7 +542,7 @@ The server has its own versions (`internal/errorpage`), with the same fonts, col
 
 ### SEO and sharing
 
-**Lighthouse: SEO 100 and best practices 100. Performance is 100 signed in and 97 to 99 signed out, with layout shift near zero.**
+**Lighthouse: SEO 100 and best practices 100. Performance is 98 to 100 on every page, with layout shift near zero.**
 
 - Prerendered HTML with a descriptive title, meta description and a "How to play" section.
 - Open Graph and X/Twitter cards with a 1200×630 preview image, so links unfurl in iMessage, WhatsApp, Slack and Discord.
@@ -573,6 +573,7 @@ web/src/data/         decks.json: the words a new database starts with, and the 
 web/src/pages/        Home, About and Leaderboard pages; leaderboard-data.ts fetches the numbers
 web/src/multi/        Rooms page and room screens
 web/src/components/Page.tsx  The layout every page shares: header, menu, title, panels
+web/src/components/Form.tsx  The settings fields both ways to play share: groups, chips, menus
 web/src/Root.tsx      Routes: / home, /rooms, /leaderboard, /about, /room/<id>, /local one-device game, anything else not found
 web/src/router.ts     The small History API router
 web/src/App.tsx       The one-device game

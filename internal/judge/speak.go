@@ -44,7 +44,7 @@ Accent: a native speaker's. Spanish is Latin American, and Portuguese is Brazili
 // Speak turns the judge's line into a WAV file.
 func Speak(ctx context.Context, cfg SpeakConfig, text string) ([]byte, error) {
 	if cfg.APIKey == "" {
-		return nil, errors.New("OPENAI_API_KEY is not set")
+		return nil, errNoKey
 	}
 	text = strings.TrimSpace(text)
 	if text == "" {

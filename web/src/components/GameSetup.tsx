@@ -1,11 +1,13 @@
 import { PLAYERS, playerName, type Settings } from "../game";
-import { TARGETS, TIMES } from "../rules";
-import { LANG_NAME, LANG_TAG, LANGS, type Lang } from "../words";
+import { JUDGE_LANGS, TARGETS, TIMES } from "../rules";
 import { Button } from "./Button";
 import { CustomWords } from "./CustomWords";
 import { DeckChoice } from "./DeckChoice";
-import { Icon } from "./Icon";
+import { Chip, DeckChips, Group, SelectField } from "./Form";
+import formStyles from "./Form.module.css";
 import styles from "./GameSetup.module.css";
+import { Icon } from "./Icon";
+import pageStyles from "./Page.module.css";
 
 interface Props {
   settings: Settings;
@@ -29,76 +31,41 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
 
   return (
     <section className={styles.setup} aria-labelledby="setup-title">
-      <h2 id="setup-title" className={styles.title}>
+      <h2 id="setup-title" className={pageStyles.h2}>
         <Icon name="sliders" size="s" />
         Game setup
       </h2>
       <div className={styles.form}>
-        <fieldset className={styles.group}>
-          <legend>
-            <Icon name="players" size="s" /> Players
-          </legend>
-          <div className={styles.pair}>
+        <Group title="Players" icon="players">
+          <div className={formStyles.pair}>
             {[0, 1].map((i) => (
-              <div key={i} className={styles.field}>
+              <div key={i} className={formStyles.field}>
                 <label htmlFor={`player-${i}`}>Player {i + 1}</label>
-                <input id={`player-${i}`} type="text" maxLength={20} autoComplete="off" value={settings.names[i]} onChange={(e) => { rename(i, e.target.value); }} />
+                <input id={`player-${i}`} className={formStyles.input} type="text" maxLength={20} autoComplete="off" value={settings.names[i]} onChange={(e) => { rename(i, e.target.value); }} />
               </div>
             ))}
           </div>
-        </fieldset>
+        </Group>
 
-        <fieldset className={styles.group} aria-describedby={!judgeAvailable || micProblem ? "judge-note" : undefined}>
-          <legend>
-            <Icon name="judge" size="s" /> AI judge
-          </legend>
-          <div className={styles.chips}>
-            <label className={styles.chip}>
-              <input type="checkbox" checked={settings.aiJudge} disabled={!judgeAvailable} onChange={(e) => { set("aiJudge", e.target.checked); }} />
-              Judge listens and rules
-            </label>
-            <label className={styles.chip}>
-              <input type="checkbox" checked={settings.voice} disabled={!judgeUsable} onChange={(e) => { set("voice", e.target.checked); }} />
-              Judge speaks
-            </label>
+        <Group title="AI judge" icon="judge" describedBy={!judgeAvailable || micProblem ? "judge-note" : undefined}>
+          <div className={formStyles.chips}>
+            <Chip label="Judge listens and rules" checked={settings.aiJudge} disabled={!judgeAvailable} onChange={(on) => { set("aiJudge", on); }} />
+            <Chip label="Judge speaks" checked={settings.voice} disabled={!judgeUsable} onChange={(on) => { set("voice", on); }} />
           </div>
-          <div className={styles.pair}>
-            <div className={styles.field}>
-              <label htmlFor="judge-lang">Judge speaks in</label>
-              <select id="judge-lang" value={settings.judgeLang} disabled={!judgeUsable} onChange={(e) => { set("judgeLang", e.target.value as Lang); }}>
-                {LANGS.map((l) => (
-                  <option key={l} value={l} lang={LANG_TAG[l]}>
-                    {LANG_NAME[l]}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className={formStyles.pair}>
+            <SelectField id="judge-lang" label="Judge speaks in" value={settings.judgeLang} options={JUDGE_LANGS} disabled={!judgeUsable} onChange={(lang) => { set("judgeLang", lang); }} />
           </div>
           {(!judgeAvailable || micProblem) && (
-            <p id="judge-note" className={styles.note}>
+            <p id="judge-note" className={pageStyles.note}>
               {!judgeAvailable ? "The judge is off: start the server with an OpenAI API key to turn it on." : micProblem}
             </p>
           )}
-        </fieldset>
+        </Group>
 
-        <fieldset className={styles.group}>
-          <legend>
-            <Icon name="cards" size="s" /> Word decks
-          </legend>
-          <div className={styles.chips}>
-            {LANGS.map((l) => (
-              <label key={l} className={styles.chip} lang={LANG_TAG[l]}>
-                <input
-                  type="checkbox"
-                  checked={settings.langs.includes(l)}
-                  onChange={(e) => { set("langs", e.target.checked ? [...settings.langs, l] : settings.langs.filter((x) => x !== l)); }}
-                />
-                {LANG_NAME[l]}
-              </label>
-            ))}
-          </div>
-          <p className={styles.note}>Everyone gets these, unless a player picks their own languages for their turns:</p>
-          <div className={styles.pair}>
+        <Group title="Word decks" icon="cards">
+          <DeckChips langs={settings.langs} onToggle={(l, on) => { set("langs", on ? [...settings.langs, l] : settings.langs.filter((x) => x !== l)); }} />
+          <p className={pageStyles.note}>Everyone gets these, unless a player picks their own languages for their turns:</p>
+          <div className={formStyles.pair}>
             {PLAYERS.map((p) => (
               <DeckChoice
                 key={p}
@@ -115,33 +82,11 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
               />
             ))}
           </div>
-        </fieldset>
+        </Group>
 
-        <div className={styles.pair}>
-          <div className={styles.field}>
-            <label htmlFor="seconds">
-              <Icon name="timer" size="s" /> Time per card
-            </label>
-            <select id="seconds" value={settings.secs} onChange={(e) => { set("secs", +e.target.value); }}>
-              {TIMES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <label htmlFor="target">
-              <Icon name="trophy" size="s" /> Play to
-            </label>
-            <select id="target" value={settings.target} onChange={(e) => { set("target", +e.target.value); }}>
-              {TARGETS.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className={formStyles.pair}>
+          <SelectField id="seconds" label="Time per card" icon="timer" value={settings.secs} options={TIMES} onChange={(secs) => { set("secs", secs); }} />
+          <SelectField id="target" label="Play to" icon="trophy" value={settings.target} options={TARGETS} onChange={(target) => { set("target", target); }} />
         </div>
 
         <CustomWords
@@ -153,15 +98,9 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
           onRemove={onRemoveWord}
         />
 
-        <fieldset className={styles.group}>
-          <legend>
-            <Icon name="note" size="s" /> Sound
-          </legend>
-          <div className={styles.chips}>
-            <label className={styles.chip}>
-              <input type="checkbox" checked={settings.sound} onChange={(e) => { set("sound", e.target.checked); }} />
-              Sound effects
-            </label>
+        <Group title="Sound" icon="note">
+          <div className={formStyles.chips}>
+            <Chip label="Sound effects" checked={settings.sound} onChange={(on) => { set("sound", on); }} />
           </div>
           <div className={styles.volume}>
             <label htmlFor="volume">Volume</label>
@@ -180,7 +119,7 @@ export function GameSetup({ settings, set, judgeAvailable, judgeUsable, micProbl
               Test
             </Button>
           </div>
-        </fieldset>
+        </Group>
       </div>
     </section>
   );

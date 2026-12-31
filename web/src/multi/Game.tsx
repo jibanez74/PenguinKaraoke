@@ -2,7 +2,9 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { announce } from "../announcer";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
-import { Score } from "../components/Score";
+import { Listening } from "../components/Listening";
+import pageStyles from "../components/Page.module.css";
+import { RoundList } from "../components/RoundList";
 import { VerdictPanel } from "../components/VerdictPanel";
 import { WordCard } from "../components/WordCard";
 import { errorText, ptsLabel, secsLabel } from "../format";
@@ -11,7 +13,7 @@ import type { Recorder } from "../recorder";
 import * as sfx from "../sound";
 import { speak, stopSpeaking, verdictPause } from "../speech";
 import { usePersistentState } from "../store";
-import { LANG_NAME, LANG_TAG } from "../words";
+import { LANG_TAG } from "../words";
 import { decide, done, mayHost, newWord, sendRecording, speechUrl, type RoomView } from "./api";
 import { EndGame } from "./EndGame";
 import { PlayerList } from "./PlayerList";
@@ -252,7 +254,7 @@ export function Game({ room, skew, recorder, onError }: Props) {
   const wordLang = turn.lang === "" ? "en" : turn.lang;
 
   return (
-    <div className={styles.game}>
+    <div className={pageStyles.grid}>
       <div className={styles.stage}>
         <p ref={statusRef} tabIndex={-1} className={styles.status}>
           {status}
@@ -292,7 +294,7 @@ export function Game({ room, skew, recorder, onError }: Props) {
         )}
         {turn.note && turn.stage === "deciding" && <p className={styles.notice}>{turn.note}</p>}
         {turn.stage === "deciding" && msLeft !== null && (
-          <p className={styles.note}>
+          <p className={pageStyles.note}>
             {mayDecide ? "You have" : "The host has"} {secsLabel(Math.ceil(msLeft / 1000))} to decide, or it counts as a miss.
           </p>
         )}
@@ -353,21 +355,13 @@ export function Game({ room, skew, recorder, onError }: Props) {
               </Button>
             </>
           )}
-          {turn.stage === "judging" && (
-            <div className={styles.listening} aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </div>
-          )}
+          {turn.stage === "judging" && <Listening />}
         </div>
-        {turn.stage === "verdict" && <p className={styles.note}>Next turn in a few seconds.</p>}
+        {turn.stage === "verdict" && <p className={pageStyles.note}>Next turn in a few seconds.</p>}
       </div>
 
-      <aside className={styles.side} aria-labelledby="scores-title">
-        <h2 id="scores-title" className={styles.h2}>
+      <aside className={pageStyles.panel} aria-labelledby="scores-title">
+        <h2 id="scores-title" className={pageStyles.h2}>
           <Icon name="trophy" size="s" /> Scores
           {room.settings.target > 0 && <span className={styles.sub}>first to {room.settings.target}</span>}
         </h2>
@@ -377,31 +371,17 @@ export function Game({ room, skew, recorder, onError }: Props) {
             <h3 className={styles.h3}>
               <Icon name="list" size="s" /> Rounds
             </h3>
-            <ol className={styles.rounds} role="list" aria-label="Rounds played, newest first">
-              {room.rounds.slice(0, 12).map((r) => (
-                <li key={r.n} className={styles.round}>
-                  <span>
-                    <b lang={LANG_TAG[r.lang]}>{r.word}</b>
-                    <span className={styles.meta}>
-                      {nameOf(r.singer)}, {LANG_NAME[r.lang]}
-                      {r.song ? `, ${r.song}` : ""}
-                    </span>
-                  </span>
-                  <span className={styles.result} data-ok={r.pass || undefined}>
-                    <Icon name={r.pass ? "check" : "cross"} size="s" />
-                    {r.pass ? (
-                      <>
-                        +<Score points={r.points} />
-                      </>
-                    ) : r.missed ? (
-                      "Missed"
-                    ) : (
-                      "No"
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <RoundList
+              rounds={room.rounds.slice(0, 12).map((r) => ({
+                key: r.n,
+                word: r.word,
+                lang: r.lang,
+                singer: nameOf(r.singer),
+                more: r.song ? `, ${r.song}` : "",
+                points: r.pass ? r.points : undefined,
+                miss: r.missed ? "Missed" : "No",
+              }))}
+            />
           </>
         )}
         {mayHost(room) && <EndGame roomId={room.id} hostGone={!isHost} onError={onError} />}

@@ -205,11 +205,8 @@ func (h *Hub) Leave(id string, u auth.User) error {
 func (h *Hub) Remove(id string, u auth.User, player int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r, err := h.get(id)
+	r, err := h.asHost(id, u)
 	if err != nil {
-		return err
-	}
-	if err := h.mayHost(r, u); err != nil {
 		return err
 	}
 	if r.phase == Playing {
@@ -244,11 +241,8 @@ func (h *Hub) UpdateSettings(id string, u auth.User, s Settings) error {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r, err := h.get(id)
+	r, err := h.asHost(id, u)
 	if err != nil {
-		return err
-	}
-	if err := h.mayHost(r, u); err != nil {
 		return err
 	}
 	if r.phase == Playing {

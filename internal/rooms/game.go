@@ -12,11 +12,8 @@ import (
 func (h *Hub) Start(id string, u auth.User) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r, err := h.get(id)
+	r, err := h.asHost(id, u)
 	if err != nil {
-		return err
-	}
-	if err := h.mayHost(r, u); err != nil {
 		return err
 	}
 	if r.phase == Playing {
@@ -56,11 +53,8 @@ func wordsError(err error) error {
 func (h *Hub) End(id string, u auth.User) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r, err := h.get(id)
+	r, err := h.asHost(id, u)
 	if err != nil {
-		return err
-	}
-	if err := h.mayHost(r, u); err != nil {
 		return err
 	}
 	if r.phase != Playing {
@@ -72,16 +66,20 @@ func (h *Hub) End(id string, u auth.User) error {
 	return nil
 }
 
-// mayHost is whether u may do what's up to the host. Once the host is gone it's up to any player,
+// asHost is the room, if u may do what's up to the host. Once the host is gone it's up to any player,
 // who becomes the host by doing it, so the room can go on.
-func (h *Hub) mayHost(r *room, u auth.User) error {
+func (h *Hub) asHost(id string, u auth.User) (*room, error) {
+	r, err := h.get(id)
+	if err != nil {
+		return nil, err
+	}
 	if r.player(u.Login) == nil {
-		return ErrNotPlayer
+		return nil, ErrNotPlayer
 	}
 	if r.host != u.Login && !h.hostGone(r) {
-		return ErrNotHost
+		return nil, ErrNotHost
 	}
-	return nil
+	return r, nil
 }
 
 func (h *Hub) hostGone(r *room) bool { return h.gone(r.player(r.host)) }

@@ -3,7 +3,9 @@ import { useFormStatus } from "react-dom";
 import { splitWords } from "../game";
 import type { Points } from "../words";
 import styles from "./CustomWords.module.css";
+import formStyles from "./Form.module.css";
 import { Icon } from "./Icon";
+import pageStyles from "./Page.module.css";
 
 interface Props {
   words: string[];
@@ -51,7 +53,7 @@ export function CustomWords({ words, points, judgeAvailable, onAdd, onCyclePoint
           Your own words
         </label>
         <div className={styles.row}>
-          <input id="new-words" name="words" type="text" autoComplete="off" placeholder="parachute, mofongo" className={styles.input} />
+          <input id="new-words" name="words" type="text" autoComplete="off" placeholder="parachute, mofongo" className={formStyles.input} />
           <AddButton judgeAvailable={judgeAvailable} />
         </div>
       </form>
@@ -100,7 +102,7 @@ export function CustomWords({ words, points, judgeAvailable, onAdd, onCyclePoint
         </ul>
       )}
 
-      <p id="custom-help" className={styles.note}>
+      <p id="custom-help" className={pageStyles.note}>
         Separate words with commas. They're shuffled in with the decks you picked.{" "}
         {judgeAvailable ? "The judge sets each word's points; select a word to change them." : "Select a word to change its points: 1 easy, 2 medium, 3 hard."} Untick every
         deck to play with only your words.

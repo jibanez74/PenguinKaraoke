@@ -30,6 +30,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
+
+    /* The Home link doesn't fit beside it here. Before the title's font loads it would, then jump down. */
+    @media (width < 26.5rem) {
+      flex-basis: 100%;
+    }
   }
 
   .logo {

@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Icon } from "./Icon";
 import styles from "./HowToPlay.module.css";
+import pageStyles from "./Page.module.css";
 
 const SING_STEP = "Sing at least one full line of a real song with that exact word in it, and get the lyrics right. Any language, any genre, off-key is fine.";
 
@@ -23,7 +24,7 @@ export function HowToPlay({ mode = "local", title = "How to play" }: { mode?: "l
   const id = useId();
   return (
     <section className={styles.how} aria-labelledby={id}>
-      <h2 id={id} className={styles.title}>
+      <h2 id={id} className={pageStyles.h2}>
         <Icon name={mode === "rooms" ? "players" : "help"} size="s" />
         {title}
       </h2>
