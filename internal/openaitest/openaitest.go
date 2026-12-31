@@ -18,7 +18,7 @@ import (
 )
 
 // Pass is the verdict the fake gives unless told otherwise.
-var Pass = judge.Verdict{Heard: "la la la", Sang: true, WordFound: true, RealSong: true, Song: "A Song", Artist: "Someone", Pass: true, Say: "Points for you!"}
+var Pass = judge.Verdict{Heard: "la la la", Song: "A Song", Artist: "Someone", Sang: true, FullLine: true, WordFound: true, RealSong: true, LyricsMatch: true, Pass: true, Say: "Points for you!"}
 
 // Request is one call the fake received.
 type Request struct {

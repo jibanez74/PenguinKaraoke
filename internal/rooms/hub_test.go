@@ -37,7 +37,7 @@ func (f *fakeJudge) Judge(_ context.Context, r judge.Request) (*judge.Verdict, e
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &judge.Verdict{Sang: true, WordFound: f.pass, RealSong: true, Pass: f.pass, Song: "Song", Say: r.Singer + " did it"}, nil
+	return &judge.Verdict{Song: "Song", Sang: true, FullLine: true, WordFound: f.pass, RealSong: true, LyricsMatch: true, Pass: f.pass, Say: r.Singer + " did it"}, nil
 }
 
 func (f *fakeJudge) Speak(context.Context, string) ([]byte, error) {
@@ -57,7 +57,7 @@ func newTestHub(t *testing.T, j *fakeJudge) *Hub {
 	t.Helper()
 	h := NewHub(testutil.Store(t), j)
 	t.Cleanup(h.FinishSaving) // before the database closes
-	h.ReadyFor, h.GraceFor, h.VerdictFor, h.Second, h.SaveRetry = 5*time.Millisecond, 30*time.Millisecond, 10*time.Millisecond, time.Millisecond, time.Millisecond
+	h.ReadyFor, h.GraceFor, h.VerdictFor, h.SpeechFor, h.Second, h.SaveRetry = 5*time.Millisecond, 30*time.Millisecond, 10*time.Millisecond, 0, time.Millisecond, time.Millisecond
 	return h
 }
 

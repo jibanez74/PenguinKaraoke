@@ -63,6 +63,7 @@ type Hub struct {
 	ReadyFor   time.Duration
 	GraceFor   time.Duration
 	VerdictFor time.Duration
+	SpeechFor  time.Duration // on top of VerdictFor, for the judge to finish talking
 	JudgeFor   time.Duration
 	DecideFor  time.Duration
 	HostGrace  time.Duration
@@ -83,6 +84,7 @@ func NewHub(st *store.Store, j Judge) *Hub {
 		ReadyFor:   3 * time.Second,
 		GraceFor:   15 * time.Second,
 		VerdictFor: 10 * time.Second,
+		SpeechFor:  6 * time.Second,
 		JudgeFor:   judge.Timeout,
 		DecideFor:  time.Minute,
 		HostGrace:  20 * time.Second,

@@ -97,7 +97,7 @@ test("a room from dashboard to verdicts, with a dropped player", async ({ browse
       [raissa, jose, "Português"],
     ] as const) {
       const doneButton = singer.getByRole("button", { name: "Done, judge me" });
-      await expect(doneButton).toBeVisible({ timeout: 15_000 });
+      await expect(doneButton).toBeVisible({ timeout: 25_000 }); // the last verdict stays up for 16 seconds
       await expect(other.locator("[class*=_lang_]").first()).toContainText(lang);
       await audit(singer, "singing");
       await singer.waitForTimeout(1200);

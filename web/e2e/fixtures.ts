@@ -80,11 +80,13 @@ export async function trackScreenLock(page: Page) {
 
 export const verdict = {
   heard: "Love is in the air, everywhere I look around",
-  sang: true,
-  word_found: true,
-  real_song: true,
   song: "Love Is in the Air",
   artist: "John Paul Young",
+  sang: true,
+  full_line: true,
+  word_found: true,
+  real_song: true,
+  lyrics_match: true,
   pass: true,
   say: "Three points! Love Is in the Air, and so is your vibrato.",
 };

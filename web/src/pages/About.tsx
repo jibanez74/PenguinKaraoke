@@ -52,7 +52,14 @@ export function About() {
 
       <div className={pageStyles.grid}>
         <Panel title="The judge" icon="judge">
-          <p>An AI judge listens to your recording and checks three things: you sang, the word is in the lyrics, and the song is real. It names the song and says its verdict out loud in an AI-generated voice, in English, Spanish or Portuguese.</p>
+          <p>An AI judge listens to your recording and names the song. It says its verdict out loud in an AI-generated voice, in English, Spanish or Portuguese, and it's harsh: expect a roast even when you win. You earn the points only if:</p>
+          <ul className={styles.list}>
+            <li>You sang at least one full line. Off-key is fine, but speaking isn't singing.</li>
+            <li>The line has the exact word on the card. Plurals and other forms don't count.</li>
+            <li>It's a real song that the judge knows.</li>
+            <li>You got the lyrics right.</li>
+          </ul>
+          <p>Who has the last word:</p>
           <ul className={styles.list}>
             <li>In rooms, the judge's word is final.</li>
             <li>On one phone, you can overrule it.</li>

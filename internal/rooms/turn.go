@@ -112,16 +112,18 @@ func (h *Hub) score(r *room) {
 	if p := r.byID(t.Singer); p != nil && t.Pass {
 		p.Score += t.Points
 	}
+	wait := h.VerdictFor
 	round := Round{N: t.N, Singer: t.Singer, Word: t.Word, Lang: t.Lang, Points: t.Points, Pass: t.Pass, Missed: t.Missed}
 	if t.Verdict != nil {
 		round.Song, round.Artist = t.Verdict.Song, t.Verdict.Artist
+		wait += h.SpeechFor
 	}
 	r.rounds = append([]Round{round}, r.rounds...)
 	if len(r.rounds) > maxRounds {
 		r.rounds = r.rounds[:maxRounds]
 	}
 	h.logTurn(r)
-	h.stage(r, StageVerdict, h.VerdictFor)
+	h.stage(r, StageVerdict, wait)
 }
 
 func (h *Hub) singerTurn(id string, u auth.User, n int) (*room, error) {
